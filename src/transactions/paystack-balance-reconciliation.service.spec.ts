@@ -44,7 +44,7 @@ describe('PaystackBalanceReconciliationService', () => {
     else process.env.PAYSTACK_SECRET_KEY = originalSecret;
   });
 
-  it('imports transfer and non-transfer balance movements and matches only exact provider transfer IDs', async () => {
+  it('matches transfer principal, transfer fee and stamp duty while leaving unrelated balance movements for review', async () => {
     global.fetch = jest.fn().mockResolvedValue({
       ok: true,
       json: async () => ({
@@ -69,6 +69,16 @@ describe('PaystackBalanceReconciliationService', () => {
             model_responsible: 'TransferFee',
             model_row: 860703114,
             createdAt: '2026-11-28T07:00:01.000Z',
+          },
+          {
+            id: 149411615,
+            currency: 'NGN',
+            difference: 10000,
+            balance: 2078239968,
+            reason: 'Wallet top-up',
+            model_responsible: 'Transaction',
+            model_row: 1073891448,
+            createdAt: '2026-11-28T07:00:02.000Z',
           },
         ],
         meta: { page: 1, pageCount: 1, perPage: 100, total: 2, skipped: 0 },
@@ -95,9 +105,17 @@ describe('PaystackBalanceReconciliationService', () => {
     expect(rows[1]).toEqual(
       expect.objectContaining({
         providerEntryId: '149411614',
+        matchedTransactionId: 'txn-1',
+        reconciliationStatus: 'matched_stamp_duty',
+        reason: 'Stamp duty',
+      }),
+    );
+    expect(rows[2]).toEqual(
+      expect.objectContaining({
+        providerEntryId: '149411615',
         matchedTransactionId: null,
         reconciliationStatus: 'unmatched',
-        reason: 'Stamp duty',
+        reason: 'Wallet top-up',
       }),
     );
     expect(prisma.paystackBalanceLedgerEntry.createMany).toHaveBeenCalledWith({
@@ -109,6 +127,13 @@ describe('PaystackBalanceReconciliationService', () => {
       data: {
         matchedTransactionId: 'txn-1',
         reconciliationStatus: 'matched_transfer',
+      },
+    });
+    expect(prisma.paystackBalanceLedgerEntry.updateMany).toHaveBeenCalledWith({
+      where: { providerEntryId: '149411614' },
+      data: {
+        matchedTransactionId: 'txn-1',
+        reconciliationStatus: 'matched_stamp_duty',
       },
     });
   });
