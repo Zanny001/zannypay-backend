@@ -230,6 +230,17 @@ describe('VtpassPaymentsService', () => {
 
     await (service as any).applyProviderOutcome('txn-1', { code: '016' });
 
+    expect(tx.transaction.findUnique).toHaveBeenCalledWith({
+      where: { id: 'txn-1' },
+      select: {
+        id: true,
+        userId: true,
+        amount: true,
+        status: true,
+        reference: true,
+        providerRequestId: true,
+      },
+    });
     expect(tx.wallet.updateMany).toHaveBeenCalledWith({
       where: { userId: 'user-1' },
       data: { balance: { increment: 500 } },
@@ -375,6 +386,33 @@ describe('VtpassPaymentsService', () => {
       if (previousFlags.jwt === undefined) delete process.env.JWT_SECRET;
       else process.env.JWT_SECRET = previousFlags.jwt;
     }
+  });
+
+  it('reconciles pending bills using only fields independent of Paystack migrations', async () => {
+    prisma.transaction = {
+      findMany: jest.fn().mockResolvedValue([
+        { id: 'txn-1', providerRequestId: 'REQ1' },
+      ]),
+      updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+    };
+    vtpass.requery.mockResolvedValue({
+      code: '099',
+      content: { transactions: { status: 'pending' } },
+    });
+
+    await service.reconcilePending();
+
+    expect(prisma.transaction.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        select: { id: true, providerRequestId: true },
+      }),
+    );
+    expect(vtpass.requery).toHaveBeenCalledWith('REQ1');
+    expect(prisma.transaction.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: 'txn-1', status: 'pending' },
+      }),
+    );
   });
 
   it('keeps purchases disabled unless both sandbox gates are enabled', async () => {
