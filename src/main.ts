@@ -6,7 +6,7 @@ import helmet from 'helmet';
 import compression from 'compression';
 import { json, urlencoded } from 'express';
 import { join } from 'path';
-import { assertProductionReadiness } from './config/production-readiness';
+import { assertProductionReadiness, shouldEnforceProductionReadiness } from './config/production-readiness';
 
 async function bootstrap() {
   // This codebase still contains mock-only KYC, sanctions and card-issuing
@@ -15,7 +15,7 @@ async function bootstrap() {
   // blocker: the currently deployed application must remain available while
   // non-live features are safely disabled. Set this flag only for a release
   // candidate that is expected to satisfy every production-readiness check.
-  if (process.env.ENFORCE_PRODUCTION_READINESS === 'true') {
+  if (shouldEnforceProductionReadiness()) {
     assertProductionReadiness();
   }
   // bodyParser: false lets us set a higher size limit below — the default
