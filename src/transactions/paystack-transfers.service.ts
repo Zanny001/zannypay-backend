@@ -874,6 +874,36 @@ export class PaystackTransfersService {
     };
   }
 
+  async verifyByIdempotencyKey(userId: string, key: string) {
+    if (!key || key.length < 8 || key.length > 128) {
+      throw new BadRequestException('Invalid transfer recovery key.');
+    }
+    const txn = await this.prisma.transaction.findFirst({
+      where: {
+        userId,
+        idempotencyKey: key,
+        category: 'external_bank_transfer',
+      },
+      select: { reference: true, status: true, providerStatus: true },
+    });
+    if (!txn) {
+      return {
+        success: false,
+        status: 'not_found',
+        verificationPending: true,
+        message: 'No transfer record is available yet. Keep the same transfer details and recovery key; do not create a new payout.',
+      };
+    }
+    if (!txn.reference) {
+      return {
+        success: false,
+        status: txn.status === 'failed' ? 'failed' : 'pending',
+        verificationPending: true,
+      };
+    }
+    return this.verify(userId, txn.reference);
+  }
+
   async verify(userId: string, reference: string) {
     if (!process.env.PAYSTACK_SECRET_KEY) {
       throw new ServiceUnavailableException(
