@@ -928,7 +928,11 @@ export class PaystackTransfersService {
 
     if (
       ['success', ...TERMINAL_TRANSFER_FAILURES].includes(normalized) &&
-      !Number.isSafeInteger(providerData.fee_charged)
+      (!Number.isSafeInteger(providerData.amount) ||
+        providerData.amount !== Math.round(Number(txn.amount) * 100) ||
+        providerData.currency !== 'NGN' ||
+        !Number.isSafeInteger(providerData.fee_charged) ||
+        Number(providerData.fee_charged) < 0)
     ) {
       const verified = await this.fetchVerifiedTerminalData(
         reference,
