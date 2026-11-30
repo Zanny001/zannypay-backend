@@ -542,4 +542,205 @@ describe('PaystackTransfersService', () => {
       expect(tx.wallet?.update).toBeUndefined();
     },
   );
+
+  it('detects a later Paystack reversal when verifying an already completed payout', async () => {
+    process.env.PAYSTACK_SECRET_KEY = 'sk_test_only';
+    const transaction = {
+      id: 'txn-late-reversal',
+      userId: 'user-late-reversal',
+      category: 'external_bank_transfer',
+      type: 'debit',
+      status: 'completed',
+      amount: 100,
+      providerFee: 2.5,
+    };
+    prisma.transaction = {
+      findFirst: jest.fn().mockResolvedValue(transaction),
+    };
+    const tx = {
+      transaction: {
+        findUnique: jest.fn().mockResolvedValue(transaction),
+        updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+        create: jest.fn().mockResolvedValue({ id: 'reversal-late' }),
+      },
+      wallet: { update: jest.fn() },
+    };
+    prisma.$transaction.mockImplementation(async (callback) => callback(tx));
+    const originalFetch = global.fetch;
+    global.fetch = jest.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        status: true,
+        data: {
+          reference: 'zp-late-reversal',
+          status: 'reversed',
+          amount: 10000,
+          currency: 'NGN',
+          fee_charged: 250,
+          transfer_code: 'TRF_late',
+          id: 860703115,
+        },
+      }),
+    } as any);
+
+    try {
+      const result = await service.verify(
+        'user-late-reversal',
+        'zp-late-reversal',
+      );
+
+      expect(result).toEqual({ success: false, status: 'failed' });
+      expect(tx.transaction.updateMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { id: 'txn-late-reversal', status: { in: ['pending', 'completed'] } },
+          data: expect.objectContaining({
+            status: 'failed',
+            providerStatus: 'reversed',
+          }),
+        }),
+      );
+      expect(tx.wallet.update).toHaveBeenCalledWith({
+        where: { userId: 'user-late-reversal' },
+        data: { balance: { increment: 100 } },
+      });
+      expect(ledger.reverseJournal).toHaveBeenCalledWith(
+        tx,
+        'txn-late-reversal',
+        'reversal-late',
+        expect.stringContaining('wallet refund'),
+      );
+    } finally {
+      global.fetch = originalFetch;
+    }
+  });
+
+  it('re-fetches authoritative terminal details when transfer verification omits the provider fee', async () => {
+    process.env.PAYSTACK_SECRET_KEY = 'sk_test_only';
+    const transaction = {
+      id: 'txn-reversal-fee-lookup',
+      userId: 'user-reversal-fee-lookup',
+      category: 'external_bank_transfer',
+      type: 'debit',
+      status: 'completed',
+      amount: 100,
+      providerFee: 2.5,
+    };
+    prisma.transaction = {
+      findFirst: jest.fn().mockResolvedValue(transaction),
+    };
+    const tx = {
+      transaction: {
+        findUnique: jest.fn().mockResolvedValue(transaction),
+        updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+        create: jest.fn().mockResolvedValue({ id: 'reversal-fee-lookup' }),
+      },
+      wallet: { update: jest.fn() },
+    };
+    prisma.$transaction.mockImplementation(async (callback) => callback(tx));
+    const originalFetch = global.fetch;
+    const fetchMock = jest
+      .fn()
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          status: true,
+          data: {
+            reference: 'zp-reversal-fee-lookup',
+            status: 'reversed',
+            amount: 10000,
+            currency: 'NGN',
+            transfer_code: 'TRF_fee_lookup',
+            id: 860703116,
+          },
+        }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          status: true,
+          data: {
+            reference: 'zp-reversal-fee-lookup',
+            status: 'reversed',
+            amount: 10000,
+            currency: 'NGN',
+            fee_charged: 250,
+            transfer_code: 'TRF_fee_lookup',
+            id: 860703116,
+          },
+        }),
+      });
+    global.fetch = fetchMock as any;
+
+    try {
+      const result = await service.verify(
+        'user-reversal-fee-lookup',
+        'zp-reversal-fee-lookup',
+      );
+
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+      expect(result).toEqual({ success: false, status: 'failed' });
+      expect(ledger.reverseJournal).toHaveBeenCalledTimes(1);
+    } finally {
+      global.fetch = originalFetch;
+    }
+  });
+
+  it('preserves a completed payout when a later reversal cannot be verified with amount, currency and fee', async () => {
+    process.env.PAYSTACK_SECRET_KEY = 'sk_test_only';
+    const transaction = {
+      id: 'txn-unverified-reversal',
+      userId: 'user-unverified-reversal',
+      category: 'external_bank_transfer',
+      type: 'debit',
+      status: 'completed',
+      amount: 100,
+      providerFee: 2.5,
+    };
+    prisma.transaction = {
+      findFirst: jest.fn().mockResolvedValue(transaction),
+    };
+    const tx = {
+      transaction: {
+        findUnique: jest.fn().mockResolvedValue(transaction),
+        updateMany: jest.fn(),
+      },
+      wallet: { update: jest.fn() },
+    };
+    prisma.$transaction.mockImplementation(async (callback) => callback(tx));
+    const originalFetch = global.fetch;
+    const unverified = {
+      ok: true,
+      json: async () => ({
+        status: true,
+        data: {
+          reference: 'zp-unverified-reversal',
+          status: 'reversed',
+          amount: 10000,
+          currency: 'NGN',
+          transfer_code: 'TRF_unverified',
+          id: 860703117,
+        },
+      }),
+    };
+    global.fetch = jest.fn().mockResolvedValue(unverified) as any;
+
+    try {
+      const result = await service.verify(
+        'user-unverified-reversal',
+        'zp-unverified-reversal',
+      );
+
+      expect(result).toEqual({
+        success: true,
+        status: 'completed',
+        verificationPending: true,
+      });
+      expect(tx.transaction.updateMany).not.toHaveBeenCalled();
+      expect(tx.wallet.update).not.toHaveBeenCalled();
+      expect(ledger.reverseJournal).not.toHaveBeenCalled();
+    } finally {
+      global.fetch = originalFetch;
+    }
+  });
+
 });
