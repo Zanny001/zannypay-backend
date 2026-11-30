@@ -149,6 +149,20 @@ describe('PaystackTransfersService', () => {
     expect(prisma.$transaction).not.toHaveBeenCalled();
   });
 
+  it('refuses live Paystack credentials even when the payout feature flag is enabled', () => {
+    process.env.PAYSTACK_TRANSFERS_ENABLED = 'true';
+    process.env.PAYSTACK_SECRET_KEY = 'sk_live_not-for-tests';
+    expect(() => (service as any).enabled()).toThrow(
+      'Live bank payouts are disabled in this release',
+    );
+  });
+
+  it('accepts test-mode credentials when the payout feature flag is explicitly enabled', () => {
+    process.env.PAYSTACK_TRANSFERS_ENABLED = 'true';
+    process.env.PAYSTACK_SECRET_KEY = 'sk_test_only';
+    expect(() => (service as any).enabled()).not.toThrow();
+  });
+
   it('finalizes business-owner OTP only for an OTP-pending transfer and rechecks provider status', async () => {
     process.env.PAYSTACK_TRANSFERS_ENABLED = 'true';
     process.env.PAYSTACK_SECRET_KEY = 'sk_test_only';
