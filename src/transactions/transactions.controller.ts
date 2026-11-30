@@ -115,6 +115,16 @@ export class TransactionsController {
   }
 
   @UseGuards(JwtAuthGuard)
+  @Get('transfer-status/by-key/:key')
+  async getTransferStatusByIdempotencyKey(
+    @Req() req,
+    @Param('key') key: string,
+  ) {
+    const userId = req.user.sub || req.user.userId;
+    return this.paystackTransfers.verifyByIdempotencyKey(userId, key);
+  }
+
+  @UseGuards(JwtAuthGuard)
   @Get('transfer-status/:reference')
   async getTransferStatus(@Req() req, @Param('reference') reference: string) {
     const userId = req.user.sub || req.user.userId;
