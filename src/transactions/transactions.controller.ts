@@ -11,6 +11,7 @@ import {
 } from '@nestjs/common';
 import type { Response } from 'express';
 import { TransactionsService } from './transactions.service';
+import { PaystackTransfersService } from './paystack-transfers.service';
 import { VtpassClient } from './vtpass.client';
 import { VtpassCustomerVerifyDto } from './dto/vtpass-customer-verify.dto';
 import { VtpassBillPurchaseDto } from './dto/vtpass-bill-purchase.dto';
@@ -28,6 +29,7 @@ export class TransactionsController {
     private readonly transactionsService: TransactionsService,
     private readonly vtpassClient: VtpassClient,
     private readonly vtpassPayments: VtpassPaymentsService,
+    private readonly paystackTransfers: PaystackTransfersService,
   ) {}
 
   // Read-only VTpass sandbox catalogue. This exposes provider-defined service
@@ -42,6 +44,19 @@ export class TransactionsController {
   @Get('bill-services/:serviceId/variations')
   async listBillServiceVariations(@Param('serviceId') serviceId: string) {
     return this.vtpassClient.getServiceVariations(serviceId);
+  }
+
+  // Exposes only the purchase feature gate; no provider credentials or
+  // environment details are returned to the authenticated mobile client.
+  @UseGuards(JwtAuthGuard)
+  @Get('bill-payment-status')
+  getBillPaymentStatus() {
+    return {
+      enabled:
+        process.env.VTPASS_BILL_PAYMENTS_ENABLED === 'true' &&
+        process.env.VTPASS_SANDBOX_VERIFIED === 'true',
+      environment: 'sandbox',
+    };
   }
 
   // Customer/account validation only; this does not debit a wallet or buy a product.
@@ -93,7 +108,27 @@ export class TransactionsController {
   @Post('transfer')
   async transferFunds(@Req() req, @Body() transferDto: TransferDto) {
     const userId = req.user.sub || req.user.userId;
+    if (transferDto.bank && transferDto.bank !== 'ZannyPay') {
+      return this.paystackTransfers.transfer(userId, transferDto);
+    }
     return this.transactionsService.transferFunds(userId, transferDto);
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @Get('transfer-status/by-key/:key')
+  async getTransferStatusByIdempotencyKey(
+    @Req() req,
+    @Param('key') key: string,
+  ) {
+    const userId = req.user.sub || req.user.userId;
+    return this.paystackTransfers.verifyByIdempotencyKey(userId, key);
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @Get('transfer-status/:reference')
+  async getTransferStatus(@Req() req, @Param('reference') reference: string) {
+    const userId = req.user.sub || req.user.userId;
+    return this.paystackTransfers.verify(userId, reference);
   }
 
   @UseGuards(JwtAuthGuard)
