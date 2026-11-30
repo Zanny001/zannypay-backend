@@ -350,6 +350,7 @@ export class PaystackTransfersService {
     const bankCode = String(dto.bankCode || '').trim();
     const amount = Number(dto.amount);
     const amountInKobo = Math.round(amount * 100);
+    const idempotencyKey = String(idempotencyKey || '').trim();
     if (!/^\d{10}$/.test(accountNumber)) {
       throw new BadRequestException(
         'Enter a valid 10-digit bank account number.',
@@ -370,15 +371,15 @@ export class PaystackTransfersService {
       );
     }
 
-    if (!dto.idempotencyKey || dto.idempotencyKey.trim().length < 8) {
+    if (!/^[A-Za-z0-9._:-]{8,128}$/.test(idempotencyKey)) {
       throw new BadRequestException(
         'A unique idempotency key is required for bank transfers. Please update the app and try again.',
       );
     }
 
-    if (dto.idempotencyKey) {
+    if (idempotencyKey) {
       const existing = await this.prisma.transaction.findUnique({
-        where: { idempotencyKey: dto.idempotencyKey },
+        where: { idempotencyKey: idempotencyKey },
       });
       if (existing) {
         this.assertReplayMatches(
@@ -498,8 +499,8 @@ export class PaystackTransfersService {
             recipientAccount: accountNumber,
             status: 'pending',
             reference,
-            ...(dto.idempotencyKey
-              ? { idempotencyKey: dto.idempotencyKey }
+            ...(idempotencyKey
+              ? { idempotencyKey: idempotencyKey }
               : {}),
             providerStatus: 'initiating',
           },
@@ -536,9 +537,9 @@ export class PaystackTransfersService {
         return transaction;
       });
     } catch (error: any) {
-      if (error?.code === 'P2002' && dto.idempotencyKey) {
+      if (error?.code === 'P2002' && idempotencyKey) {
         const existing = await this.prisma.transaction.findUnique({
-          where: { idempotencyKey: dto.idempotencyKey },
+          where: { idempotencyKey: idempotencyKey },
         });
         if (existing) {
           this.assertReplayMatches(
