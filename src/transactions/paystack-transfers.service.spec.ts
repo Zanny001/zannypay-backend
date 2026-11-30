@@ -158,6 +158,25 @@ describe('PaystackTransfersService', () => {
     expect(prisma.transaction.findFirst).not.toHaveBeenCalled();
   });
 
+  it('verifies the provider reference found for the same customer recovery key', async () => {
+    prisma.transaction = {
+      findFirst: jest.fn().mockResolvedValue({
+        reference: 'zp-recovered-reference',
+        status: 'pending',
+        providerStatus: 'pending',
+      }),
+    };
+    const verify = jest
+      .spyOn(service, 'verify')
+      .mockResolvedValue({ success: true, status: 'pending' } as any);
+
+    await expect(
+      service.verifyByIdempotencyKey('user-1', 'recover-key-123'),
+    ).resolves.toMatchObject({ status: 'pending' });
+
+    expect(verify).toHaveBeenCalledWith('user-1', 'zp-recovered-reference');
+  });
+
   it('keeps payouts disabled unless the explicit feature flag is enabled', async () => {
     delete process.env.PAYSTACK_TRANSFERS_ENABLED;
     process.env.PAYSTACK_SECRET_KEY = 'sk_test_only';
