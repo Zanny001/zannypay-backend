@@ -350,7 +350,7 @@ export class PaystackTransfersService {
     const bankCode = String(dto.bankCode || '').trim();
     const amount = Number(dto.amount);
     const amountInKobo = Math.round(amount * 100);
-    const idempotencyKey = String(idempotencyKey || '').trim();
+    const idempotencyKey = String(dto.idempotencyKey || '').trim();
     if (!/^\d{10}$/.test(accountNumber)) {
       throw new BadRequestException(
         'Enter a valid 10-digit bank account number.',
