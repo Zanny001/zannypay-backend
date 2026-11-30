@@ -4,10 +4,18 @@ import { RotationTarget, TargetReport, parseKey, rotateTarget } from '../src/com
 const prisma = new PrismaClient();
 
 function keysFor(domain: 'CUSTOMER_PII' | 'ADMIN_2FA') {
-  return {
-    oldKey: parseKey(process.env[`OLD_${domain}_ENCRYPTION_KEY`], `OLD_${domain}_ENCRYPTION_KEY`),
-    newKey: parseKey(process.env[`NEW_${domain}_ENCRYPTION_KEY`], `NEW_${domain}_ENCRYPTION_KEY`),
-  };
+  const oldKey = parseKey(
+    process.env[`OLD_${domain}_ENCRYPTION_KEY`],
+    `OLD_${domain}_ENCRYPTION_KEY`,
+  );
+  const newKey = parseKey(
+    process.env[`NEW_${domain}_ENCRYPTION_KEY`],
+    `NEW_${domain}_ENCRYPTION_KEY`,
+  );
+  if (oldKey.equals(newKey)) {
+    throw new Error(`OLD_${domain}_ENCRYPTION_KEY and NEW_${domain}_ENCRYPTION_KEY must be different.`);
+  }
+  return { oldKey, newKey };
 }
 
 const userColumn = (column: 'bvnEncrypted' | 'ninEncrypted'): RotationTarget => ({
@@ -54,6 +62,9 @@ async function main() {
   const apply = process.argv.includes('--apply');
   const pii = keysFor('CUSTOMER_PII');
   const admin = keysFor('ADMIN_2FA');
+  if (pii.oldKey.equals(admin.oldKey) || pii.newKey.equals(admin.newKey)) {
+    throw new Error('Customer PII and admin 2FA encryption keys must remain distinct.');
+  }
   const plan: Array<[RotationTarget, Buffer, Buffer]> = [
     [userColumn('bvnEncrypted'), pii.oldKey, pii.newKey],
     [userColumn('ninEncrypted'), pii.oldKey, pii.newKey],
