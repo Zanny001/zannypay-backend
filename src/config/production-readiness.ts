@@ -5,6 +5,10 @@ type Env = Record<string, string | undefined>;
  * wires mock identity/sanctions/card-issuing adapters. Environment flags
  * cannot turn a mock implementation into a licensed provider.
  */
+export function shouldEnforceProductionReadiness(env: Env = process.env): boolean {
+  return env.ENFORCE_PRODUCTION_READINESS === 'true';
+}
+
 export function productionReadinessErrors(env: Env = process.env): string[] {
   if (env.NODE_ENV !== 'production') return [];
   const errors: string[] = [];
