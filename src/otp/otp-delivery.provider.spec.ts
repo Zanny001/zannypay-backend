@@ -18,7 +18,9 @@ describe('ConfiguredOtpDeliveryProvider', () => {
   });
 
   it('converts a network error or timeout into a safe delivery error', async () => {
-    fetchSpy.mockRejectedValue(new Error('network failure containing private details'));
+    fetchSpy.mockRejectedValue(
+      new Error('network failure containing private details'),
+    );
     const provider = new ConfiguredOtpDeliveryProvider();
 
     await expect(
@@ -31,7 +33,7 @@ describe('ConfiguredOtpDeliveryProvider', () => {
       ok: false,
       status: 502,
       json: async () => ({}),
-    } as Response);
+    });
     const provider = new ConfiguredOtpDeliveryProvider();
 
     await expect(
@@ -46,7 +48,7 @@ describe('ConfiguredOtpDeliveryProvider', () => {
       json: async () => {
         throw new Error('invalid json');
       },
-    } as unknown as Response);
+    });
     const provider = new ConfiguredOtpDeliveryProvider();
 
     await expect(
