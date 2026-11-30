@@ -1,4 +1,4 @@
-import { assertProductionReadiness, productionReadinessErrors } from './production-readiness';
+import { assertProductionReadiness, productionReadinessErrors, shouldEnforceProductionReadiness } from './production-readiness';
 
 const productionEnv = () => ({
   NODE_ENV: 'production',
@@ -9,6 +9,13 @@ const productionEnv = () => ({
 });
 
 describe('production readiness guard', () => {
+  it('is opt-in so an incomplete non-live service can continue to boot', () => {
+    expect(shouldEnforceProductionReadiness({ NODE_ENV: 'production' })).toBe(false);
+    expect(shouldEnforceProductionReadiness({
+      NODE_ENV: 'production',
+      ENFORCE_PRODUCTION_READINESS: 'true',
+    })).toBe(true);
+  });
   it('allows non-production environments without production-only settings', () => {
     expect(productionReadinessErrors({ NODE_ENV: 'development' })).toEqual([]);
   });
