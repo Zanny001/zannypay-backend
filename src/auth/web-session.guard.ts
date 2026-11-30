@@ -28,7 +28,9 @@ export class WebSessionGuard implements CanActivate {
   async canActivate(context: ExecutionContext) {
     const request = context.switchToHttp().getRequest();
     const token = readCookie(request.headers.cookie);
-    if (!token) return true;
+    // Explicit bearer credentials take precedence. A browser cookie must never
+    // silently replace a token supplied for another authentication boundary.
+    if (!token || request.headers.authorization) return true;
 
     if (
       !['GET', 'HEAD', 'OPTIONS'].includes(String(request.method).toUpperCase())
