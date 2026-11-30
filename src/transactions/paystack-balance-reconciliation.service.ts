@@ -119,7 +119,7 @@ export class PaystackBalanceReconciliationService {
         const reason = row.reason || null;
         const reconciliationStatus = !matchedTransactionId
           ? 'unmatched'
-          : /stamp\s*duty/i.test(reason || '')
+          : row.model_responsible === 'StampDuty' || /stamp\s*duty/i.test(reason || '')
             ? 'matched_stamp_duty'
             : row.model_responsible === 'TransferFee'
               ? 'matched_transfer_fee'
