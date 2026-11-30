@@ -23,9 +23,11 @@ The OTP is forwarded directly to Paystack and is not persisted, logged, or retur
 
 ## Balance-ledger reconciliation
 
-The worker imports provider ledger entries and matches rows whose `model_responsible` is `Transfer` to the exact numeric Paystack transfer ID stored on the ZannyPay transaction. Entries that do not match—including separate fee/levy/stamp-duty movements—remain `unmatched` for finance review.
+The worker imports provider ledger entries and matches principal rows (`Transfer`) plus recognized transfer-charge rows (`TransferFee` and `StampDuty`) to the exact numeric Paystack transfer ID stored on the ZannyPay transaction. It classifies matched rows as `matched_transfer`, `matched_transfer_fee` or `matched_stamp_duty` using the provider model and description. Rows with unknown model types, missing IDs or no exact local transfer match remain `unmatched` for finance review.
 
-This process does not post accounting journals, modify customer wallet balances, infer stamp-duty eligibility, or automatically classify unmatched charges. Finance must reconcile those movements against Paystack statements and approve their accounting treatment separately.
+Paystack's published Nigeria pricing currently lists a ₦50 stamp duty for transfers of ₦10,000 and above, in addition to the transfer-fee bands. The importer does not infer or calculate the tax from the amount; it records the actual provider balance-ledger movement and labels a row as stamp duty only when the provider description says so. Finance must confirm the row, amount, applicable policy and accounting treatment against the Paystack statement.
+
+This process is import-only: it does not post accounting journals, modify customer wallet balances, or automatically adjust the payout fee. A matched label is a reconciliation aid, not finance approval. Unknown or inconsistent movements remain visible for review.
 
 
 ## Local validation before sandbox testing
