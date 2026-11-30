@@ -4,7 +4,7 @@ This runbook is for local development and Paystack test mode only. It does not a
 
 ## Safety setup
 
-- Use a dedicated local/test database and Paystack **test** secret key only.
+- Use a dedicated local/test database and Paystack **test** secret key only. The payout service now rejects any key that does not begin with `sk_test_`, even if `PAYSTACK_TRANSFERS_ENABLED=true`; this branch cannot initiate live payouts.
 - Never paste API keys, passwords, customer PINs, TOTP codes, recovery codes, or Paystack business OTPs into chat, terminal transcripts, test fixtures, screenshots, or Git.
 - Keep `PAYSTACK_TRANSFERS_ENABLED=false` and `PAYSTACK_BALANCE_RECONCILIATION_ENABLED=false` until the relevant test stage explicitly requires them in a disposable local environment.
 - Do not point local code at production Supabase or a live Paystack secret.
@@ -73,7 +73,7 @@ Only after all automated checks pass, and only with a dedicated Paystack test in
 3. Initiate one small test transfer with a unique idempotency key.
 4. Confirm pending response handling, transaction reference persistence, and no second payout on retry.
 5. Verify final success and compare principal, provider fee, and provider balance-history rows.
-6. Exercise definitive failure and reversal scenarios using provider fixtures/webhooks; verify wallet and ledger changes exactly once.
+6. Paystack documents that standard test transfers always return success without live processing. Therefore test mode alone cannot prove pending, failure or reversal lifecycle behavior. Exercise those branches with deterministic provider mocks and signed webhook fixtures; use a provider-supplied non-production failure/reversal fixture if Paystack makes one available. Do not claim these states were tested against Paystack unless that evidence exists. Verify wallet and ledger changes exactly once.
 7. Deliver duplicate and delayed webhooks; confirm no duplicate debit, credit, refund, or journal.
 8. Exercise network timeout and status re-query behavior.
 9. Exercise the OTP flow with controlled mocks. If the test integration supports a real OTP challenge, approve only through the local protected admin UI with a non-production admin account.
