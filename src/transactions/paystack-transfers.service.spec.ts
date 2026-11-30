@@ -77,6 +77,54 @@ describe('PaystackTransfersService', () => {
     ).not.toThrow();
   });
 
+  it('recovers a payout by its user-scoped idempotency key and verifies the provider reference', async () => {
+    prisma.transaction = {
+      findFirst: jest.fn().mockResolvedValue({
+        reference: 'zp-recovery-reference',
+        status: 'pending',
+        providerStatus: 'pending',
+      }),
+    };
+    const verify = jest
+      .spyOn(service, 'verify')
+      .mockResolvedValue({ success: false, status: 'pending' } as any);
+
+    await expect(
+      service.verifyByIdempotencyKey('customer-1', 'recovery-key-123'),
+    ).resolves.toEqual({ success: false, status: 'pending' });
+
+    expect(prisma.transaction.findFirst).toHaveBeenCalledWith({
+      where: {
+        userId: 'customer-1',
+        idempotencyKey: 'recovery-key-123',
+        category: 'external_bank_transfer',
+      },
+      select: { reference: true, status: true, providerStatus: true },
+    });
+    expect(verify).toHaveBeenCalledWith('customer-1', 'zp-recovery-reference');
+  });
+
+  it('keeps an unrecorded payout recovery key unresolved without creating a new payout', async () => {
+    prisma.transaction = {
+      findFirst: jest.fn().mockResolvedValue(null),
+    };
+
+    await expect(
+      service.verifyByIdempotencyKey('customer-1', 'recovery-key-123'),
+    ).resolves.toMatchObject({
+      success: false,
+      status: 'not_found',
+      verificationPending: true,
+    });
+    expect(prisma.$transaction).not.toHaveBeenCalled();
+  });
+
+  it('rejects malformed payout recovery keys', async () => {
+    await expect(
+      service.verifyByIdempotencyKey('customer-1', 'x'),
+    ).rejects.toThrow(BadRequestException);
+  });
+
   afterAll(() => {
     if (originalFlag === undefined)
       delete process.env.PAYSTACK_TRANSFERS_ENABLED;
