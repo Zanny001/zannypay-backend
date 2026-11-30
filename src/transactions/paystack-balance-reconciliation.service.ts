@@ -121,7 +121,7 @@ export class PaystackBalanceReconciliationService {
           ? 'unmatched'
           : row.model_responsible === 'StampDuty' || /stamp\s*duty/i.test(reason || '')
             ? 'matched_stamp_duty'
-            : row.model_responsible === 'TransferFee'
+            : row.model_responsible === 'TransferFee' || /transfer\\s*fee/i.test(reason || '')
               ? 'matched_transfer_fee'
               : 'matched_transfer';
         return {
