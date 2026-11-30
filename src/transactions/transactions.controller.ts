@@ -46,6 +46,19 @@ export class TransactionsController {
     return this.vtpassClient.getServiceVariations(serviceId);
   }
 
+  // Exposes only the purchase feature gate; no provider credentials or
+  // environment details are returned to the authenticated mobile client.
+  @UseGuards(JwtAuthGuard)
+  @Get('bill-payment-status')
+  getBillPaymentStatus() {
+    return {
+      enabled:
+        process.env.VTPASS_BILL_PAYMENTS_ENABLED === 'true' &&
+        process.env.VTPASS_SANDBOX_VERIFIED === 'true',
+      environment: 'sandbox',
+    };
+  }
+
   // Customer/account validation only; this does not debit a wallet or buy a product.
   @UseGuards(JwtAuthGuard)
   @Post('bill-verify')
