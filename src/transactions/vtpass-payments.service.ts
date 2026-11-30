@@ -469,8 +469,20 @@ export class VtpassPaymentsService {
     }
 
     await this.prisma.$transaction(async (tx) => {
+      // Select only fields needed for the VTpass reversal. This worker may
+      // run while a newer additive Paystack migration is still unapplied on
+      // a shared test database; selecting the whole Prisma model would make
+      // this query fail on unrelated, not-yet-created columns.
       const original = await tx.transaction.findUnique({
         where: { id: transactionId },
+        select: {
+          id: true,
+          userId: true,
+          amount: true,
+          status: true,
+          reference: true,
+          providerRequestId: true,
+        },
       });
       if (!original || original.status !== 'pending') return;
       const claimed = await tx.transaction.updateMany({
@@ -553,6 +565,12 @@ export class VtpassPaymentsService {
   async reconcilePending() {
     const staleBefore = new Date(Date.now() - 30_000);
     const pending = await this.prisma.transaction.findMany({
+      // Keep the scheduler independent of unrelated optional Transaction
+      // columns added by other feature migrations.
+      select: {
+        id: true,
+        providerRequestId: true,
+      },
       where: {
         category: 'bill_payment',
         status: 'pending',
