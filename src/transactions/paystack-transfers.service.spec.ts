@@ -614,7 +614,7 @@ describe('PaystackTransfersService', () => {
     }
   });
 
-  it('re-fetches authoritative terminal details when transfer verification omits the provider fee', async () => {
+  it('re-fetches authoritative terminal details when verification omits amount, currency and fee', async () => {
     process.env.PAYSTACK_SECRET_KEY = 'sk_test_only';
     const transaction = {
       id: 'txn-reversal-fee-lookup',
@@ -647,8 +647,6 @@ describe('PaystackTransfersService', () => {
           data: {
             reference: 'zp-reversal-fee-lookup',
             status: 'reversed',
-            amount: 10000,
-            currency: 'NGN',
             transfer_code: 'TRF_fee_lookup',
             id: 860703116,
           },
