@@ -1,5 +1,9 @@
 import { Injectable } from '@nestjs/common';
 
+const isConfiguredValue = (value?: string) =>
+  !!value &&
+  !/^(?:REPLACE_|YOUR_|CHANGE_ME|EXAMPLE|<)/i.test(value.trim());
+
 type IntegrationReadiness = {
   configured: boolean;
   status: 'configured' | 'missing_credentials' | 'not_integrated';
@@ -10,14 +14,15 @@ type IntegrationReadiness = {
 export class IntegrationStatusService {
   getStatus() {
     const env = process.env;
-    const smsConfigured = !!(env.TERMII_API_KEY && env.TERMII_SENDER_ID);
-    const emailConfigured = !!(
-      env.SMTP_HOST &&
-      env.SMTP_USER &&
-      env.SMTP_PASS &&
-      (env.SMTP_FROM || env.SMTP_USER)
-    );
-    const paystackConfigured = !!env.PAYSTACK_SECRET_KEY;
+    const smsConfigured = isConfiguredValue(env.TERMII_API_KEY) && isConfiguredValue(env.TERMII_SENDER_ID);
+    const emailConfigured =
+      isConfiguredValue(env.SMTP_HOST) &&
+      isConfiguredValue(env.SMTP_USER) &&
+      isConfiguredValue(env.SMTP_PASS) &&
+      isConfiguredValue(env.SMTP_FROM || env.SMTP_USER);
+    const paystackConfigured =
+      isConfiguredValue(env.PAYSTACK_SECRET_KEY) &&
+      /^sk_(?:test|live)_/i.test(env.PAYSTACK_SECRET_KEY || '');
     const status = (
       configured: boolean,
       note: string,
