@@ -44,9 +44,18 @@ export class PaystackTransfersService {
         'External bank transfers are not enabled yet. Please use ZannyPay transfers or try again later.',
       );
     }
-    if (!process.env.PAYSTACK_SECRET_KEY) {
+    const secretKey = process.env.PAYSTACK_SECRET_KEY;
+    if (!secretKey) {
       throw new ServiceUnavailableException(
         'Bank payouts are not configured. Please try again later.',
+      );
+    }
+    // This release is deliberately test-mode only. A mistakenly supplied
+    // live secret must never turn a feature-flag change into real money
+    // movement; live payouts require a separate approved release and gate.
+    if (!secretKey.startsWith('sk_test_')) {
+      throw new ServiceUnavailableException(
+        'Live bank payouts are disabled in this release. Only Paystack test-mode credentials are accepted.',
       );
     }
   }
