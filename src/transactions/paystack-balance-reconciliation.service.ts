@@ -66,8 +66,16 @@ export class PaystackBalanceReconciliationService {
       }
 
       const rows = payload.data as PaystackBalanceLedgerRow[];
+      // Paystack records the transfer principal and may record its transfer
+      // charge/stamp-duty as separate balance-ledger movements. Match all
+      // recognized transfer-linked model rows to the same provider transfer
+      // ID; never treat a fee or stamp-duty row as a customer wallet journal.
       const transferRows = rows.filter(
-        (row) => row.model_responsible === 'Transfer' && row.model_row != null,
+        (row) =>
+          ['Transfer', 'TransferFee', 'StampDuty'].includes(
+            String(row.model_responsible || ''),
+          ) &&
+          row.model_row != null,
       );
       const transferIds = [
         ...new Set(transferRows.map((row) => String(row.model_row))),
@@ -99,10 +107,23 @@ export class PaystackBalanceReconciliationService {
           );
         }
         const modelRow = row.model_row == null ? null : String(row.model_row);
+        const recognizedTransferModel = [
+          'Transfer',
+          'TransferFee',
+          'StampDuty',
+        ].includes(String(row.model_responsible || ''));
         const matchedTransactionId =
-          row.model_responsible === 'Transfer' && modelRow
+          recognizedTransferModel && modelRow
             ? transactionByProviderId.get(modelRow) || null
             : null;
+        const reason = row.reason || null;
+        const reconciliationStatus = !matchedTransactionId
+          ? 'unmatched'
+          : /stamp\\s*duty/i.test(reason || '')
+            ? 'matched_stamp_duty'
+            : row.model_responsible === 'TransferFee'
+              ? 'matched_transfer_fee'
+              : 'matched_transfer';
         return {
           providerEntryId: String(row.id),
           modelResponsible: row.model_responsible || null,
@@ -110,12 +131,10 @@ export class PaystackBalanceReconciliationService {
           currency: row.currency,
           differenceKobo: BigInt(row.difference),
           balanceKobo: BigInt(row.balance),
-          reason: row.reason || null,
+          reason,
           providerCreatedAt: new Date(row.createdAt),
           matchedTransactionId,
-          reconciliationStatus: matchedTransactionId
-            ? 'matched_transfer'
-            : 'unmatched',
+          reconciliationStatus,
           raw: {
             id: row.id,
             currency: row.currency,
@@ -143,7 +162,7 @@ export class PaystackBalanceReconciliationService {
               where: { providerEntryId: record.providerEntryId },
               data: {
                 matchedTransactionId: record.matchedTransactionId,
-                reconciliationStatus: 'matched_transfer',
+                reconciliationStatus: record.reconciliationStatus,
               },
             });
           }
@@ -169,7 +188,7 @@ export class PaystackBalanceReconciliationService {
     }
 
     this.logger.log(
-      `Paystack balance-ledger import complete: ${imported} rows scanned, ${unmatched} unmatched (including non-transfer movements). No accounting adjustments were posted.`,
+      `Paystack balance-ledger import complete: ${imported} rows scanned, ${unmatched} unmatched (including non-transfer movements). Transfer fees and stamp duty are classified for finance review; no accounting adjustments were posted.`,
     );
   }
 }
