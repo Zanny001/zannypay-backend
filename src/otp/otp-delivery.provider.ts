@@ -172,7 +172,7 @@ export class ConfiguredOtpDeliveryProvider implements OtpDeliveryProvider {
     });
 
     try {
-      await transporter.sendMail({
+      const info = await transporter.sendMail({
         from,
         to: target,
         subject:
@@ -182,6 +182,18 @@ export class ConfiguredOtpDeliveryProvider implements OtpDeliveryProvider {
         text: `Your ZannyPay verification code is ${code}. It expires in 10 minutes. Do not share it with anyone. If you did not request it, ignore this email.`,
         html: `<p>Your ZannyPay verification code is:</p><p style="font-size:28px;font-weight:700;letter-spacing:6px">${code}</p><p>This code expires in 10 minutes. If you did not request it, ignore this email.</p>`,
       });
+      const accepted = Array.isArray(info?.accepted)
+        ? info.accepted.some((recipient: any) =>
+            String(
+              typeof recipient === 'string'
+                ? recipient
+                : recipient?.address || '',
+            ).toLowerCase() === target.toLowerCase(),
+          )
+        : false;
+      if (!accepted) {
+        throw new Error('SMTP did not accept the OTP recipient');
+      }
     } catch {
       this.logger.error('SMTP email delivery failed');
       throw new ServiceUnavailableException(
