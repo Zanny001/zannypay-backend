@@ -61,7 +61,7 @@ describe('ConfiguredOtpDeliveryProvider', () => {
       ok: true,
       status: 200,
       json: async () => ({ code: 'ok', message_id: 'test-message-id' }),
-    } as Response);
+    });
     const provider = new ConfiguredOtpDeliveryProvider();
 
     await expect(
