@@ -73,12 +73,22 @@ describe('PaystackBalanceReconciliationService', () => {
           {
             id: 149411615,
             currency: 'NGN',
+            difference: -2500,
+            balance: 2078217468,
+            reason: 'Transfer fee',
+            model_responsible: 'TransferFee',
+            model_row: 860703114,
+            createdAt: '2026-11-28T07:00:02.000Z',
+          },
+          {
+            id: 149411616,
+            currency: 'NGN',
             difference: 10000,
-            balance: 2078239968,
+            balance: 2078227468,
             reason: 'Wallet top-up',
             model_responsible: 'Transaction',
             model_row: 1073891448,
-            createdAt: '2026-11-28T07:00:02.000Z',
+            createdAt: '2026-11-28T07:00:03.000Z',
           },
         ],
         meta: { page: 1, pageCount: 1, perPage: 100, total: 2, skipped: 0 },
@@ -113,6 +123,14 @@ describe('PaystackBalanceReconciliationService', () => {
     expect(rows[2]).toEqual(
       expect.objectContaining({
         providerEntryId: '149411615',
+        matchedTransactionId: 'txn-1',
+        reconciliationStatus: 'matched_transfer_fee',
+        reason: 'Transfer fee',
+      }),
+    );
+    expect(rows[3]).toEqual(
+      expect.objectContaining({
+        providerEntryId: '149411616',
         matchedTransactionId: null,
         reconciliationStatus: 'unmatched',
         reason: 'Wallet top-up',
@@ -134,6 +152,13 @@ describe('PaystackBalanceReconciliationService', () => {
       data: {
         matchedTransactionId: 'txn-1',
         reconciliationStatus: 'matched_stamp_duty',
+      },
+    });
+    expect(prisma.paystackBalanceLedgerEntry.updateMany).toHaveBeenCalledWith({
+      where: { providerEntryId: '149411615' },
+      data: {
+        matchedTransactionId: 'txn-1',
+        reconciliationStatus: 'matched_transfer_fee',
       },
     });
   });
