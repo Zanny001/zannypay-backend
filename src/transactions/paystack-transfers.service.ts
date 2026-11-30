@@ -884,15 +884,20 @@ export class PaystackTransfersService {
       where: { reference, userId, category: 'external_bank_transfer' },
     });
     if (!txn) throw new NotFoundException('Bank transfer not found.');
-    if (txn.status === 'completed')
-      return { success: true, status: 'completed' };
     if (txn.status === 'failed') return { success: false, status: 'failed' };
 
+    // Continue verifying completed payouts as well: a later Paystack reversal
+    // may arrive after the original success webhook was missed. settle() only
+    // refunds a completed payout for a verified explicit "reversed" status.
     const result = await this.paystack(
       `/transfer/verify/${encodeURIComponent(reference)}`,
     );
     if (!result.response.ok || !result.payload?.status) {
-      return { success: false, status: txn.providerStatus || 'pending' };
+      return {
+        success: txn.status === 'completed',
+        status: txn.status === 'completed' ? 'completed' : txn.providerStatus || 'pending',
+        verificationPending: true,
+      };
     }
     const data = result.payload.data || {};
     if (data.reference !== reference) {
@@ -910,7 +915,8 @@ export class PaystackTransfersService {
     ].includes(status)
       ? status
       : 'pending';
-    const settled = await this.settle(reference, normalized, {
+
+    let providerData = {
       amount: data.amount,
       currency: data.currency,
       ...(data.transfer_code ? { transfer_code: data.transfer_code } : {}),
@@ -918,7 +924,37 @@ export class PaystackTransfersService {
         ? { fee_charged: data.fee_charged }
         : {}),
       ...(Number.isSafeInteger(data.id) ? { transfer_id: data.id } : {}),
-    });
-    return { success: settled.status === 'completed', status: settled.status };
+    };
+
+    if (
+      ['success', ...TERMINAL_TRANSFER_FAILURES].includes(normalized) &&
+      !Number.isSafeInteger(providerData.fee_charged)
+    ) {
+      const verified = await this.fetchVerifiedTerminalData(
+        reference,
+        normalized,
+        data.transfer_code || txn.providerTransactionId || undefined,
+      );
+      if (!verified) {
+        // Preserve the last confirmed state if Paystack cannot yet provide
+        // all terminal amount/currency/fee fields. Never infer a reversal.
+        return {
+          success: txn.status === 'completed',
+          status: txn.status === 'completed' ? 'completed' : 'pending',
+          verificationPending: true,
+        };
+      }
+      providerData = verified;
+    }
+
+    const settled = await this.settle(reference, normalized, providerData);
+    return {
+      success: settled.status === 'completed',
+      status: settled.status,
+      ...(settled.status === 'provider_fee_missing' ||
+      settled.status === 'provider_amount_mismatch'
+        ? { verificationPending: true }
+        : {}),
+    };
   }
 }
