@@ -87,7 +87,7 @@ describe('PaystackTransfersService', () => {
     };
     const verify = jest
       .spyOn(service, 'verify')
-      .mockResolvedValue({ success: false, status: 'pending' } as any);
+      .mockResolvedValue({ success: false, status: 'pending' });
 
     await expect(
       service.verifyByIdempotencyKey('customer-1', 'recovery-key-123'),
