@@ -102,8 +102,8 @@ describe('VtpassPaymentsService', () => {
         {
           serviceID: 'test-service',
           name: 'Test Service',
-          minimium_amount: '100',
-          maximum_amount: '10000',
+          minimum: '100',
+          maximum: '10000',
           product_type: 'fix',
         },
       ],
@@ -138,14 +138,35 @@ describe('VtpassPaymentsService', () => {
     ).rejects.toBeInstanceOf(BadRequestException);
   });
 
+  it('rejects duplicate variation codes instead of choosing an arbitrary price', async () => {
+    vtpass.getServices.mockResolvedValue({
+      content: [{
+        serviceID: 'glo-data',
+        name: 'GLO Data',
+        minimum: '1',
+        maximum: '1000000',
+        product_type: 'fix',
+      }],
+    });
+    vtpass.getServiceVariations.mockResolvedValue({
+      content: { variations: [
+        { variation_code: 'duplicate-code', variation_amount: '75000', fixedPrice: 'Yes' },
+        { variation_code: 'duplicate-code', variation_amount: '100000', fixedPrice: 'Yes' },
+      ] },
+    });
+    await expect(
+      (service as any).resolveProductPrice('data', 'glo-data', 'duplicate-code', 75000),
+    ).rejects.toBeInstanceOf(BadRequestException);
+  });
+
   it('accepts flexible amounts only within provider-published minimum and maximum', async () => {
     vtpass.getServices.mockResolvedValue({
       content: [
         {
           serviceID: 'mtn',
           name: 'MTN Airtime',
-          minimium_amount: '50',
-          maximum_amount: '50000',
+          minimum: '50',
+          maximum: '50000',
           product_type: 'fix',
         },
       ],
@@ -164,8 +185,8 @@ describe('VtpassPaymentsService', () => {
         {
           serviceID: 'ikeja-electric',
           name: 'Ikeja Electric',
-          minimium_amount: '100',
-          maximum_amount: '100000',
+          minimum: '100',
+          maximum: '100000',
           product_type: 'fix',
         },
       ],
@@ -290,8 +311,8 @@ describe('VtpassPaymentsService', () => {
         {
           serviceID: 'mtn',
           name: 'MTN Airtime',
-          minimium_amount: '50',
-          maximum_amount: '50000',
+          minimum: '50',
+          maximum: '50000',
           product_type: 'fix',
         },
       ],
