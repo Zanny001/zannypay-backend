@@ -66,7 +66,7 @@ describe('PaystackBalanceReconciliationService', () => {
             difference: -5000,
             balance: 2078219968,
             reason: 'Stamp duty',
-            model_responsible: 'TransferFee',
+            model_responsible: 'StampDuty',
             model_row: 860703114,
             createdAt: '2026-11-28T07:00:01.000Z',
           },
