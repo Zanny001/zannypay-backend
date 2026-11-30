@@ -1,6 +1,7 @@
 import { NestFactory } from '@nestjs/core';
 import { NestExpressApplication } from '@nestjs/platform-express';
 import { AppModule } from './app.module';
+import { assertProductionReadiness, shouldEnforceProductionReadiness } from './config/production-readiness';
 import { ValidationPipe, VersioningType } from '@nestjs/common';
 import helmet from 'helmet';
 import compression from 'compression';
@@ -8,6 +9,7 @@ import { json, urlencoded } from 'express';
 import { join } from 'path';
 
 async function bootstrap() {
+  if (shouldEnforceProductionReadiness()) assertProductionReadiness();
   // bodyParser: false lets us set a higher size limit below — the default
   // 100kb Express limit rejects a base64-encoded profile picture outright.
   const app = await NestFactory.create<NestExpressApplication>(AppModule, {
