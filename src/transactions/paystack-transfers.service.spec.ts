@@ -133,6 +133,31 @@ describe('PaystackTransfersService', () => {
     else process.env.PAYSTACK_SECRET_KEY = originalSecret;
   });
 
+  it('looks up a pending payout by the authenticated user idempotency key', async () => {
+    prisma.transaction = { findFirst: jest.fn().mockResolvedValue(null) };
+    const result = await service.verifyByIdempotencyKey('user-1', 'recover-key-123');
+    expect(prisma.transaction.findFirst).toHaveBeenCalledWith({
+      where: {
+        userId: 'user-1',
+        idempotencyKey: 'recover-key-123',
+        category: 'external_bank_transfer',
+      },
+      select: { reference: true, status: true, providerStatus: true },
+    });
+    expect(result).toMatchObject({
+      success: false,
+      status: 'not_found',
+      verificationPending: true,
+    });
+  });
+
+  it('rejects malformed payout recovery keys before querying storage', async () => {
+    prisma.transaction = { findFirst: jest.fn() };
+    await expect(service.verifyByIdempotencyKey('user-1', 'short'))
+      .rejects.toBeInstanceOf(BadRequestException);
+    expect(prisma.transaction.findFirst).not.toHaveBeenCalled();
+  });
+
   it('keeps payouts disabled unless the explicit feature flag is enabled', async () => {
     delete process.env.PAYSTACK_TRANSFERS_ENABLED;
     process.env.PAYSTACK_SECRET_KEY = 'sk_test_only';
