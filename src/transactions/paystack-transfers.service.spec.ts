@@ -177,6 +177,22 @@ describe('PaystackTransfersService', () => {
     expect(verify).toHaveBeenCalledWith('user-1', 'zp-recovered-reference');
   });
 
+  it('rejects malformed payout idempotency keys before touching Paystack or wallet state', async () => {
+    process.env.PAYSTACK_TRANSFERS_ENABLED = 'true';
+    process.env.PAYSTACK_SECRET_KEY = 'sk_test_only';
+    await expect(
+      service.transfer('user-1', {
+        recipientAccount: '0123456789',
+        bank: 'Test Bank',
+        bankCode: '058',
+        amount: 1000,
+        pin: '1234',
+        idempotencyKey: 'invalid key with spaces',
+      } as any),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    expect(prisma.$transaction).not.toHaveBeenCalled();
+  });
+
   it('keeps payouts disabled unless the explicit feature flag is enabled', async () => {
     delete process.env.PAYSTACK_TRANSFERS_ENABLED;
     process.env.PAYSTACK_SECRET_KEY = 'sk_test_only';
