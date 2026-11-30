@@ -9,7 +9,12 @@ import { TransactionsModule } from '../transactions/transactions.module';
 @Module({
   // AuditLogService comes from the @Global() AuditLogModule (imported once
   // in AppModule) — no need to list it here, same as PrismaService.
-  imports: [AdminAuthModule, AdminSecurityModule, ScreeningModule, TransactionsModule],
+  imports: [
+    AdminAuthModule,
+    AdminSecurityModule,
+    ScreeningModule,
+    TransactionsModule,
+  ],
   controllers: [AdminController],
   providers: [AdminService],
 })

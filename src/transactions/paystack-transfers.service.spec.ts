@@ -1,4 +1,7 @@
-import { BadRequestException, ServiceUnavailableException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ServiceUnavailableException,
+} from '@nestjs/common';
 import { PaystackTransfersService } from './paystack-transfers.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { LedgerService } from '../ledger/ledger.service';
@@ -137,7 +140,10 @@ describe('PaystackTransfersService', () => {
       })
       .mockResolvedValueOnce({
         ok: true,
-        json: async () => ({ status: true, message: 'Transfer has been queued' }),
+        json: async () => ({
+          status: true,
+          message: 'Transfer has been queued',
+        }),
       })
       .mockResolvedValueOnce({
         ok: true,
@@ -166,7 +172,9 @@ describe('PaystackTransfersService', () => {
         approvedBy: 'admin-1',
       });
       expect(fetchMock).toHaveBeenCalledTimes(3);
-      expect(fetchMock.mock.calls[1][0]).toContain('/transfer/finalize_transfer');
+      expect(fetchMock.mock.calls[1][0]).toContain(
+        '/transfer/finalize_transfer',
+      );
       expect(JSON.parse(fetchMock.mock.calls[1][1].body)).toEqual({
         transfer_code: 'TRF_otp123',
         otp: '123456',
@@ -380,11 +388,11 @@ describe('PaystackTransfersService', () => {
       };
       prisma.$transaction.mockImplementation(async (callback) => callback(tx));
 
-      const result = await (service as any).settle(
-        `zp-${status}`,
-        status,
-        { amount: 7500, currency: 'NGN', fee_charged: 0 },
-      );
+      const result = await (service as any).settle(`zp-${status}`, status, {
+        amount: 7500,
+        currency: 'NGN',
+        fee_charged: 0,
+      });
 
       expect(result).toEqual({
         success: true,
@@ -524,7 +532,10 @@ describe('PaystackTransfersService', () => {
 
       expect(result).toEqual({
         success: false,
-        status: _label === 'missing provider fee' ? 'provider_fee_missing' : 'provider_amount_mismatch',
+        status:
+          _label === 'missing provider fee'
+            ? 'provider_fee_missing'
+            : 'provider_amount_mismatch',
       });
       expect(tx.transaction.updateMany).not.toHaveBeenCalled();
       expect(ledger.postJournal).not.toHaveBeenCalled();

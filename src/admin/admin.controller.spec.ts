@@ -2,7 +2,9 @@ import { AdminController } from './admin.controller';
 
 describe('AdminController Paystack business OTP audit', () => {
   const makeController = (finalizeBusinessOtp: jest.Mock) => {
-    const controller = Object.create(AdminController.prototype) as AdminController;
+    const controller = Object.create(
+      AdminController.prototype,
+    ) as AdminController;
     const auditLogService = { record: jest.fn().mockResolvedValue(undefined) };
     Object.assign(controller, {
       auditLogService,

@@ -16,7 +16,9 @@ type PaystackBalanceLedgerRow = {
 
 @Injectable()
 export class PaystackBalanceReconciliationService {
-  private readonly logger = new Logger(PaystackBalanceReconciliationService.name);
+  private readonly logger = new Logger(
+    PaystackBalanceReconciliationService.name,
+  );
 
   constructor(private readonly prisma: PrismaService) {}
 
@@ -52,18 +54,24 @@ export class PaystackBalanceReconciliationService {
         signal: AbortSignal.timeout(20000),
       });
       if (!response.ok) {
-        throw new Error(`Paystack balance ledger returned HTTP ${response.status}`);
+        throw new Error(
+          `Paystack balance ledger returned HTTP ${response.status}`,
+        );
       }
       const payload = await response.json();
       if (!payload?.status || !Array.isArray(payload.data) || !payload.meta) {
-        throw new Error('Paystack returned an invalid balance-ledger response.');
+        throw new Error(
+          'Paystack returned an invalid balance-ledger response.',
+        );
       }
 
       const rows = payload.data as PaystackBalanceLedgerRow[];
       const transferRows = rows.filter(
         (row) => row.model_responsible === 'Transfer' && row.model_row != null,
       );
-      const transferIds = [...new Set(transferRows.map((row) => String(row.model_row)))];
+      const transferIds = [
+        ...new Set(transferRows.map((row) => String(row.model_row))),
+      ];
       const transactions = transferIds.length
         ? await this.prisma.transaction.findMany({
             where: { providerTransferId: { in: transferIds } },
@@ -71,7 +79,10 @@ export class PaystackBalanceReconciliationService {
           })
         : [];
       const transactionByProviderId = new Map(
-        transactions.map((transaction) => [transaction.providerTransferId, transaction.id]),
+        transactions.map((transaction) => [
+          transaction.providerTransferId,
+          transaction.id,
+        ]),
       );
 
       const records = rows.map((row) => {
@@ -83,7 +94,9 @@ export class PaystackBalanceReconciliationService {
           !row.createdAt ||
           Number.isNaN(Date.parse(row.createdAt))
         ) {
-          throw new Error('Paystack balance ledger contains a malformed entry.');
+          throw new Error(
+            'Paystack balance ledger contains a malformed entry.',
+          );
         }
         const modelRow = row.model_row == null ? null : String(row.model_row);
         const matchedTransactionId =
@@ -100,7 +113,9 @@ export class PaystackBalanceReconciliationService {
           reason: row.reason || null,
           providerCreatedAt: new Date(row.createdAt),
           matchedTransactionId,
-          reconciliationStatus: matchedTransactionId ? 'matched_transfer' : 'unmatched',
+          reconciliationStatus: matchedTransactionId
+            ? 'matched_transfer'
+            : 'unmatched',
           raw: {
             id: row.id,
             currency: row.currency,
@@ -134,16 +149,22 @@ export class PaystackBalanceReconciliationService {
           }
         }
         imported += records.length;
-        unmatched += records.filter((record) => record.reconciliationStatus === 'unmatched').length;
+        unmatched += records.filter(
+          (record) => record.reconciliationStatus === 'unmatched',
+        ).length;
       }
 
       const pageCount = Number(payload.meta.pageCount);
       if (!Number.isInteger(pageCount) || pageCount < 0) {
-        throw new Error('Paystack balance-ledger pagination metadata is invalid.');
+        throw new Error(
+          'Paystack balance-ledger pagination metadata is invalid.',
+        );
       }
       if (page >= pageCount || rows.length === 0) break;
       if (page === maxPages && pageCount > maxPages) {
-        throw new Error('Paystack balance ledger exceeded the safe 100-page reconciliation limit.');
+        throw new Error(
+          'Paystack balance ledger exceeded the safe 100-page reconciliation limit.',
+        );
       }
     }
 

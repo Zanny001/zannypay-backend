@@ -3,7 +3,8 @@ import { PrismaService } from '../prisma/prisma.service';
 
 describe('PaystackBalanceReconciliationService', () => {
   const originalTransfers = process.env.PAYSTACK_TRANSFERS_ENABLED;
-  const originalReconciliation = process.env.PAYSTACK_BALANCE_RECONCILIATION_ENABLED;
+  const originalReconciliation =
+    process.env.PAYSTACK_BALANCE_RECONCILIATION_ENABLED;
   const originalSecret = process.env.PAYSTACK_SECRET_KEY;
   const originalFetch = global.fetch;
   let prisma: any;
@@ -15,9 +16,11 @@ describe('PaystackBalanceReconciliationService', () => {
     process.env.PAYSTACK_SECRET_KEY = 'sk_test_fixture';
     prisma = {
       transaction: {
-        findMany: jest.fn().mockResolvedValue([
-          { id: 'txn-1', providerTransferId: '860703114' },
-        ]),
+        findMany: jest
+          .fn()
+          .mockResolvedValue([
+            { id: 'txn-1', providerTransferId: '860703114' },
+          ]),
       },
       paystackBalanceLedgerEntry: {
         createMany: jest.fn().mockResolvedValue({ count: 2 }),
@@ -29,10 +32,14 @@ describe('PaystackBalanceReconciliationService', () => {
 
   afterAll(() => {
     global.fetch = originalFetch;
-    if (originalTransfers === undefined) delete process.env.PAYSTACK_TRANSFERS_ENABLED;
+    if (originalTransfers === undefined)
+      delete process.env.PAYSTACK_TRANSFERS_ENABLED;
     else process.env.PAYSTACK_TRANSFERS_ENABLED = originalTransfers;
-    if (originalReconciliation === undefined) delete process.env.PAYSTACK_BALANCE_RECONCILIATION_ENABLED;
-    else process.env.PAYSTACK_BALANCE_RECONCILIATION_ENABLED = originalReconciliation;
+    if (originalReconciliation === undefined)
+      delete process.env.PAYSTACK_BALANCE_RECONCILIATION_ENABLED;
+    else
+      process.env.PAYSTACK_BALANCE_RECONCILIATION_ENABLED =
+        originalReconciliation;
     if (originalSecret === undefined) delete process.env.PAYSTACK_SECRET_KEY;
     else process.env.PAYSTACK_SECRET_KEY = originalSecret;
   });
@@ -74,27 +81,35 @@ describe('PaystackBalanceReconciliationService', () => {
       where: { providerTransferId: { in: ['860703114'] } },
       select: { id: true, providerTransferId: true },
     });
-    const rows = prisma.paystackBalanceLedgerEntry.createMany.mock.calls[0][0].data;
-    expect(rows[0]).toEqual(expect.objectContaining({
-      providerEntryId: '149411613',
-      modelRow: '860703114',
-      differenceKobo: BigInt(-50000),
-      matchedTransactionId: 'txn-1',
-      reconciliationStatus: 'matched_transfer',
-    }));
-    expect(rows[1]).toEqual(expect.objectContaining({
-      providerEntryId: '149411614',
-      matchedTransactionId: null,
-      reconciliationStatus: 'unmatched',
-      reason: 'Stamp duty',
-    }));
+    const rows =
+      prisma.paystackBalanceLedgerEntry.createMany.mock.calls[0][0].data;
+    expect(rows[0]).toEqual(
+      expect.objectContaining({
+        providerEntryId: '149411613',
+        modelRow: '860703114',
+        differenceKobo: BigInt(-50000),
+        matchedTransactionId: 'txn-1',
+        reconciliationStatus: 'matched_transfer',
+      }),
+    );
+    expect(rows[1]).toEqual(
+      expect.objectContaining({
+        providerEntryId: '149411614',
+        matchedTransactionId: null,
+        reconciliationStatus: 'unmatched',
+        reason: 'Stamp duty',
+      }),
+    );
     expect(prisma.paystackBalanceLedgerEntry.createMany).toHaveBeenCalledWith({
       data: expect.any(Array),
       skipDuplicates: true,
     });
     expect(prisma.paystackBalanceLedgerEntry.updateMany).toHaveBeenCalledWith({
       where: { providerEntryId: '149411613' },
-      data: { matchedTransactionId: 'txn-1', reconciliationStatus: 'matched_transfer' },
+      data: {
+        matchedTransactionId: 'txn-1',
+        reconciliationStatus: 'matched_transfer',
+      },
     });
   });
 
@@ -127,7 +142,15 @@ describe('PaystackBalanceReconciliationService', () => {
       ok: true,
       json: async () => ({
         status: true,
-        data: [{ id: 'not-a-number', currency: 'NGN', difference: -1, balance: 10, createdAt: '2026-11-28T07:00:00.000Z' }],
+        data: [
+          {
+            id: 'not-a-number',
+            currency: 'NGN',
+            difference: -1,
+            balance: 10,
+            createdAt: '2026-11-28T07:00:00.000Z',
+          },
+        ],
         meta: { page: 1, pageCount: 1 },
       }),
     } as any);

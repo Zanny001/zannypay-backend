@@ -297,9 +297,10 @@ export class PaystackTransfersService {
       );
       // The principal is returned on reversal. Keep the actual provider fee
       // as a platform expense unless Paystack separately refunds it.
-      const retainedFee = Number(
-        providerData?.fee_charged ?? Number(txn.providerFee || 0) * 100,
-      ) / 100;
+      const retainedFee =
+        Number(
+          providerData?.fee_charged ?? Number(txn.providerFee || 0) * 100,
+        ) / 100;
       if (retainedFee > 0) {
         const feeExpense = await this.ledger.getOrCreateSystemAccount(
           LedgerAccountType.SYSTEM_PROCESSOR_FEE_EXPENSE,
@@ -664,7 +665,8 @@ export class PaystackTransfersService {
           transactionId: txn.id,
           reference,
           recipientName: resolvedName,
-          message: 'Paystack is confirming the final transfer and fee details. Do not submit it again.',
+          message:
+            'Paystack is confirming the final transfer and fee details. Do not submit it again.',
         };
       }
       terminalData = verified;
@@ -759,7 +761,9 @@ export class PaystackTransfersService {
   async finalizeBusinessOtp(reference: string, otp: string, adminId: string) {
     this.enabled();
     if (!/^\d{4,8}$/.test(otp)) {
-      throw new BadRequestException('Enter the valid Paystack business approval code.');
+      throw new BadRequestException(
+        'Enter the valid Paystack business approval code.',
+      );
     }
 
     const txn = await this.prisma.transaction.findFirst({
@@ -791,7 +795,8 @@ export class PaystackTransfersService {
       return {
         success: false,
         status: 'pending',
-        message: 'Paystack approval status could not be confirmed. No approval was submitted.',
+        message:
+          'Paystack approval status could not be confirmed. No approval was submitted.',
       };
     }
 
@@ -824,7 +829,8 @@ export class PaystackTransfersService {
       return {
         success: false,
         status: 'pending',
-        message: 'Approval was submitted, but Paystack has not confirmed the final status. Do not resubmit the payout.',
+        message:
+          'Approval was submitted, but Paystack has not confirmed the final status. Do not resubmit the payout.',
       };
     }
 
@@ -851,7 +857,8 @@ export class PaystackTransfersService {
         return {
           success: false,
           status: 'pending',
-          message: 'Paystack is confirming the transfer and provider fee. Do not resubmit.',
+          message:
+            'Paystack is confirming the transfer and provider fee. Do not resubmit.',
         };
       }
       return this.settle(reference, normalized, verified);

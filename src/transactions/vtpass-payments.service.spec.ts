@@ -140,22 +140,39 @@ describe('VtpassPaymentsService', () => {
 
   it('rejects duplicate variation codes instead of choosing an arbitrary price', async () => {
     vtpass.getServices.mockResolvedValue({
-      content: [{
-        serviceID: 'glo-data',
-        name: 'GLO Data',
-        minimum: '1',
-        maximum: '1000000',
-        product_type: 'fix',
-      }],
+      content: [
+        {
+          serviceID: 'glo-data',
+          name: 'GLO Data',
+          minimum: '1',
+          maximum: '1000000',
+          product_type: 'fix',
+        },
+      ],
     });
     vtpass.getServiceVariations.mockResolvedValue({
-      content: { variations: [
-        { variation_code: 'duplicate-code', variation_amount: '75000', fixedPrice: 'Yes' },
-        { variation_code: 'duplicate-code', variation_amount: '100000', fixedPrice: 'Yes' },
-      ] },
+      content: {
+        variations: [
+          {
+            variation_code: 'duplicate-code',
+            variation_amount: '75000',
+            fixedPrice: 'Yes',
+          },
+          {
+            variation_code: 'duplicate-code',
+            variation_amount: '100000',
+            fixedPrice: 'Yes',
+          },
+        ],
+      },
     });
     await expect(
-      (service as any).resolveProductPrice('data', 'glo-data', 'duplicate-code', 75000),
+      (service as any).resolveProductPrice(
+        'data',
+        'glo-data',
+        'duplicate-code',
+        75000,
+      ),
     ).rejects.toBeInstanceOf(BadRequestException);
   });
 
@@ -411,9 +428,9 @@ describe('VtpassPaymentsService', () => {
 
   it('reconciles pending bills using only fields independent of Paystack migrations', async () => {
     prisma.transaction = {
-      findMany: jest.fn().mockResolvedValue([
-        { id: 'txn-1', providerRequestId: 'REQ1' },
-      ]),
+      findMany: jest
+        .fn()
+        .mockResolvedValue([{ id: 'txn-1', providerRequestId: 'REQ1' }]),
       updateMany: jest.fn().mockResolvedValue({ count: 1 }),
     };
     vtpass.requery.mockResolvedValue({
