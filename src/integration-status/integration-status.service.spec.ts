@@ -30,13 +30,23 @@ describe('IntegrationStatusService', () => {
     expect(result.integrations.savingsInterest.status).toBe('not_integrated');
   });
 
+  it('does not treat example placeholders as configured credentials', () => {
+    process.env.TERMII_API_KEY = 'REPLACE_WITH_TERMII_API_KEY';
+    process.env.TERMII_SENDER_ID = 'REPLACE_WITH_SENDER_ID';
+    process.env.PAYSTACK_SECRET_KEY = 'REPLACE_WITH_PAYSTACK_SECRET_KEY';
+
+    const result = new IntegrationStatusService().getStatus();
+    expect(result.integrations.phoneOtp.configured).toBe(false);
+    expect(result.integrations.bankAccountNameVerification.configured).toBe(false);
+  });
+
   it('reports credential presence without claiming live transaction readiness', () => {
     process.env.TERMII_API_KEY = 'test-key';
     process.env.TERMII_SENDER_ID = 'ZannyPay';
     process.env.SMTP_HOST = 'smtp.example.test';
     process.env.SMTP_USER = 'test@example.test';
     process.env.SMTP_PASS = 'test-password';
-    process.env.PAYSTACK_SECRET_KEY = 'test-secret';
+    process.env.PAYSTACK_SECRET_KEY = 'sk_test_example';
     process.env.PAYOUT_PROVIDER = 'paystack';
     process.env.PAYSTACK_TRANSFER_ENABLED = 'true';
 
