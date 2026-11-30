@@ -50,6 +50,21 @@ describe('WebSessionGuard', () => {
     expect(request.headers.authorization).toBe('Bearer server-issued-jwt');
   });
 
+  it('preserves an explicit bearer token when a browser cookie is also present', async () => {
+    const request = {
+      headers: {
+        authorization: 'Bearer admin-or-service-token',
+        cookie: 'zannypay_session=customer-cookie',
+      },
+      method: 'GET',
+    };
+
+    await expect(guard.canActivate(makeContext(request))).resolves.toBe(true);
+
+    expect(request.headers.authorization).toBe('Bearer admin-or-service-token');
+    expect(sessions.authenticate).not.toHaveBeenCalled();
+  });
+
   it('does not authenticate an invalid or expired browser cookie', async () => {
     sessions.authenticate.mockResolvedValue(null);
     const request = {
