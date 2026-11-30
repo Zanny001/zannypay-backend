@@ -76,8 +76,10 @@ export class VtpassPaymentsService {
       );
     }
 
-    const minimum = Number(service.minimium_amount ?? service.minimum_amount);
-    const maximum = Number(service.maximum_amount);
+    const minimum = Number(
+      service.minimum ?? service.minimium_amount ?? service.minimum_amount,
+    );
+    const maximum = Number(service.maximum ?? service.maximum_amount);
     if (
       !Number.isFinite(minimum) ||
       !Number.isFinite(maximum) ||
@@ -112,14 +114,20 @@ export class VtpassPaymentsService {
     let variation: any = null;
     if (variationCode) {
       const response = await this.vtpass.getServiceVariations(serviceID);
-      variation = this.variationList(response).find(
+      const matchingVariations = this.variationList(response).filter(
         (item) => String(item?.variation_code) === variationCode,
       );
-      if (!variation) {
+      if (matchingVariations.length === 0) {
         throw new BadRequestException(
           'The selected bill product is no longer available. Refresh the product list.',
         );
       }
+      if (matchingVariations.length > 1) {
+        throw new BadRequestException(
+          'This provider returned an ambiguous product code. Select a different product or contact support.',
+        );
+      }
+      variation = matchingVariations[0];
     }
 
     const fixed = variation
