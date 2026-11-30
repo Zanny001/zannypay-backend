@@ -1,4 +1,5 @@
 import { ServiceUnavailableException } from '@nestjs/common';
+import * as nodemailer from 'nodemailer';
 import { ConfiguredOtpDeliveryProvider } from './otp-delivery.provider';
 
 describe('ConfiguredOtpDeliveryProvider', () => {
@@ -54,6 +55,29 @@ describe('ConfiguredOtpDeliveryProvider', () => {
     await expect(
       provider.send('08030000000', '123456', 'SIGNUP_VERIFICATION'),
     ).rejects.toThrow('SMS delivery could not be confirmed');
+  });
+
+  it('rejects SMTP delivery when the configured relay did not accept the target address', async () => {
+    process.env.SMTP_HOST = 'smtp.example.test';
+    process.env.SMTP_USER = 'zannypay@example.test';
+    process.env.SMTP_PASS = 'test-password';
+    const sendMail = jest.fn().mockResolvedValue({
+      accepted: [],
+      rejected: ['customer@example.test'],
+    });
+    const close = jest.fn();
+    const createTransport = jest
+      .spyOn(nodemailer, 'createTransport')
+      .mockReturnValue({ sendMail, close } as any);
+    const provider = new ConfiguredOtpDeliveryProvider();
+
+    await expect(
+      provider.send('customer@example.test', '123456', 'EMAIL_VERIFICATION'),
+    ).rejects.toBeInstanceOf(ServiceUnavailableException);
+
+    expect(sendMail).toHaveBeenCalledTimes(1);
+    expect(close).toHaveBeenCalledTimes(1);
+    createTransport.mockRestore();
   });
 
   it('accepts the documented Termii success response', async () => {
