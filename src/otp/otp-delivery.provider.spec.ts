@@ -2,6 +2,10 @@ import { ServiceUnavailableException } from '@nestjs/common';
 import * as nodemailer from 'nodemailer';
 import { ConfiguredOtpDeliveryProvider } from './otp-delivery.provider';
 
+jest.mock('nodemailer', () => ({
+  createTransport: jest.fn(),
+}));
+
 describe('ConfiguredOtpDeliveryProvider', () => {
   const originalEnv = { ...process.env };
   let fetchSpy: jest.SpyInstance;
@@ -16,6 +20,7 @@ describe('ConfiguredOtpDeliveryProvider', () => {
   afterEach(() => {
     process.env = { ...originalEnv };
     fetchSpy.mockRestore();
+    jest.clearAllMocks();
   });
 
   it('converts a network error or timeout into a safe delivery error', async () => {
@@ -66,9 +71,10 @@ describe('ConfiguredOtpDeliveryProvider', () => {
       rejected: ['customer@example.test'],
     });
     const close = jest.fn();
-    const createTransport = jest
-      .spyOn(nodemailer, 'createTransport')
-      .mockReturnValue({ sendMail, close } as any);
+    jest.mocked(nodemailer.createTransport).mockReturnValue({
+      sendMail,
+      close,
+    } as any);
     const provider = new ConfiguredOtpDeliveryProvider();
 
     await expect(
@@ -77,7 +83,6 @@ describe('ConfiguredOtpDeliveryProvider', () => {
 
     expect(sendMail).toHaveBeenCalledTimes(1);
     expect(close).toHaveBeenCalledTimes(1);
-    createTransport.mockRestore();
   });
 
   it('accepts the documented Termii success response', async () => {
