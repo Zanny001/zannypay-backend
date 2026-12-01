@@ -16,7 +16,7 @@ describe('PaystackTransfersService', () => {
   let service: PaystackTransfersService;
 
   beforeEach(() => {
-    (bcrypt.compare as jest.Mock).mockReset();
+    jest.mocked(bcrypt.compare).mockReset();
     prisma = {
       $transaction: jest.fn(async (callback) =>
         callback({
@@ -258,7 +258,7 @@ describe('PaystackTransfersService', () => {
     prisma.user = { findUnique: jest.fn().mockResolvedValue(sender) };
     prisma.transaction = { findUnique: jest.fn().mockResolvedValue(null) };
     prisma.$transaction.mockImplementation(async (callback) => callback(tx));
-    const compare = bcrypt.compare as jest.Mock;
+    const compare = jest.mocked(bcrypt.compare);
     compare.mockResolvedValue(true);
     const originalFetch = global.fetch;
     const fetchMock = jest
@@ -331,7 +331,7 @@ describe('PaystackTransfersService', () => {
     prisma.transaction = { findUnique: jest.fn().mockResolvedValue(null) };
     prisma.$transaction.mockImplementation(async (callback) => callback(tx));
 
-    const compare = bcrypt.compare as jest.Mock;
+    const compare = jest.mocked(bcrypt.compare);
     compare.mockResolvedValue(true);
     const originalFetch = global.fetch;
     const fetchMock = jest
