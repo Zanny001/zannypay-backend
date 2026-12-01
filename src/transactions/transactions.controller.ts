@@ -53,9 +53,11 @@ export class TransactionsController {
   getBillPaymentStatus() {
     return {
       enabled:
+        process.env.VTPASS_ENVIRONMENT === 'live' &&
         process.env.VTPASS_BILL_PAYMENTS_ENABLED === 'true' &&
-        process.env.VTPASS_SANDBOX_VERIFIED === 'true',
-      environment: 'sandbox',
+        process.env.VTPASS_LIVE_PURCHASES_ENABLED === 'true' &&
+        process.env.VTPASS_LIVE_VERIFIED === 'true',
+      environment: process.env.VTPASS_ENVIRONMENT === 'live' ? 'live' : 'sandbox',
     };
   }
 
@@ -70,8 +72,7 @@ export class TransactionsController {
     });
   }
 
-  // Actual bill purchases are sandbox-only and remain disabled unless the
-  // explicit VTPASS_BILL_PAYMENTS_ENABLED feature flag is set after testing.
+  // Wallet-backed bill purchases require the independently gated live provider path.
   @UseGuards(JwtAuthGuard)
   @Post('bill-purchase')
   async purchaseBill(@Req() req, @Body() payload: VtpassBillPurchaseDto) {
