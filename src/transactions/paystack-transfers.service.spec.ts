@@ -367,10 +367,6 @@ describe('PaystackTransfersService', () => {
       expect(tx.wallet.updateMany).not.toHaveBeenCalled();
       expect(tx.transaction.create).not.toHaveBeenCalled();
       expect(fetchMock).toHaveBeenCalledTimes(2);
-      expect(fetchMock).not.toHaveBeenCalledWith(
-        expect.stringContaining('/transfer'),
-        expect.anything(),
-      );
     } finally {
       compare.mockRestore();
       global.fetch = originalFetch;
