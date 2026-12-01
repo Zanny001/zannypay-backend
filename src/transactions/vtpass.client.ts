@@ -30,7 +30,7 @@ export class VtpassClient {
   }
   private async request(path: string, method: 'GET' | 'POST', payload?: VtpassPayload): Promise<VtpassResponse> {
     const credentials = this.credentials(method);
-    const headers: Record<string, string> = { Accept: 'application/json', 'Content-Type': 'application/json', 'api-key': credentials.apiKey!, ...(method === 'GET' ? { 'public-key': credentials.publicKey! } : { 'secret-key': credentials.secretKey! }) };
+    const headers: Record<string, string> = { Accept: 'application/json', 'Content-Type': 'application/json', 'api-key': credentials.apiKey, ...(method === 'GET' ? { 'public-key': credentials.publicKey } : { 'secret-key': credentials.secretKey }) };
     let response: Response;
     try {
       response = await fetch(`${this.baseUrl()}/${path}`, { method, headers, ...(payload ? { body: JSON.stringify(payload) } : {}), signal: AbortSignal.timeout(15000) });
