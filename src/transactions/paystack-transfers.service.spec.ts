@@ -16,6 +16,7 @@ describe('PaystackTransfersService', () => {
   let service: PaystackTransfersService;
 
   beforeEach(() => {
+    (bcrypt.compare as jest.Mock).mockReset();
     prisma = {
       $transaction: jest.fn(async (callback) =>
         callback({
