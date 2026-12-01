@@ -314,11 +314,15 @@ describe('VtpassPaymentsService', () => {
   it('atomically reserves wallet funds and ledger entries before a confirmed purchase', async () => {
     const previousFlags = {
       enabled: process.env.VTPASS_BILL_PAYMENTS_ENABLED,
-      verified: process.env.VTPASS_SANDBOX_VERIFIED,
+      verified: process.env.VTPASS_LIVE_VERIFIED,
+      liveEnabled: process.env.VTPASS_LIVE_PURCHASES_ENABLED,
+      environment: process.env.VTPASS_ENVIRONMENT,
       jwt: process.env.JWT_SECRET,
     };
+    process.env.VTPASS_ENVIRONMENT = 'live';
     process.env.VTPASS_BILL_PAYMENTS_ENABLED = 'true';
-    process.env.VTPASS_SANDBOX_VERIFIED = 'true';
+    process.env.VTPASS_LIVE_PURCHASES_ENABLED = 'true';
+    process.env.VTPASS_LIVE_VERIFIED = 'true';
     process.env.JWT_SECRET = 'test-jwt-secret-for-hmac';
     const pinHash = await bcrypt.hash('1234', 4);
 
@@ -418,9 +422,12 @@ describe('VtpassPaymentsService', () => {
       if (previousFlags.enabled === undefined)
         delete process.env.VTPASS_BILL_PAYMENTS_ENABLED;
       else process.env.VTPASS_BILL_PAYMENTS_ENABLED = previousFlags.enabled;
-      if (previousFlags.verified === undefined)
-        delete process.env.VTPASS_SANDBOX_VERIFIED;
-      else process.env.VTPASS_SANDBOX_VERIFIED = previousFlags.verified;
+      if (previousFlags.verified === undefined) delete process.env.VTPASS_LIVE_VERIFIED;
+      else process.env.VTPASS_LIVE_VERIFIED = previousFlags.verified;
+      if (previousFlags.liveEnabled === undefined) delete process.env.VTPASS_LIVE_PURCHASES_ENABLED;
+      else process.env.VTPASS_LIVE_PURCHASES_ENABLED = previousFlags.liveEnabled;
+      if (previousFlags.environment === undefined) delete process.env.VTPASS_ENVIRONMENT;
+      else process.env.VTPASS_ENVIRONMENT = previousFlags.environment;
       if (previousFlags.jwt === undefined) delete process.env.JWT_SECRET;
       else process.env.JWT_SECRET = previousFlags.jwt;
     }
@@ -455,9 +462,13 @@ describe('VtpassPaymentsService', () => {
 
   it('keeps purchases disabled unless both sandbox gates are enabled', async () => {
     const previous = process.env.VTPASS_BILL_PAYMENTS_ENABLED;
-    const previousVerified = process.env.VTPASS_SANDBOX_VERIFIED;
+    const previousVerified = process.env.VTPASS_LIVE_VERIFIED;
+    const previousLiveEnabled = process.env.VTPASS_LIVE_PURCHASES_ENABLED;
+    const previousEnvironment = process.env.VTPASS_ENVIRONMENT;
     delete process.env.VTPASS_BILL_PAYMENTS_ENABLED;
-    delete process.env.VTPASS_SANDBOX_VERIFIED;
+    delete process.env.VTPASS_LIVE_VERIFIED;
+    delete process.env.VTPASS_LIVE_PURCHASES_ENABLED;
+    process.env.VTPASS_ENVIRONMENT = 'sandbox';
     try {
       await expect(
         service.purchase('user-1', {} as any),
@@ -468,9 +479,12 @@ describe('VtpassPaymentsService', () => {
       if (previous === undefined)
         delete process.env.VTPASS_BILL_PAYMENTS_ENABLED;
       else process.env.VTPASS_BILL_PAYMENTS_ENABLED = previous;
-      if (previousVerified === undefined)
-        delete process.env.VTPASS_SANDBOX_VERIFIED;
-      else process.env.VTPASS_SANDBOX_VERIFIED = previousVerified;
+      if (previousVerified === undefined) delete process.env.VTPASS_LIVE_VERIFIED;
+      else process.env.VTPASS_LIVE_VERIFIED = previousVerified;
+      if (previousLiveEnabled === undefined) delete process.env.VTPASS_LIVE_PURCHASES_ENABLED;
+      else process.env.VTPASS_LIVE_PURCHASES_ENABLED = previousLiveEnabled;
+      if (previousEnvironment === undefined) delete process.env.VTPASS_ENVIRONMENT;
+      else process.env.VTPASS_ENVIRONMENT = previousEnvironment;
     }
   });
 });
