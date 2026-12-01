@@ -228,6 +228,7 @@ export class VtpassPaymentsService {
     }
     this.vtpass.assertPurchaseConfigured();
 
+    const identifier = dto.identifier.trim();
     const serviceID = dto.serviceID.trim();
     const variationCode = dto.variation_code?.trim() || '';
     const billersCode = dto.billersCode.trim();
@@ -262,7 +263,7 @@ export class VtpassPaymentsService {
     }
 
     const { amount, productName } = await this.resolveProductPrice(
-      dto.identifier,
+      identifier,
       serviceID,
       variationCode || undefined,
       dto.amount,
