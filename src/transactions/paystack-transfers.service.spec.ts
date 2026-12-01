@@ -5,6 +5,7 @@ import {
 import { PaystackTransfersService } from './paystack-transfers.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { LedgerService } from '../ledger/ledger.service';
+jest.mock('bcrypt', () => ({ compare: jest.fn() }));
 import * as bcrypt from 'bcrypt';
 
 describe('PaystackTransfersService', () => {
@@ -31,6 +32,9 @@ describe('PaystackTransfersService', () => {
       getOrCreateSystemAccount: jest
         .fn()
         .mockResolvedValue({ id: 'system-account' }),
+      getOrCreateCustomerAccount: jest
+        .fn()
+        .mockResolvedValue({ id: 'wallet-account' }),
       reverseJournal: jest.fn(),
       postJournal: jest.fn(),
     };
@@ -253,9 +257,8 @@ describe('PaystackTransfersService', () => {
     prisma.user = { findUnique: jest.fn().mockResolvedValue(sender) };
     prisma.transaction = { findUnique: jest.fn().mockResolvedValue(null) };
     prisma.$transaction.mockImplementation(async (callback) => callback(tx));
-    ledger.getOrCreateCustomerAccount.mockResolvedValue({ id: 'wallet-account' });
-
-    const compare = jest.spyOn(bcrypt, 'compare').mockResolvedValue(true as never);
+    const compare = bcrypt.compare as jest.Mock;
+    compare.mockResolvedValue(true);
     const originalFetch = global.fetch;
     const fetchMock = jest
       .fn()
@@ -304,7 +307,6 @@ describe('PaystackTransfersService', () => {
       );
       expect(fetchMock.mock.calls[2][0]).toContain('/transfer');
     } finally {
-      compare.mockRestore();
       global.fetch = originalFetch;
     }
   });
@@ -328,7 +330,8 @@ describe('PaystackTransfersService', () => {
     prisma.transaction = { findUnique: jest.fn().mockResolvedValue(null) };
     prisma.$transaction.mockImplementation(async (callback) => callback(tx));
 
-    const compare = jest.spyOn(bcrypt, 'compare').mockResolvedValue(true as never);
+    const compare = bcrypt.compare as jest.Mock;
+    compare.mockResolvedValue(true);
     const originalFetch = global.fetch;
     const fetchMock = jest
       .fn()
@@ -368,7 +371,6 @@ describe('PaystackTransfersService', () => {
       expect(tx.transaction.create).not.toHaveBeenCalled();
       expect(fetchMock).toHaveBeenCalledTimes(2);
     } finally {
-      compare.mockRestore();
       global.fetch = originalFetch;
     }
   });
