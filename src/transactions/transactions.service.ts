@@ -656,7 +656,14 @@ export class TransactionsService {
     };
   }
 
+  private assertLegacyPurchaseDisabled(): never {
+    throw new ServiceUnavailableException(
+      'This legacy purchase route is disabled. Use the verified VTpass purchase flow.',
+    );
+  }
+
   async payBill(userId: string, billDto: BillDto) {
+    this.assertLegacyPurchaseDisabled();
     if (!this.hasBillerProvider()) {
       throw new ServiceUnavailableException(
         'Bill payments are temporarily unavailable until a verified biller provider is connected.',
@@ -801,6 +808,7 @@ export class TransactionsService {
   }
 
   async buyAirtime(userId: string, airtimeDto: AirtimeDto) {
+    this.assertLegacyPurchaseDisabled();
     if (!this.hasAirtimeProvider()) {
       throw new ServiceUnavailableException(
         'Airtime and data purchases are temporarily unavailable until a verified provider is connected.',

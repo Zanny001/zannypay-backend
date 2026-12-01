@@ -215,17 +215,20 @@ export class VtpassPaymentsService {
   }
 
   async purchase(userId: string, dto: VtpassBillPurchaseDto) {
+    // Sandbox is catalogue/verification-only; never debit a customer's live wallet there.
     if (
+      process.env.VTPASS_ENVIRONMENT !== 'live' ||
       process.env.VTPASS_BILL_PAYMENTS_ENABLED !== 'true' ||
-      process.env.VTPASS_SANDBOX_VERIFIED !== 'true'
+      process.env.VTPASS_LIVE_PURCHASES_ENABLED !== 'true' ||
+      process.env.VTPASS_LIVE_VERIFIED !== 'true'
     ) {
       throw new ServiceUnavailableException(
-        'VTpass bill purchases are not enabled yet. The sandbox catalogue and verification endpoints are available.',
+        'VTpass wallet purchases are disabled until the live provider is explicitly verified.',
       );
     }
-    // Fail before reserving customer funds if POST credentials are absent.
     this.vtpass.assertPurchaseConfigured();
 
+    const identifier = dto.identifier.trim();
     const serviceID = dto.serviceID.trim();
     const variationCode = dto.variation_code?.trim() || '';
     const billersCode = dto.billersCode.trim();
@@ -260,7 +263,7 @@ export class VtpassPaymentsService {
     }
 
     const { amount, productName } = await this.resolveProductPrice(
-      dto.identifier,
+      identifier,
       serviceID,
       variationCode || undefined,
       dto.amount,
@@ -298,7 +301,7 @@ export class VtpassPaymentsService {
           data: {
             userId,
             type: 'debit',
-            category: 'bill_payment',
+            category: identifier === 'airtime' ? 'airtime' : identifier === 'data' ? 'data' : 'bill_payment',
             title: productName,
             subtitle: `Account ending ${billersCode.slice(-4)}`,
             amount,
@@ -580,7 +583,7 @@ export class VtpassPaymentsService {
         providerRequestId: true,
       },
       where: {
-        category: 'bill_payment',
+        category: { in: ['bill_payment', 'airtime', 'data'] },
         status: 'pending',
         providerRequestId: { not: null },
         createdAt: { lt: staleBefore },
