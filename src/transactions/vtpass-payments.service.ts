@@ -215,15 +215,7 @@ export class VtpassPaymentsService {
   }
 
   async purchase(userId: string, dto: VtpassBillPurchaseDto) {
-    if (
-      process.env.VTPASS_BILL_PAYMENTS_ENABLED !== 'true' ||
-      process.env.VTPASS_SANDBOX_VERIFIED !== 'true'
-    ) {
-      throw new ServiceUnavailableException(
-        'VTpass bill purchases are not enabled yet. The sandbox catalogue and verification endpoints are available.',
-      );
-    }
-    // Fail before reserving customer funds if POST credentials are absent.
+    // Sandbox is catalogue/verification-only; customer wallet purchases are live-only.
     this.vtpass.assertPurchaseConfigured();
 
     const serviceID = dto.serviceID.trim();
