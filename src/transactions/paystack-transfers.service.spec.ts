@@ -5,6 +5,8 @@ import {
 import { PaystackTransfersService } from './paystack-transfers.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { LedgerService } from '../ledger/ledger.service';
+jest.mock('bcrypt', () => ({ compare: jest.fn() }));
+import * as bcrypt from 'bcrypt';
 
 describe('PaystackTransfersService', () => {
   const originalFlag = process.env.PAYSTACK_TRANSFERS_ENABLED;
@@ -14,6 +16,7 @@ describe('PaystackTransfersService', () => {
   let service: PaystackTransfersService;
 
   beforeEach(() => {
+    jest.mocked(bcrypt.compare).mockReset();
     prisma = {
       $transaction: jest.fn(async (callback) =>
         callback({
@@ -30,6 +33,9 @@ describe('PaystackTransfersService', () => {
       getOrCreateSystemAccount: jest
         .fn()
         .mockResolvedValue({ id: 'system-account' }),
+      getOrCreateCustomerAccount: jest
+        .fn()
+        .mockResolvedValue({ id: 'wallet-account' }),
       reverseJournal: jest.fn(),
       postJournal: jest.fn(),
     };
@@ -221,6 +227,153 @@ describe('PaystackTransfersService', () => {
     process.env.PAYSTACK_TRANSFERS_ENABLED = 'true';
     process.env.PAYSTACK_SECRET_KEY = 'sk_test_only';
     expect(() => (service as any).enabled()).not.toThrow();
+  });
+
+  it('verifies the PIN outside the payout transaction and uses bounded transaction options', async () => {
+    process.env.PAYSTACK_TRANSFERS_ENABLED = 'true';
+    process.env.PAYSTACK_SECRET_KEY = 'sk_test_only';
+
+    const sender = {
+      pin: 'verified-pin-hash',
+      isFrozen: false,
+      wallet: { balance: 5000 },
+    };
+    const transaction = {
+      id: 'txn-payout',
+      userId: 'user-1',
+      category: 'external_bank_transfer',
+      type: 'debit',
+      status: 'pending',
+      amount: 1000,
+    };
+    const tx = {
+      user: { findUnique: jest.fn().mockResolvedValue(sender) },
+      wallet: { updateMany: jest.fn().mockResolvedValue({ count: 1 }) },
+      transaction: {
+        create: jest.fn().mockResolvedValue(transaction),
+        findUnique: jest.fn().mockResolvedValue(transaction),
+        updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+      },
+    };
+    prisma.user = { findUnique: jest.fn().mockResolvedValue(sender) };
+    prisma.transaction = { findUnique: jest.fn().mockResolvedValue(null) };
+    prisma.$transaction.mockImplementation(async (callback) => callback(tx));
+    const compare = jest.mocked(bcrypt.compare);
+    compare.mockResolvedValue(true);
+    const originalFetch = global.fetch;
+    const fetchMock = jest
+      .fn()
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          status: true,
+          data: {
+            account_name: 'Test Recipient',
+            account_number: '0123456789',
+            bank_name: 'Test Bank',
+          },
+        }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          status: true,
+          data: { recipient_code: 'RCP_test' },
+        }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({ status: true, data: { status: 'pending' } }),
+      });
+    global.fetch = fetchMock as any;
+
+    try {
+      const result = await service.transfer('user-1', {
+        recipientAccount: '0123456789',
+        bank: 'Test Bank',
+        bankCode: '058',
+        amount: 1000,
+        pin: '1234',
+        idempotencyKey: 'payout-test-key-123',
+      });
+
+      expect(result).toMatchObject({ status: 'pending', transactionId: 'txn-payout' });
+      expect(compare).toHaveBeenCalledTimes(1);
+      expect(tx.wallet.updateMany).toHaveBeenCalledTimes(1);
+      expect(tx.transaction.create).toHaveBeenCalledTimes(1);
+      expect(ledger.postJournal).toHaveBeenCalledTimes(1);
+      expect(prisma.$transaction).toHaveBeenCalledWith(
+        expect.any(Function),
+        { maxWait: 10000, timeout: 15000 },
+      );
+      expect(fetchMock.mock.calls[2][0]).toContain('/transfer');
+    } finally {
+      global.fetch = originalFetch;
+    }
+  });
+
+  it('rejects a PIN changed during Paystack recipient preparation before reserving funds', async () => {
+    process.env.PAYSTACK_TRANSFERS_ENABLED = 'true';
+    process.env.PAYSTACK_SECRET_KEY = 'sk_test_only';
+
+    const sender = {
+      pin: 'original-pin-hash',
+      isFrozen: false,
+      wallet: { balance: 5000 },
+    };
+    const freshSender = { ...sender, pin: 'new-pin-hash' };
+    const tx = {
+      user: { findUnique: jest.fn().mockResolvedValue(freshSender) },
+      wallet: { updateMany: jest.fn().mockResolvedValue({ count: 1 }) },
+      transaction: { create: jest.fn() },
+    };
+    prisma.user = { findUnique: jest.fn().mockResolvedValue(sender) };
+    prisma.transaction = { findUnique: jest.fn().mockResolvedValue(null) };
+    prisma.$transaction.mockImplementation(async (callback) => callback(tx));
+
+    const compare = jest.mocked(bcrypt.compare);
+    compare.mockResolvedValue(true);
+    const originalFetch = global.fetch;
+    const fetchMock = jest
+      .fn()
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          status: true,
+          data: {
+            account_name: 'Test Recipient',
+            account_number: '0123456789',
+            bank_name: 'Test Bank',
+          },
+        }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          status: true,
+          data: { recipient_code: 'RCP_test' },
+        }),
+      });
+    global.fetch = fetchMock as any;
+
+    try {
+      await expect(
+        service.transfer('user-1', {
+          recipientAccount: '0123456789',
+          bank: 'Test Bank',
+          bankCode: '058',
+          amount: 1000,
+          pin: '1234',
+          idempotencyKey: 'payout-test-key-456',
+        } as any),
+      ).rejects.toThrow('Your PIN changed during this request');
+      expect(compare).toHaveBeenCalledTimes(1);
+      expect(tx.wallet.updateMany).not.toHaveBeenCalled();
+      expect(tx.transaction.create).not.toHaveBeenCalled();
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+    } finally {
+      global.fetch = originalFetch;
+    }
   });
 
   it('finalizes business-owner OTP only for an OTP-pending transfer and rechecks provider status', async () => {

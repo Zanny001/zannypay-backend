@@ -476,8 +476,13 @@ export class PaystackTransfersService {
             'Your account is currently restricted. Please contact support.',
           );
         }
-        if (!(await bcrypt.compare(dto.pin, freshSender.pin))) {
-          throw new UnauthorizedException('Incorrect PIN.');
+        // The PIN was bcrypt-verified before the external Paystack calls.
+        // Re-read its hash here to reject a concurrent PIN change without
+        // running expensive bcrypt work inside the interactive transaction.
+        if (freshSender.pin !== sender.pin) {
+          throw new UnauthorizedException(
+            'Your PIN changed during this request. Please try again.',
+          );
         }
 
         const debit = await tx.wallet.updateMany({
@@ -535,6 +540,11 @@ export class PaystackTransfersService {
           },
         );
         return transaction;
+      }, {
+        // Keep the atomic wallet/transaction/ledger write resilient to brief
+        // database latency while keeping the callback strictly database-only.
+        maxWait: 10000,
+        timeout: 15000,
       });
     } catch (error: any) {
       if (error?.code === 'P2002' && idempotencyKey) {
