@@ -460,7 +460,7 @@ describe('VtpassPaymentsService', () => {
     );
   });
 
-  it('keeps purchases disabled unless both sandbox gates are enabled', async () => {
+  it('keeps wallet purchases disabled in sandbox regardless of sandbox verification', async () => {
     const previous = process.env.VTPASS_BILL_PAYMENTS_ENABLED;
     const previousVerified = process.env.VTPASS_LIVE_VERIFIED;
     const previousLiveEnabled = process.env.VTPASS_LIVE_PURCHASES_ENABLED;
