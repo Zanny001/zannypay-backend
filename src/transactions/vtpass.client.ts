@@ -1,145 +1,66 @@
-import {
-  Injectable,
-  Logger,
-  ServiceUnavailableException,
-  GatewayTimeoutException,
-} from '@nestjs/common';
+import { Injectable, Logger, ServiceUnavailableException, GatewayTimeoutException } from '@nestjs/common';
 import { randomBytes } from 'crypto';
-
 type VtpassPayload = Record<string, unknown>;
 type VtpassResponse = Record<string, any>;
+type VtpassEnvironment = 'sandbox' | 'live';
 
 @Injectable()
 export class VtpassClient {
   private readonly logger = new Logger(VtpassClient.name);
-  private readonly baseUrl = 'https://sandbox.vtpass.com/api';
-
-  private credentials(method: 'GET' | 'POST') {
-    const { VTPASS_API_KEY, VTPASS_PUBLIC_KEY, VTPASS_SECRET_KEY } =
-      process.env;
-    const missingGetCredentials = !VTPASS_API_KEY || !VTPASS_PUBLIC_KEY;
-    const missingPostCredentials = !VTPASS_API_KEY || !VTPASS_SECRET_KEY;
-    if (method === 'GET' ? missingGetCredentials : missingPostCredentials) {
-      throw new ServiceUnavailableException(
-        'VTpass sandbox credentials for this request are not fully configured.',
-      );
-    }
-    return {
-      apiKey: VTPASS_API_KEY,
-      publicKey: VTPASS_PUBLIC_KEY,
-      secretKey: VTPASS_SECRET_KEY,
-    };
+  private environment(): VtpassEnvironment {
+    const configured = (process.env.VTPASS_ENVIRONMENT || 'sandbox').toLowerCase();
+    if (configured !== 'sandbox' && configured !== 'live') throw new ServiceUnavailableException('VTpass environment is not configured safely.');
+    return configured;
   }
-
-  private async request(
-    path: string,
-    method: 'GET' | 'POST',
-    payload?: VtpassPayload,
-  ): Promise<VtpassResponse> {
+  private baseUrl(): string {
+    if (this.environment() === 'sandbox') return process.env.VTPASS_SANDBOX_BASE_URL || 'https://sandbox.vtpass.com/api';
+    const configured = process.env.VTPASS_LIVE_BASE_URL || '';
+    let parsed: URL;
+    try { parsed = new URL(configured); } catch { throw new ServiceUnavailableException('VTpass live endpoint is not configured.'); }
+    if (parsed.protocol !== 'https:' || !/(^|\.)vtpass\.com$/i.test(parsed.hostname) || parsed.username || parsed.password) throw new ServiceUnavailableException('VTpass live endpoint must be an HTTPS VTpass host.');
+    return configured.replace(/\/+$/, '');
+  }
+  private credentials(method: 'GET' | 'POST') {
+    const live = this.environment() === 'live';
+    const apiKey = live ? process.env.VTPASS_LIVE_API_KEY : process.env.VTPASS_API_KEY;
+    const publicKey = live ? process.env.VTPASS_LIVE_PUBLIC_KEY : process.env.VTPASS_PUBLIC_KEY;
+    const secretKey = live ? process.env.VTPASS_LIVE_SECRET_KEY : process.env.VTPASS_SECRET_KEY;
+    if (method === 'GET' ? !apiKey || !publicKey : !apiKey || !secretKey) throw new ServiceUnavailableException(`VTpass ${live ? 'live' : 'sandbox'} credentials for this request are not fully configured.`);
+    return { apiKey, publicKey, secretKey };
+  }
+  private async request(path: string, method: 'GET' | 'POST', payload?: VtpassPayload): Promise<VtpassResponse> {
     const credentials = this.credentials(method);
-    const headers: Record<string, string> = {
-      Accept: 'application/json',
-      'Content-Type': 'application/json',
-      'api-key': credentials.apiKey,
-      ...(method === 'GET'
-        ? { 'public-key': credentials.publicKey }
-        : { 'secret-key': credentials.secretKey }),
-    };
-
+    const headers: Record<string, string> = { Accept: 'application/json', 'Content-Type': 'application/json', 'api-key': credentials.apiKey!, ...(method === 'GET' ? { 'public-key': credentials.publicKey! } : { 'secret-key': credentials.secretKey! }) };
     let response: Response;
     try {
-      response = await fetch(`${this.baseUrl}/${path}`, {
-        method,
-        headers,
-        ...(payload ? { body: JSON.stringify(payload) } : {}),
-        signal: AbortSignal.timeout(15000),
-      });
+      response = await fetch(`${this.baseUrl()}/${path}`, { method, headers, ...(payload ? { body: JSON.stringify(payload) } : {}), signal: AbortSignal.timeout(15000) });
     } catch (error) {
-      if (error instanceof Error && error.name === 'TimeoutError') {
-        throw new GatewayTimeoutException(
-          'VTpass did not respond in time. The transaction must be checked before retrying.',
-        );
-      }
-      this.logger.warn(
-        `VTpass network error on ${path}: ${error instanceof Error ? error.name : 'unknown'}`,
-      );
-      throw new ServiceUnavailableException(
-        'VTpass is temporarily unreachable.',
-      );
+      if (error instanceof Error && error.name === 'TimeoutError') throw new GatewayTimeoutException('VTpass did not respond in time. The transaction must be checked before retrying.');
+      this.logger.warn(`VTpass network error on ${path}: ${error instanceof Error ? error.name : 'unknown'}`);
+      throw new ServiceUnavailableException('VTpass is temporarily unreachable.');
     }
-
-    if (!response.ok) {
-      this.logger.warn(`VTpass returned HTTP ${response.status} for ${path}`);
-      throw new ServiceUnavailableException(
-        'VTpass could not process the request.',
-      );
-    }
-
-    try {
-      return (await response.json()) as VtpassResponse;
-    } catch {
-      throw new ServiceUnavailableException(
-        'VTpass returned an invalid response.',
-      );
-    }
+    if (!response.ok) { this.logger.warn(`VTpass returned HTTP ${response.status} for ${path}`); throw new ServiceUnavailableException('VTpass could not process the request.'); }
+    try { return (await response.json()) as VtpassResponse; } catch { throw new ServiceUnavailableException('VTpass returned an invalid response.'); }
   }
-
   assertPurchaseConfigured() {
+    if (this.environment() !== 'live' || process.env.VTPASS_BILL_PAYMENTS_ENABLED !== 'true' || process.env.VTPASS_LIVE_PURCHASES_ENABLED !== 'true' || process.env.VTPASS_LIVE_VERIFIED !== 'true') throw new ServiceUnavailableException('VTpass wallet purchases are disabled. Sandbox is catalogue/verification-only; live purchases require explicit production verification.');
     this.credentials('POST');
+    this.baseUrl();
   }
-
   getServices(identifier: string) {
-    if (!/^[a-z][a-z0-9-]{1,30}$/i.test(identifier)) {
-      throw new ServiceUnavailableException('Invalid VTpass service category.');
-    }
-    return this.request(
-      `services?identifier=${encodeURIComponent(identifier)}`,
-      'GET',
-    );
+    if (!/^[a-z][a-z0-9-]{1,30}$/i.test(identifier)) throw new ServiceUnavailableException('Invalid VTpass service category.');
+    return this.request(`services?identifier=${encodeURIComponent(identifier)}`, 'GET');
   }
-
   getServiceVariations(serviceId: string) {
-    if (!/^[a-z0-9-]{2,80}$/i.test(serviceId)) {
-      throw new ServiceUnavailableException(
-        'Invalid VTpass service identifier.',
-      );
-    }
-    return this.request(
-      `service-variations?serviceID=${encodeURIComponent(serviceId)}`,
-      'GET',
-    );
+    if (!/^[a-z0-9-]{2,80}$/i.test(serviceId)) throw new ServiceUnavailableException('Invalid VTpass service identifier.');
+    return this.request(`service-variations?serviceID=${encodeURIComponent(serviceId)}`, 'GET');
   }
-
-  verifyCustomer(payload: VtpassPayload) {
-    return this.request('merchant-verify', 'POST', payload);
-  }
-
-  purchase(payload: VtpassPayload) {
-    return this.request('pay', 'POST', payload);
-  }
-
-  requery(requestId: string) {
-    return this.request('requery', 'POST', { request_id: requestId });
-  }
-
+  verifyCustomer(payload: VtpassPayload) { return this.request('merchant-verify', 'POST', payload); }
+  purchase(payload: VtpassPayload) { this.assertPurchaseConfigured(); return this.request('pay', 'POST', payload); }
+  requery(requestId: string) { return this.request('requery', 'POST', { request_id: requestId }); }
   createRequestId(now = new Date()): string {
-    const parts = new Intl.DateTimeFormat('en-GB', {
-      timeZone: 'Africa/Lagos',
-      year: 'numeric',
-      month: '2-digit',
-      day: '2-digit',
-      hour: '2-digit',
-      minute: '2-digit',
-      hourCycle: 'h23',
-    }).formatToParts(now);
-    const value = (type: string) =>
-      parts.find((part) => part.type === type)?.value ?? '';
-    const prefix =
-      value('year') +
-      value('month') +
-      value('day') +
-      value('hour') +
-      value('minute');
-    return prefix + randomBytes(5).toString('hex').toUpperCase();
+    const parts = new Intl.DateTimeFormat('en-GB', { timeZone: 'Africa/Lagos', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(now);
+    const value = (type: string) => parts.find((part) => part.type === type)?.value ?? '';
+    return value('year') + value('month') + value('day') + value('hour') + value('minute') + randomBytes(5).toString('hex').toUpperCase();
   }
 }
