@@ -656,12 +656,435 @@ export class TransactionsService {
     };
   }
 
+  private assertLegacyPurchaseDisabled(): never {
+    throw new ServiceUnavailableException(
+      'This legacy purchase route is disabled. Use the verified VTpass purchase flow.',
+    );
+  }
+
   async payBill(userId: string, billDto: BillDto) {
-    throw new ServiceUnavailableException('This legacy purchase route is disabled. Use the verified VTpass purchase flow.');
+    this.assertLegacyPurchaseDisabled();
+    if (!this.hasBillerProvider()) {
+      throw new ServiceUnavailableException(
+        'Bill payments are temporarily unavailable until a verified biller provider is connected.',
+      );
+    }
+    const {
+      billerName,
+      category,
+      amount,
+      reference,
+      pin,
+      idempotencyKey,
+      pointsToRedeem,
+    } = billDto as any;
+
+    const existing = await this.findExistingByIdempotencyKey(
+      userId,
+      idempotencyKey,
+    );
+    if (existing)
+      return { success: true, transactionId: existing.id, replayed: true };
+
+    let result;
+    try {
+      result = await this.prisma.$transaction(async (tx) => {
+        const user = await tx.user.findUnique({
+          where: { id: userId },
+          include: { wallet: true },
+        });
+        if (!user) throw new NotFoundException('User not found.');
+        if (user.isFrozen)
+          throw new ForbiddenException(
+            'Your account is currently restricted. Please contact support.',
+          );
+
+        const isPinValid = await bcrypt.compare(pin, user.pin);
+        if (!isPinValid) throw new UnauthorizedException('Incorrect PIN.');
+
+        const { walletCharge, pointsToRedeem: redeemed } =
+          this.resolvePointsRedemption(user, amount, pointsToRedeem);
+        if (Number(user.wallet.balance) < walletCharge)
+          throw new BadRequestException('Insufficient funds.');
+
+        await tx.wallet.update({
+          where: { userId: user.id },
+          data: { balance: { decrement: walletCharge } },
+        });
+        if (redeemed > 0) {
+          await tx.user.update({
+            where: { id: user.id },
+            data: { rewardPoints: { decrement: redeemed } },
+          });
+        }
+
+        const txn = await tx.transaction.create({
+          data: {
+            userId: user.id,
+            type: 'debit',
+            category: category || 'Bill Payment',
+            title: billerName,
+            subtitle: reference ? `Ref: ${reference}` : 'Bill Payment',
+            amount,
+            status: 'completed',
+            reference: `BILL-${Date.now()}`,
+            idempotencyKey,
+            pointsRedeemed: redeemed,
+          },
+        });
+
+        // Ledger amount is walletCharge, not the full bill amount — any
+        // portion covered by redeemed reward points never actually moved
+        // through the wallet (rewardPoints is a separate loyalty balance on
+        // User, not part of this money ledger), so only the real cash
+        // movement gets a journal. A bill paid entirely by points has
+        // walletCharge === 0 and posts nothing — postJournal rejects a
+        // zero-amount line on purpose, and a journal with no real money
+        // movement isn't one.
+        if (walletCharge > 0) {
+          const walletAccountBill =
+            await this.ledgerService.getOrCreateCustomerAccount(
+              LedgerAccountType.CUSTOMER_WALLET,
+              user.id,
+              tx,
+            );
+          const billerClearingAccount =
+            await this.ledgerService.getOrCreateSystemAccount(
+              LedgerAccountType.SYSTEM_BILLER_CLEARING,
+              tx,
+            );
+          await this.ledgerService.postJournal(
+            tx,
+            [
+              {
+                accountId: walletAccountBill.id,
+                direction: LedgerDirection.DEBIT,
+                amount: walletCharge,
+              },
+              {
+                accountId: billerClearingAccount.id,
+                direction: LedgerDirection.CREDIT,
+                amount: walletCharge,
+              },
+            ],
+            { transactionId: txn.id, memo: `Bill payment: ${billerName}` },
+          );
+        }
+
+        this.mailerService
+          .sendMail({
+            to: user.email,
+            subject: `Bill Payment Receipt: ${billerName} 🧾`,
+            html: `<div style="font-family:sans-serif; padding: 20px;"><h2>Payment Successful</h2><p>You paid <strong>NGN ${amount}</strong> for ${billerName}.</p><p>Reference: ${txn.reference}</p></div>`,
+          })
+          .catch(console.error);
+
+        return { success: true, transactionId: txn.id, txn };
+      });
+    } catch (error) {
+      if (error.code === 'P2002' && idempotencyKey) {
+        const recovered = await this.recoverFromDuplicateIdempotencyKey(
+          userId,
+          idempotencyKey,
+        );
+        return { success: true, transactionId: recovered.id, replayed: true };
+      }
+      throw error;
+    }
+
+    await this.runFraudCheck(result.txn);
+    await this.notifications.create(
+      userId,
+      'bill_paid',
+      'Bill payment successful',
+      `You paid ${formatNaira(amount)} for ${billerName}.`,
+      { transactionId: result.transactionId, amount },
+    );
+    await this.analyticsService.track(ANALYTICS_EVENTS.BILL_PAYMENT_COMPLETED, {
+      userId,
+      properties: { amount, category },
+    });
+    return { success: true, transactionId: result.transactionId };
   }
+
   async buyAirtime(userId: string, airtimeDto: AirtimeDto) {
-    throw new ServiceUnavailableException('This legacy purchase route is disabled. Use the verified VTpass purchase flow.');
+    this.assertLegacyPurchaseDisabled();
+    if (!this.hasAirtimeProvider()) {
+      throw new ServiceUnavailableException(
+        'Airtime and data purchases are temporarily unavailable until a verified provider is connected.',
+      );
+    }
+    const {
+      phone,
+      amount,
+      provider,
+      pin,
+      type,
+      idempotencyKey,
+      pointsToRedeem,
+    } = airtimeDto;
+    const isData = type === 'data';
+
+    const existing = await this.findExistingByIdempotencyKey(
+      userId,
+      idempotencyKey,
+    );
+    if (existing)
+      return { success: true, transactionId: existing.id, replayed: true };
+
+    let result;
+    try {
+      result = await this.prisma.$transaction(async (tx) => {
+        const user = await tx.user.findUnique({
+          where: { id: userId },
+          include: { wallet: true },
+        });
+        if (!user) throw new NotFoundException('User not found.');
+        if (user.isFrozen)
+          throw new ForbiddenException(
+            'Your account is currently restricted. Please contact support.',
+          );
+
+        // This was previously missing — every other money-movement endpoint
+        // (transfer, bills) verifies the transaction PIN before debiting the
+        // wallet, but airtime purchases did not.
+        const isPinValid = await bcrypt.compare(pin, user.pin);
+        if (!isPinValid) throw new UnauthorizedException('Incorrect PIN.');
+
+        const { walletCharge, pointsToRedeem: redeemed } =
+          this.resolvePointsRedemption(user, amount, pointsToRedeem);
+        if (Number(user.wallet.balance) < walletCharge)
+          throw new BadRequestException('Insufficient funds.');
+
+        // 1. Deduct user balance
+        await tx.wallet.update({
+          where: { userId: user.id },
+          data: { balance: { decrement: walletCharge } },
+        });
+        if (redeemed > 0) {
+          await tx.user.update({
+            where: { id: user.id },
+            data: { rewardPoints: { decrement: redeemed } },
+          });
+        }
+
+        // 2. TODO: Call VTPass / Reloadly API here.
+        // If the API call fails, throw an error to trigger a rollback of the deduction!
+
+        // 3. Record transaction — `type` from the DTO was previously read but
+        // never used, so every purchase (data or airtime) was mislabeled as
+        // "Airtime" in the receipt/history. Now it reflects what was bought.
+        const txn = await tx.transaction.create({
+          data: {
+            userId: user.id,
+            type: 'debit',
+            category: isData ? 'data' : 'airtime',
+            title: `${provider.toUpperCase()} ${isData ? 'Data' : 'Airtime'}`,
+            subtitle: phone,
+            amount,
+            status: 'completed',
+            reference: `AIR-${Date.now()}`,
+            idempotencyKey,
+            pointsRedeemed: redeemed,
+          },
+        });
+
+        // Same walletCharge-not-amount reasoning as payBill above.
+        if (walletCharge > 0) {
+          const walletAccountAirtime =
+            await this.ledgerService.getOrCreateCustomerAccount(
+              LedgerAccountType.CUSTOMER_WALLET,
+              user.id,
+              tx,
+            );
+          const billerClearingAccountAirtime =
+            await this.ledgerService.getOrCreateSystemAccount(
+              LedgerAccountType.SYSTEM_BILLER_CLEARING,
+              tx,
+            );
+          await this.ledgerService.postJournal(
+            tx,
+            [
+              {
+                accountId: walletAccountAirtime.id,
+                direction: LedgerDirection.DEBIT,
+                amount: walletCharge,
+              },
+              {
+                accountId: billerClearingAccountAirtime.id,
+                direction: LedgerDirection.CREDIT,
+                amount: walletCharge,
+              },
+            ],
+            {
+              transactionId: txn.id,
+              memo: `${provider.toUpperCase()} ${isData ? 'data' : 'airtime'} purchase`,
+            },
+          );
+        }
+
+        return { success: true, transactionId: txn.id, txn };
+      });
+    } catch (error) {
+      if (error.code === 'P2002' && idempotencyKey) {
+        const recovered = await this.recoverFromDuplicateIdempotencyKey(
+          userId,
+          idempotencyKey,
+        );
+        return { success: true, transactionId: recovered.id, replayed: true };
+      }
+      throw error;
+    }
+
+    await this.runFraudCheck(result.txn);
+    await this.notifications.create(
+      userId,
+      'airtime_purchased',
+      isData ? 'Data purchase successful' : 'Airtime purchase successful',
+      `You bought ${formatNaira(amount)} of ${provider.toUpperCase()} ${isData ? 'data' : 'airtime'} for ${phone}.`,
+      { transactionId: result.transactionId, amount },
+    );
+    await this.analyticsService.track(
+      ANALYTICS_EVENTS.AIRTIME_PURCHASE_COMPLETED,
+      { userId, properties: { amount, provider, isData } },
+    );
+    return { success: true, transactionId: result.transactionId };
   }
+  // whichever one fires first completes the transaction; the other is a
+  // no-op thanks to the status check, so a payment is never credited twice.
+  private async completeFundingTransaction(
+    reference: string,
+    providerData?: { amount: number; currency: string },
+  ) {
+    const result = await this.prisma.$transaction(async (tx) => {
+      const transaction = await tx.transaction.findUnique({
+        where: { reference },
+        include: { user: true },
+      });
+
+      if (
+        !transaction ||
+        transaction.category !== 'funding' ||
+        transaction.type !== 'credit'
+      ) {
+        return { success: false, status: 'not_found' as const };
+      }
+      if (transaction.status === 'completed') {
+        return {
+          success: true,
+          status: 'completed' as const,
+          alreadyProcessed: true,
+        };
+      }
+      if (transaction.status !== 'pending') {
+        return { success: false, status: 'not_pending' as const };
+      }
+
+      // Paystack reports NGN amounts in kobo; wallet and ledger values are
+      // stored in naira. A signed event is not enough: the exact amount and
+      // currency must also match the funding instruction we created.
+      if (
+        providerData &&
+        (providerData.currency !== 'NGN' ||
+          !Number.isSafeInteger(providerData.amount) ||
+          providerData.amount !== Math.round(Number(transaction.amount) * 100))
+      ) {
+        return { success: false, status: 'provider_amount_mismatch' as const };
+      }
+
+      // Compare-and-set prevents a webhook and a browser verification call
+      // from both crediting the same pending funding transaction.
+      const claimed = await tx.transaction.updateMany({
+        where: {
+          reference,
+          category: 'funding',
+          type: 'credit',
+          status: 'pending',
+        },
+        data: { status: 'completed' },
+      });
+      if (claimed.count !== 1) {
+        const current = await tx.transaction.findUnique({
+          where: { reference },
+        });
+        if (current?.status === 'completed') {
+          return {
+            success: true,
+            status: 'completed' as const,
+            alreadyProcessed: true,
+          };
+        }
+        return { success: false, status: 'not_pending' as const };
+      }
+
+      await tx.wallet.update({
+        where: { userId: transaction.userId },
+        data: { balance: { increment: transaction.amount } },
+      });
+
+      const walletAccount = await this.ledgerService.getOrCreateCustomerAccount(
+        LedgerAccountType.CUSTOMER_WALLET,
+        transaction.userId,
+        tx,
+      );
+      const paystackClearingAccount =
+        await this.ledgerService.getOrCreateSystemAccount(
+          LedgerAccountType.SYSTEM_PAYSTACK_CLEARING,
+          tx,
+        );
+      await this.ledgerService.postJournal(
+        tx,
+        [
+          {
+            accountId: paystackClearingAccount.id,
+            direction: LedgerDirection.DEBIT,
+            amount: Number(transaction.amount),
+          },
+          {
+            accountId: walletAccount.id,
+            direction: LedgerDirection.CREDIT,
+            amount: Number(transaction.amount),
+          },
+        ],
+        { transactionId: transaction.id, memo: 'Paystack wallet top-up' },
+      );
+
+      this.mailerService
+        .sendMail({
+          to: transaction.user.email,
+          subject: 'Wallet Funded Successfully 🚀',
+          html: `<div style="font-family:sans-serif; padding: 20px;"><h2>Wallet Top-Up Successful</h2><p>Your wallet was credited with <strong>NGN ${transaction.amount.toString()}</strong> via Paystack.</p><p>Reference: ${reference}</p></div>`,
+        })
+        .catch(console.error);
+
+      return { success: true, status: 'completed' as const, transaction };
+    });
+
+    if (result.success && 'transaction' in result && result.transaction) {
+      // The wallet credit and journal are already committed atomically.
+      // Do not hold Paystack's webhook acknowledgement open for ancillary
+      // fraud/analytics work; failures are logged and can be reconciled.
+      void this.runFraudCheck(result.transaction).catch((error) =>
+        console.error('Post-funding fraud check failed:', error),
+      );
+      void this.analyticsService
+        .track(ANALYTICS_EVENTS.WALLET_FUNDED, {
+          userId: result.transaction.userId,
+          properties: { amount: Number(result.transaction.amount) },
+        })
+        .catch((error) =>
+          console.error('Wallet-funded analytics failed:', error),
+        );
+    }
+
+    return {
+      success: result.success,
+      status: result.status,
+      alreadyProcessed:
+        'alreadyProcessed' in result ? result.alreadyProcessed : false,
+    };
+  }
+
   async handlePaystackWebhook(
     reference: string,
     providerData: { amount: number; currency: string },
