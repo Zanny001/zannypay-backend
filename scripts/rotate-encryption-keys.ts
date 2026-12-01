@@ -30,25 +30,42 @@ const userColumn = (
 ): RotationTarget => ({
   name: `User.${column}`,
   async fetchBatch(afterId, take) {
+    const whereId = afterId ? { id: { gt: afterId } } : {};
+    if (column === 'bvnEncrypted') {
+      const rows = await prisma.user.findMany({
+        where: { bvnEncrypted: { not: null }, ...whereId },
+        orderBy: { id: 'asc' },
+        take,
+        select: { id: true, bvnEncrypted: true },
+      });
+      return rows.map((row) => ({
+        id: row.id,
+        value: row.bvnEncrypted as string,
+      }));
+    }
+
     const rows = await prisma.user.findMany({
-      where: {
-        [column]: { not: null },
-        ...(afterId ? { id: { gt: afterId } } : {}),
-      },
+      where: { ninEncrypted: { not: null }, ...whereId },
       orderBy: { id: 'asc' },
       take,
-      select: { id: true, [column]: true },
+      select: { id: true, ninEncrypted: true },
     });
     return rows.map((row) => ({
       id: row.id,
-      value: row[column] as string,
+      value: row.ninEncrypted as string,
     }));
   },
   async replaceIfUnchanged(id, oldValue, newValue) {
-    const result = await prisma.user.updateMany({
-      where: { id, [column]: oldValue },
-      data: { [column]: newValue },
-    });
+    const result =
+      column === 'bvnEncrypted'
+        ? await prisma.user.updateMany({
+            where: { id, bvnEncrypted: oldValue },
+            data: { bvnEncrypted: newValue },
+          })
+        : await prisma.user.updateMany({
+            where: { id, ninEncrypted: oldValue },
+            data: { ninEncrypted: newValue },
+          });
     return result.count === 1;
   },
 });
