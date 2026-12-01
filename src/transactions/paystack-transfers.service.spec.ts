@@ -295,7 +295,7 @@ describe('PaystackTransfersService', () => {
         amount: 1000,
         pin: '1234',
         idempotencyKey: 'payout-test-key-123',
-      } as any);
+      });
 
       expect(result).toMatchObject({ status: 'pending', transactionId: 'txn-payout' });
       expect(compare).toHaveBeenCalledTimes(1);
