@@ -78,6 +78,56 @@ describe('TransactionsService', () => {
     fetchSpy.mockRestore();
   });
 
+  it('rejects an empty or whitespace-only Paystack account name', async () => {
+    const originalSecret = process.env.PAYSTACK_SECRET_KEY;
+    process.env.PAYSTACK_SECRET_KEY = 'sk_test_unit_test_only';
+    const fetchSpy = jest.spyOn(globalThis, 'fetch').mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        status: true,
+        data: {
+          account_number: '0123456789',
+          account_name: '   ',
+          bank_name: 'Zenith Bank',
+        },
+      }),
+    } as Response);
+    try {
+      await expect(
+        service.resolvePaystackBankAccount('0123456789', '057'),
+      ).rejects.toBeInstanceOf(BadRequestException);
+    } finally {
+      fetchSpy.mockRestore();
+      if (originalSecret === undefined) delete process.env.PAYSTACK_SECRET_KEY;
+      else process.env.PAYSTACK_SECRET_KEY = originalSecret;
+    }
+  });
+
+  it('rejects a provider response for a different account number', async () => {
+    const originalSecret = process.env.PAYSTACK_SECRET_KEY;
+    process.env.PAYSTACK_SECRET_KEY = 'sk_test_unit_test_only';
+    const fetchSpy = jest.spyOn(globalThis, 'fetch').mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        status: true,
+        data: {
+          account_number: '0123456788',
+          account_name: 'Example Recipient',
+          bank_name: 'Zenith Bank',
+        },
+      }),
+    } as Response);
+    try {
+      await expect(
+        service.resolvePaystackBankAccount('0123456789', '057'),
+      ).rejects.toBeInstanceOf(BadRequestException);
+    } finally {
+      fetchSpy.mockRestore();
+      if (originalSecret === undefined) delete process.env.PAYSTACK_SECRET_KEY;
+      else process.env.PAYSTACK_SECRET_KEY = originalSecret;
+    }
+  });
+
   it('returns the verified account name supplied by Paystack', async () => {
     const originalSecret = process.env.PAYSTACK_SECRET_KEY;
     process.env.PAYSTACK_SECRET_KEY = 'sk_test_unit_test_only';

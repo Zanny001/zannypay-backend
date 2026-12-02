@@ -448,6 +448,7 @@ export class TransactionsService {
       url.searchParams.set('bank_code', code);
       response = await fetch(url.toString(), {
         headers: this.paystackAuthHeaders(),
+        signal: AbortSignal.timeout(10_000),
       });
       payload = await response.json();
     } catch (error) {
@@ -462,7 +463,19 @@ export class TransactionsService {
       );
     }
 
-    if (!response.ok || !payload?.status || !payload?.data?.account_name) {
+    const accountName =
+      typeof payload?.data?.account_name === 'string'
+        ? payload.data.account_name.trim()
+        : '';
+    const returnedAccountNumber = String(
+      payload?.data?.account_number || account,
+    ).trim();
+    if (
+      !response.ok ||
+      !payload?.status ||
+      !accountName ||
+      returnedAccountNumber !== account
+    ) {
       throw new BadRequestException(
         payload?.message ||
           'We could not verify this account at the selected bank.',
@@ -470,10 +483,10 @@ export class TransactionsService {
     }
 
     return {
-      accountNumber: String(payload.data.account_number || account),
-      accountName: String(payload.data.account_name).trim(),
+      accountNumber: returnedAccountNumber,
+      accountName,
       bankCode: code,
-      bankName: String(payload.data.bank_name || ''),
+      bankName: String(payload.data.bank_name || '').trim(),
       verified: true,
     };
   }
