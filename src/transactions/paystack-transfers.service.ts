@@ -1092,6 +1092,23 @@ export class PaystackTransfersService {
     ) {
       return { approved: false, reason: 'velocity_or_daily_limit' };
     }
+    await this.prisma.auditLog.create({
+      data: {
+        actorType: 'SYSTEM',
+        action: 'PAYSTACK_SERVER_TRANSFER_APPROVED',
+        targetType: 'Transaction',
+        targetId: txn.id,
+        metadata: {
+          reference,
+          amountKobo: Number(amount),
+          currency: 'NGN',
+          policy: 'server_approval_v1',
+          maxAmountKobo,
+          maxDailyNgn,
+          maxTenMinuteCount,
+        },
+      },
+    });
     return { approved: true };
   }
 
