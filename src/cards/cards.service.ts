@@ -164,7 +164,8 @@ export class CardsService {
     network?: string,
     currency: string = 'USD',
   ) {
-    const normalizedCurrency = currency.toUpperCase();
+    const normalizedCurrency =
+      typeof currency === 'string' ? currency.toUpperCase() : '';
     if (!VALID_CARD_CURRENCIES.includes(normalizedCurrency as CardCurrency)) {
       throw new BadRequestException('Card currency must be USD or NGN.');
     }
