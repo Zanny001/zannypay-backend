@@ -93,6 +93,15 @@ describe('VtpassPaymentsService', () => {
       (service as any).verifyRequiredCustomer(dto),
     ).resolves.toBeUndefined();
 
+    // An explicit wrong-biller flag must also override the generic 020 success code.
+    vtpass.verifyCustomer.mockResolvedValueOnce({
+      code: '020',
+      content: { WrongBillersCode: true },
+    });
+    await expect(
+      (service as any).verifyRequiredCustomer(dto),
+    ).rejects.toBeInstanceOf(BadRequestException);
+
     // A bare 000 response is not sufficient evidence of identity.
     vtpass.verifyCustomer.mockResolvedValueOnce({
       code: '000',
