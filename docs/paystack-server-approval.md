@@ -14,9 +14,9 @@ The endpoint returns HTTP 200 only when all checks pass:
 - Amount is a positive integer in kobo, currency is NGN and source is Paystack balance.
 - A locally-created pending external bank debit exists with the exact same reference and amount.
 - The transaction has not been flagged and the customer account is not frozen.
-- The configured per-transfer cap, daily cap and 10-minute count cap are all present and not exceeded.
+- The configured per-transfer cap, UTC-day aggregate cap and rolling 10-minute count cap are all present and not exceeded.
 
-All other requests return HTTP 400. The callback performs only bounded database reads; it does not call Paystack, send notifications, or perform ledger mutations. A 400 means Paystack rejects the transfer; do not configure the dashboard to blacklist a recipient automatically unless that is a deliberate compliance decision.
+All other requests return HTTP 400. Payout reservation and callback evaluation share a per-customer PostgreSQL transaction advisory lock. The policy aggregate checks and approval audit write run in one database transaction, so concurrent reservations/callbacks for the same customer are serialized. The daily window is UTC. The callback does not call Paystack, send notifications, or perform ledger mutations. A 400 means Paystack rejects the transfer; do not configure the dashboard to blacklist a recipient automatically unless that is a deliberate compliance decision.
 
 ## Render environment variables
 
