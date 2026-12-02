@@ -1186,14 +1186,16 @@ describe('PaystackTransfersService', () => {
     });
 
     it('rejects when the local reference and amount do not match', async () => {
-      prisma.transaction.findFirst.mockResolvedValueOnce({
-        id: 'txn-1',
-        userId: 'user-1',
-        amount: 101,
-        status: 'pending',
-        providerStatus: 'initiating',
-        flagged: false,
-      });
+      prisma.transaction.findFirst
+        .mockResolvedValueOnce({ id: 'txn-1', userId: 'user-1' })
+        .mockResolvedValueOnce({
+          id: 'txn-1',
+          userId: 'user-1',
+          amount: 101,
+          status: 'pending',
+          providerStatus: 'initiating',
+          flagged: false,
+        });
       await expect(service.approveServerTransfer(request)).resolves.toEqual({
         approved: false,
         reason: 'local_transfer_mismatch',
@@ -1208,14 +1210,16 @@ describe('PaystackTransfersService', () => {
         reason: 'customer_restricted',
       });
       prisma.user.findUnique.mockResolvedValueOnce({ isFrozen: false });
-      prisma.transaction.findFirst.mockResolvedValueOnce({
-        id: 'txn-1',
-        userId: 'user-1',
-        amount: 100,
-        status: 'pending',
-        providerStatus: 'initiating',
-        flagged: true,
-      });
+      prisma.transaction.findFirst
+        .mockResolvedValueOnce({ id: 'txn-1', userId: 'user-1' })
+        .mockResolvedValueOnce({
+          id: 'txn-1',
+          userId: 'user-1',
+          amount: 100,
+          status: 'pending',
+          providerStatus: 'initiating',
+          flagged: true,
+        });
       await expect(service.approveServerTransfer(request)).resolves.toEqual({
         approved: false,
         reason: 'local_transfer_mismatch',
