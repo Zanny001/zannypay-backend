@@ -22,6 +22,18 @@ export class PaystackWebhookController {
     private readonly paystackTransfers: PaystackTransfersService,
   ) {}
 
+
+  // Paystack calls this synchronously before processing a payout when Server
+  // Approval is enabled in the Paystack Dashboard. Never perform slow provider
+  // calls here: fail closed within Paystack's short callback deadline.
+  @Post('transfer-approval')
+  async approveTransfer(@Req() req, @Res() res) {
+    const result = await this.paystackTransfers.approveServerTransfer(
+      req.body && typeof req.body === 'object' ? req.body : {},
+    );
+    return res.status(result.approved ? 200 : 400).json({});
+  }
+
   @Post('webhook')
   async handleWebhook(@Req() req, @Res() res) {
     const rawBody: unknown = req.rawBody;
