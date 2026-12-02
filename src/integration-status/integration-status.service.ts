@@ -79,7 +79,7 @@ export class IntegrationStatusService {
         airtimeDataAndBills: status(
           false,
           env.VTPASS_API_KEY && env.VTPASS_PUBLIC_KEY && env.VTPASS_SECRET_KEY
-            ? 'VTpass sandbox client, authenticated catalogue and customer-verification endpoints, catalogue-backed fixed/flexible amount validation, idempotent pending purchase reservation, atomic wallet/ledger posting, provider settlement/reversal and scheduled requery are implemented in the VTpass sandbox adapter. Actual sandbox credentials, provider responses and end-to-end reconciliation have not yet been verified. Purchases require BOTH VTPASS_BILL_PAYMENTS_ENABLED=true and VTPASS_SANDBOX_VERIFIED=true; keep both unset until controlled sandbox tests pass.'
+            ? 'VTpass sandbox client, authenticated catalogue and customer-verification endpoints, catalogue-backed fixed/flexible amount validation, idempotent transaction reservation, atomic wallet/ledger posting, provider settlement/reversal and scheduled requery are implemented. However, wallet-funded purchases are deliberately blocked in sandbox mode; sandbox is limited to catalogue, validation and verification checks. Live purchases remain disabled unless the environment is explicitly set to live and all three production gates (VTPASS_BILL_PAYMENTS_ENABLED, VTPASS_LIVE_PURCHASES_ENABLED and VTPASS_LIVE_VERIFIED) are true. Do not enable those gates until controlled sandbox tests, provider reconciliation and production approval are complete.'
             : 'Configure VTPASS_API_KEY, VTPASS_PUBLIC_KEY and VTPASS_SECRET_KEY for sandbox integration. Purchases remain disabled pending credential and end-to-end sandbox verification.',
           true,
         ),
