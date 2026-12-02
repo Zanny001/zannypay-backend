@@ -196,17 +196,11 @@ export class VtpassPaymentsService {
       billersCode: dto.billersCode.trim(),
       ...(dto.customerType ? { type: dto.customerType.trim() } : {}),
     });
-    // VTpass documents 020 as BILLER CONFIRMED. No debit occurs unless this
-    // explicit verification result is returned for services that require it.
+    // VTpass documents 020 as BILLER CONFIRMED. A generic 000 response is
+    // not a documented biller-verification success code; do not treat an
+    // arbitrary response body as proof of account ownership before debiting.
     const verificationCode = String(verified?.code ?? '');
-    const hasVerificationDetails =
-      verified?.content && typeof verified.content === 'object';
-    // VTpass documents 020 as BILLER CONFIRMED; some service-specific
-    // electricity sandbox responses return 000 with a populated customer record.
-    if (
-      verificationCode !== '020' &&
-      !(verificationCode === '000' && hasVerificationDetails)
-    ) {
+    if (verificationCode !== '020') {
       throw new BadRequestException(
         verified?.response_description ||
           'We could not verify this customer account. Check the details and try again.',
