@@ -1055,4 +1055,15 @@ describe('PaystackTransfersService', () => {
     }
   });
 
+
+  it('fails closed when Paystack server approval is disabled', async () => {
+    delete process.env.PAYSTACK_SERVER_APPROVAL_ENABLED;
+    await expect(service.approveServerTransfer({
+      reference: 'zp-123e4567-e89b-12d3-a456-426614174000',
+      amount: 10000,
+      currency: 'NGN',
+      source: 'balance',
+    })).resolves.toEqual({ approved: false, reason: 'server_approval_disabled' });
+  });
+
 });
