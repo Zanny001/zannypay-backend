@@ -1022,4 +1022,77 @@ export class PaystackTransfersService {
         : {}),
     };
   }
+
+  /**
+   * Paystack Server Approval callback. This endpoint is intentionally fail-closed:
+   * approval is possible only for a locally-created pending NGN payout whose
+   * high-entropy reference, amount and source exactly match Paystack's callback.
+   * A separate explicit feature flag and maximum amount are required.
+   */
+  async approveServerTransfer(payload: Record<string, unknown>) {
+    if (process.env.PAYSTACK_SERVER_APPROVAL_ENABLED !== 'true') {
+      return { approved: false, reason: 'server_approval_disabled' };
+    }
+    const reference = typeof payload.reference === 'string' ? payload.reference : '';
+    const amount = payload.amount;
+    const currency = payload.currency;
+    const source = payload.source;
+    if (
+      !/^zp-[0-9a-f-]{36}$/i.test(reference) ||
+      !Number.isSafeInteger(amount) ||
+      Number(amount) <= 0 ||
+      currency !== 'NGN' ||
+      source !== 'balance'
+    ) {
+      return { approved: false, reason: 'invalid_transfer_payload' };
+    }
+    const maxAmountKobo = Number(process.env.PAYSTACK_SERVER_APPROVAL_MAX_AMOUNT_KOBO);
+    if (!Number.isSafeInteger(maxAmountKobo) || maxAmountKobo <= 0 || Number(amount) > maxAmountKobo) {
+      return { approved: false, reason: 'amount_outside_automatic_policy' };
+    }
+    const txn = await this.prisma.transaction.findFirst({
+      where: { reference, category: 'external_bank_transfer', type: 'debit' },
+      select: { id: true, userId: true, amount: true, status: true, providerStatus: true, flagged: true },
+    });
+    if (
+      !txn ||
+      txn.status !== 'pending' ||
+      !['initiating', 'pending'].includes(String(txn.providerStatus)) ||
+      txn.flagged ||
+      Math.round(Number(txn.amount) * 100) !== Number(amount)
+    ) {
+      return { approved: false, reason: 'local_transfer_mismatch' };
+    }
+    const user = await this.prisma.user.findUnique({
+      where: { id: txn.userId },
+      select: { isFrozen: true },
+    });
+    if (!user || user.isFrozen) {
+      return { approved: false, reason: 'customer_restricted' };
+    }
+    const now = new Date();
+    const dayStart = new Date(now);
+    dayStart.setHours(0, 0, 0, 0);
+    const [recentCount, daily] = await Promise.all([
+      this.prisma.transaction.count({
+        where: { userId: txn.userId, category: 'external_bank_transfer', type: 'debit', createdAt: { gte: new Date(now.getTime() - 10 * 60 * 1000) } },
+      }),
+      this.prisma.transaction.aggregate({
+        where: { userId: txn.userId, category: 'external_bank_transfer', type: 'debit', createdAt: { gte: dayStart }, status: { in: ['pending', 'completed'] } },
+        _sum: { amount: true },
+      }),
+    ]);
+    const maxDailyNgn = Number(process.env.PAYSTACK_SERVER_APPROVAL_MAX_DAILY_NGN);
+    const maxTenMinuteCount = Number(process.env.PAYSTACK_SERVER_APPROVAL_MAX_10M_COUNT);
+    if (
+      !Number.isSafeInteger(maxDailyNgn) || maxDailyNgn <= 0 ||
+      !Number.isSafeInteger(maxTenMinuteCount) || maxTenMinuteCount <= 0 ||
+      recentCount > maxTenMinuteCount ||
+      Number(daily._sum.amount || 0) > maxDailyNgn
+    ) {
+      return { approved: false, reason: 'velocity_or_daily_limit' };
+    }
+    return { approved: true };
+  }
+
 }
