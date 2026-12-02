@@ -21,22 +21,22 @@ export class VtpassClient {
     try {
       parsed = new URL(configured);
     } catch {
-      throw new ServiceUnavailableException(`VTpass ${live ? 'live' : 'sandbox'} endpoint is not configured.`);
+      throw new ServiceUnavailableException(\`VTpass \${live ? 'live' : 'sandbox'} endpoint is not configured.\`);
     }
     // Both environments must use the provider's TLS endpoint. In particular,
     // never let a misconfigured sandbox URL redirect provider credentials to
     // an arbitrary host.
     if (
       parsed.protocol !== 'https:' ||
-      !/(^|\\.)vtpass\\.com$/i.test(parsed.hostname) ||
+      !/(^|\.)vtpass\.com$/i.test(parsed.hostname) ||
       parsed.username ||
       parsed.password ||
       parsed.search ||
       parsed.hash
     ) {
-      throw new ServiceUnavailableException(`VTpass ${live ? 'live' : 'sandbox'} endpoint must be an HTTPS VTpass host without credentials, query strings or fragments.`);
+      throw new ServiceUnavailableException(\`VTpass \${live ? 'live' : 'sandbox'} endpoint must be an HTTPS VTpass host without credentials, query strings or fragments.\`);
     }
-    return parsed.toString().replace(/\\/+$/, '');
+    return parsed.toString().replace(/\/+$/, '');
   }
   private credentials(method: 'GET' | 'POST') {
     const live = this.environment() === 'live';
