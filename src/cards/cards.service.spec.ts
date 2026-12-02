@@ -117,6 +117,22 @@ describe('CardsService', () => {
       });
     });
 
+    it('creates a USD card when USD is requested explicitly', async () => {
+      prisma.card.count.mockResolvedValue(0);
+      prisma.card.create.mockImplementation(({ data }: any) =>
+        Promise.resolve({ id: 'card-usd', ...data }),
+      );
+
+      const card = await service.createCard('user-1', 'MASTERCARD', 'USD');
+
+      expect(card.currency).toBe('USD');
+      expect(issuingProvider.issueCard).toHaveBeenCalledWith({
+        userId: 'user-1',
+        network: 'MASTERCARD',
+        currency: 'USD',
+      });
+    });
+
     it('rejects unsupported currencies before contacting the issuer', async () => {
       await expect(
         service.createCard('user-1', 'VISA', 'EUR'),
