@@ -532,6 +532,26 @@ describe('VtpassPaymentsService', () => {
     );
   });
 
+  it('does not expose another user\'s VTpass receipt or requery its provider request', async () => {
+    prisma.transaction = {
+      findFirst: jest.fn().mockResolvedValue(null),
+    };
+
+    await expect(
+      service.getTransaction('user-2', 'txn-owned-by-user-1'),
+    ).rejects.toMatchObject({ message: 'Bill transaction not found.' });
+
+    expect(prisma.transaction.findFirst).toHaveBeenCalledWith({
+      where: {
+        id: 'txn-owned-by-user-1',
+        userId: 'user-2',
+        providerRequestId: { not: null },
+      },
+    });
+    expect(vtpass.requery).not.toHaveBeenCalled();
+    expect(vtpass.purchase).not.toHaveBeenCalled();
+  });
+
   it('reconciles pending bills using only fields independent of Paystack migrations', async () => {
     prisma.transaction = {
       findMany: jest
