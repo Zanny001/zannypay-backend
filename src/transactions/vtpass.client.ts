@@ -8,7 +8,7 @@ type VtpassEnvironment = 'sandbox' | 'live';
 export class VtpassClient {
   private readonly logger = new Logger(VtpassClient.name);
   private environment(): VtpassEnvironment {
-    const configured = (process.env.VTPASS_ENVIRONMENT || 'sandbox').toLowerCase();
+    const configured = (process.env.VTPASS_ENVIRONMENT || 'sandbox').trim().toLowerCase();
     if (configured !== 'sandbox' && configured !== 'live') throw new ServiceUnavailableException('VTpass environment is not configured safely.');
     return configured;
   }
