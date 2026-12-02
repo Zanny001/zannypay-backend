@@ -47,11 +47,12 @@ export class VtpassClient {
     return { apiKey, publicKey, secretKey };
   }
   private async request(path: string, method: 'GET' | 'POST', payload?: VtpassPayload): Promise<VtpassResponse> {
+    const baseUrl = this.baseUrl();
     const credentials = this.credentials(method);
     const headers: Record<string, string> = { Accept: 'application/json', 'Content-Type': 'application/json', 'api-key': credentials.apiKey, ...(method === 'GET' ? { 'public-key': credentials.publicKey } : { 'secret-key': credentials.secretKey }) };
     let response: Response;
     try {
-      response = await fetch(`${this.baseUrl()}/${path}`, { method, headers, ...(payload ? { body: JSON.stringify(payload) } : {}), signal: AbortSignal.timeout(15000) });
+      response = await fetch(`${baseUrl}/${path}`, { method, headers, ...(payload ? { body: JSON.stringify(payload) } : {}), signal: AbortSignal.timeout(15000) });
     } catch (error) {
       if (error instanceof Error && error.name === 'TimeoutError') throw new GatewayTimeoutException('VTpass did not respond in time. The transaction must be checked before retrying.');
       this.logger.warn(`VTpass network error on ${path}: ${error instanceof Error ? error.name : 'unknown'}`);
