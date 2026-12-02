@@ -18,7 +18,7 @@ The endpoint returns HTTP 200 only when all checks pass:
 - The transaction has not been flagged and the customer account is not frozen.
 - The configured per-transfer cap, UTC-day aggregate cap and rolling 10-minute count cap are all present and not exceeded.
 
-All other requests return HTTP 400. Payout reservation and callback evaluation share a per-customer PostgreSQL transaction advisory lock. The policy aggregate checks and approval audit write run in one database transaction, so concurrent reservations/callbacks for the same customer are serialized. The daily window is UTC. The callback does not call Paystack, send notifications, or perform ledger mutations. A 400 means Paystack rejects the transfer; do not configure the dashboard to blacklist a recipient automatically unless that is a deliberate compliance decision.
+All other requests return HTTP 400. Payout reservation and callback evaluation share a per-customer PostgreSQL transaction advisory lock. The callback also takes row-level `FOR UPDATE` locks on the payout transaction and customer before re-reading fraud/freeze state. This makes concurrent admin flag/freeze updates wait until the approval decision commits or rolls back. The policy aggregate checks and approval audit write run in one database transaction, so concurrent reservations/callbacks for the same customer are serialized. The daily window is UTC. The callback does not call Paystack, send notifications, or perform ledger mutations. A 400 means Paystack rejects the transfer; do not configure the dashboard to blacklist a recipient automatically unless that is a deliberate compliance decision.
 
 ## Render environment variables
 
