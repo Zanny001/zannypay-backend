@@ -238,7 +238,7 @@ export class VtpassPaymentsService {
   async purchase(userId: string, dto: VtpassBillPurchaseDto) {
     // Sandbox is catalogue/verification-only; never debit a customer's live wallet there.
     if (
-      process.env.VTPASS_ENVIRONMENT !== 'live' ||
+      (process.env.VTPASS_ENVIRONMENT || 'sandbox').trim().toLowerCase() !== 'live' ||
       process.env.VTPASS_BILL_PAYMENTS_ENABLED !== 'true' ||
       process.env.VTPASS_LIVE_PURCHASES_ENABLED !== 'true' ||
       process.env.VTPASS_LIVE_VERIFIED !== 'true'
