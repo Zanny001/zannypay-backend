@@ -159,11 +159,7 @@ export class CardsService {
   // can now hold several ZannyPay-issued cards (e.g. one for
   // subscriptions, one for everyday spend) plus linked external cards,
   // same as the reference apps this redesign is benchmarked against.
-  async createCard(
-    userId: string,
-    network?: string,
-    currency: string = 'USD',
-  ) {
+  async createCard(userId: string, network?: string, currency: string = 'USD') {
     const normalizedCurrency =
       typeof currency === 'string' ? currency.toUpperCase() : '';
     if (!VALID_CARD_CURRENCIES.includes(normalizedCurrency as CardCurrency)) {
