@@ -77,3 +77,8 @@ These names are a proposed contract, not currently wired settings. Do not add pl
 - Ledger reconciliation and definitive-failure refund tests for any wallet-funded card load.
 - Written issuer confirmation of both products and production approval.
 - Separate production release approval; no live card or payout gates are enabled by this work.
+
+
+## Paystack environment note
+
+The current `PaystackTransfersService` does not read `PAYSTACK_ENVIRONMENT`. Paystack's API host is fixed to `https://api.paystack.co`; the configured secret-key prefix determines whether the current implementation treats the credentials as test (`sk_test_`) or live (`sk_live_`). Do not add `PAYSTACK_ENVIRONMENT=live` expecting it to switch the integration. For production payouts, the code additionally requires `NODE_ENV=production`, `PAYSTACK_TRANSFERS_ENABLED=true`, `PAYSTACK_LIVE_TRANSFERS_ENABLED=true` and `PAYSTACK_LIVE_VERIFIED=true`. Keep the live payout gates disabled until provider approval and controlled end-to-end acceptance are complete.
