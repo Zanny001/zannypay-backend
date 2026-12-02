@@ -4,6 +4,8 @@ ZannyPay exposes the Paystack approval callback at:
 
 `POST /paystack/transfer-approval`
 
+The callback has a dedicated IP-based throttle of 120 requests per minute, rather than the general API ceiling of 20/minute. Do not remove this abuse protection; review the limit against expected payout volume before rollout.
+
 Configure this exact HTTPS URL in Paystack Dashboard → Developers → Transfer approvals. Select the production domain only after test-mode acceptance.
 
 ## Fail-closed policy
