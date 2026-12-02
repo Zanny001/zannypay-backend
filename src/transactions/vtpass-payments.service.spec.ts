@@ -68,12 +68,14 @@ describe('VtpassPaymentsService', () => {
     expect((service as any).responseState(payload)).toBe('pending');
   });
 
-  it('accepts documented VTpass biller verification success formats', async () => {
+  it('requires the documented VTpass BILLER CONFIRMED code before reserving funds', async () => {
     const dto = {
       serviceID: 'ikeja-electric',
       billersCode: '1111111111111',
       customerType: 'prepaid',
     };
+    // A generic success code plus arbitrary content is not documented proof
+    // that the meter/account was verified.
     vtpass.verifyCustomer.mockResolvedValueOnce({
       code: '000',
       content: {
@@ -83,7 +85,7 @@ describe('VtpassPaymentsService', () => {
     });
     await expect(
       (service as any).verifyRequiredCustomer(dto),
-    ).resolves.toBeUndefined();
+    ).rejects.toBeInstanceOf(BadRequestException);
 
     vtpass.verifyCustomer.mockResolvedValueOnce({ code: '020' });
     await expect(
