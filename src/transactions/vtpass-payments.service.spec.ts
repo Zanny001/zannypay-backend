@@ -68,14 +68,14 @@ describe('VtpassPaymentsService', () => {
     expect((service as any).responseState(payload)).toBe('pending');
   });
 
-  it('requires the documented VTpass BILLER CONFIRMED code before reserving funds', async () => {
+  it('accepts documented VTpass merchant verification success shapes only', async () => {
     const dto = {
       serviceID: 'ikeja-electric',
       billersCode: '1111111111111',
       customerType: 'prepaid',
     };
-    // A generic success code plus arbitrary content is not documented proof
-    // that the meter/account was verified.
+
+    // Product-specific VTpass guides return 000 with verified customer data.
     vtpass.verifyCustomer.mockResolvedValueOnce({
       code: '000',
       content: {
@@ -85,12 +85,34 @@ describe('VtpassPaymentsService', () => {
     });
     await expect(
       (service as any).verifyRequiredCustomer(dto),
-    ).rejects.toBeInstanceOf(BadRequestException);
+    ).resolves.toBeUndefined();
 
+    // The general response-code reference also documents 020.
     vtpass.verifyCustomer.mockResolvedValueOnce({ code: '020' });
     await expect(
       (service as any).verifyRequiredCustomer(dto),
     ).resolves.toBeUndefined();
+
+    // A bare 000 response is not sufficient evidence of identity.
+    vtpass.verifyCustomer.mockResolvedValueOnce({
+      code: '000',
+      content: { message: 'OK' },
+    });
+    await expect(
+      (service as any).verifyRequiredCustomer(dto),
+    ).rejects.toBeInstanceOf(BadRequestException);
+
+    // Nor is a 000 response with an explicit wrong-biller flag.
+    vtpass.verifyCustomer.mockResolvedValueOnce({
+      code: '000',
+      content: {
+        Customer_Name: 'Unexpected Customer',
+        WrongBillersCode: true,
+      },
+    });
+    await expect(
+      (service as any).verifyRequiredCustomer(dto),
+    ).rejects.toBeInstanceOf(BadRequestException);
 
     vtpass.verifyCustomer.mockResolvedValueOnce({ code: '030' });
     await expect(
