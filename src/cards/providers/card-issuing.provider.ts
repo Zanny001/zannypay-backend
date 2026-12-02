@@ -11,7 +11,11 @@ export interface IssuedCard {
 
 export interface CardIssuingProvider {
   readonly name: string;
-  issueCard(params: { userId: string; network: string }): Promise<IssuedCard>;
+  issueCard(params: {
+    userId: string;
+    network: string;
+    currency: 'USD' | 'NGN';
+  }): Promise<IssuedCard>;
   setFrozen(providerRef: string | null, isFrozen: boolean): Promise<void>;
 }
 
@@ -24,6 +28,7 @@ export class MockCardIssuingProvider implements CardIssuingProvider {
   }: {
     userId: string;
     network: string;
+    currency: 'USD' | 'NGN';
   }): Promise<IssuedCard> {
     if (process.env.NODE_ENV === 'production') {
       throw new ServiceUnavailableException(
