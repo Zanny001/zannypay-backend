@@ -1042,48 +1042,64 @@ export class PaystackTransfersService {
     }
     const reference = typeof payload.reference === 'string' ? payload.reference : '';
     const amount = payload.amount;
-    const currency = payload.currency;
-    const source = payload.source;
     if (
       !/^zp-[0-9a-f-]{36}$/i.test(reference) ||
       !Number.isSafeInteger(amount) ||
       Number(amount) <= 0 ||
-      currency !== 'NGN' ||
-      source !== 'balance'
+      payload.currency !== 'NGN' ||
+      payload.source !== 'balance'
     ) {
       return { approved: false, reason: 'invalid_transfer_payload' };
     }
+
     const maxAmountKobo = Number(process.env.PAYSTACK_SERVER_APPROVAL_MAX_AMOUNT_KOBO);
-    if (!Number.isSafeInteger(maxAmountKobo) || maxAmountKobo <= 0 || Number(amount) > maxAmountKobo) {
+    if (
+      !Number.isSafeInteger(maxAmountKobo) ||
+      maxAmountKobo <= 0 ||
+      Number(amount) > maxAmountKobo
+    ) {
       return { approved: false, reason: 'amount_outside_automatic_policy' };
     }
-    const txn = await this.prisma.transaction.findFirst({
+
+    // Resolve the customer ID first, then re-read every approval-critical field
+    // under the same lock used by payout reservations. This avoids approving
+    // from stale status/fraud/freeze data while a callback waits for the lock.
+    const candidate = await this.prisma.transaction.findFirst({
       where: { reference, category: 'external_bank_transfer', type: 'debit' },
-      select: { id: true, userId: true, amount: true, status: true, providerStatus: true, flagged: true },
+      select: { id: true, userId: true },
     });
-    if (
-      !txn ||
-      txn.status !== 'pending' ||
-      !['initiating', 'pending'].includes(String(txn.providerStatus)) ||
-      txn.flagged ||
-      Math.round(Number(txn.amount) * 100) !== Number(amount)
-    ) {
+    if (!candidate) {
       return { approved: false, reason: 'local_transfer_mismatch' };
     }
-    const user = await this.prisma.user.findUnique({
-      where: { id: txn.userId },
-      select: { isFrozen: true },
-    });
-    if (!user || user.isFrozen) {
-      return { approved: false, reason: 'customer_restricted' };
-    }
-    // The same per-customer transaction lock is acquired when reserving a
-    // payout. This makes the aggregate check and approval audit atomic with
-    // respect to new payout reservations and other approval callbacks.
+
     return this.prisma.$transaction(async (tx) => {
       if (typeof tx.$queryRaw === 'function') {
-        await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${txn.userId}))`;
+        await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${candidate.userId}))`;
       }
+
+      const txn = await tx.transaction.findFirst({
+        where: { id: candidate.id, reference, category: 'external_bank_transfer', type: 'debit' },
+        select: { id: true, userId: true, amount: true, status: true, providerStatus: true, flagged: true },
+      });
+      if (
+        !txn ||
+        txn.userId !== candidate.userId ||
+        txn.status !== 'pending' ||
+        !['initiating', 'pending'].includes(String(txn.providerStatus)) ||
+        txn.flagged ||
+        Math.round(Number(txn.amount) * 100) !== Number(amount)
+      ) {
+        return { approved: false, reason: 'local_transfer_mismatch' };
+      }
+
+      const user = await tx.user.findUnique({
+        where: { id: txn.userId },
+        select: { isFrozen: true },
+      });
+      if (!user || user.isFrozen) {
+        return { approved: false, reason: 'customer_restricted' };
+      }
+
       const now = new Date();
       const dayStartUtc = new Date(Date.UTC(
         now.getUTCFullYear(),
@@ -1120,6 +1136,7 @@ export class PaystackTransfersService {
       ) {
         return { approved: false, reason: 'velocity_or_daily_limit' };
       }
+
       await tx.auditLog.create({
         data: {
           actorType: 'SYSTEM',
@@ -1139,7 +1156,6 @@ export class PaystackTransfersService {
       });
       return { approved: true };
     });
-
   }
 
 }
