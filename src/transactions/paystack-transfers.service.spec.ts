@@ -1131,7 +1131,9 @@ describe('PaystackTransfersService', () => {
       });
       expect(prisma.transaction.findFirst).toHaveBeenCalled();
       expect(prisma.$transaction).toHaveBeenCalledTimes(1);
-      expect(prisma.advisoryLockQuery).toHaveBeenCalled();
+      expect(prisma.advisoryLockQuery).toHaveBeenCalledTimes(3);
+      expect(prisma.advisoryLockQuery.mock.calls[1][0][0]).toContain('FOR UPDATE');
+      expect(prisma.advisoryLockQuery.mock.calls[2][0][0]).toContain('FOR UPDATE');
       expect(prisma.user.findUnique).toHaveBeenCalledWith({
         where: { id: 'user-1' },
         select: { isFrozen: true },
