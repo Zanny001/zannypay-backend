@@ -1073,15 +1073,15 @@ export class PaystackTransfersService {
     }
 
     return this.prisma.$transaction(async (tx) => {
-      if (typeof tx.$queryRaw === 'function') {
-        await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${candidate.userId}))`;
-        // Also lock the actual rows that carry the fraud/freeze controls.
-        // The advisory lock coordinates payout reservations, but admin flag
-        // and freeze actions do not take that advisory lock. FOR UPDATE makes
-        // those updates wait until this approval decision commits or rolls back.
-        await tx.$queryRaw`SELECT "id" FROM "Transaction" WHERE "id" = ${candidate.id} FOR UPDATE`;
-        await tx.$queryRaw`SELECT "id" FROM "User" WHERE "id" = ${candidate.userId} FOR UPDATE`;
-      }
+      // These locks are mandatory: if the database cannot acquire them,
+      // the transaction throws and the callback fails closed.
+      await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${candidate.userId}))`;
+      // Also lock the actual rows that carry the fraud/freeze controls.
+      // The advisory lock coordinates payout reservations, but admin flag
+      // and freeze actions do not take that advisory lock. FOR UPDATE makes
+      // those updates wait until this approval decision commits or rolls back.
+      await tx.$queryRaw`SELECT "id" FROM "Transaction" WHERE "id" = ${candidate.id} FOR UPDATE`;
+      await tx.$queryRaw`SELECT "id" FROM "User" WHERE "id" = ${candidate.userId} FOR UPDATE`;
 
       const txn = await tx.transaction.findFirst({
         where: { id: candidate.id, reference, category: 'external_bank_transfer', type: 'debit' },
