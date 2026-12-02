@@ -196,11 +196,38 @@ export class VtpassPaymentsService {
       billersCode: dto.billersCode.trim(),
       ...(dto.customerType ? { type: dto.customerType.trim() } : {}),
     });
-    // VTpass documents 020 as BILLER CONFIRMED. A generic 000 response is
-    // not a documented biller-verification success code; do not treat an
-    // arbitrary response body as proof of account ownership before debiting.
+    // VTpass's response-code reference documents 020 as BILLER CONFIRMED,
+    // while product-specific verification guides (electricity and TV) return
+    // 000 with customer/meter identity fields. Accept either documented
+    // success shape, but never accept a bare 000 or an explicit wrong-biller
+    // response as proof that the account was verified.
     const verificationCode = String(verified?.code ?? '');
-    if (verificationCode !== '020') {
+    const verificationContent = verified?.content;
+    const identityFields = [
+      'Customer_Name',
+      'customer_name',
+      'CustomerName',
+      'customerName',
+      'Meter_Number',
+      'MeterNumber',
+      'Smartcard_Number',
+      'SmartCardNumber',
+      'account_name',
+      'Account_Name',
+    ];
+    const hasVerifiedIdentity =
+      verificationContent &&
+      typeof verificationContent === 'object' &&
+      identityFields.some((field) => {
+        const value = verificationContent[field];
+        return typeof value === 'string' && value.trim().length > 0;
+      }) &&
+      verificationContent.WrongBillersCode !== true &&
+      verificationContent.wrongBillersCode !== true;
+    const confirmed =
+      verificationCode === '020' ||
+      (verificationCode === '000' && Boolean(hasVerifiedIdentity));
+    if (!confirmed) {
       throw new BadRequestException(
         verified?.response_description ||
           'We could not verify this customer account. Check the details and try again.',
