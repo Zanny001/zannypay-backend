@@ -1101,6 +1101,7 @@ describe('PaystackTransfersService', () => {
         callback({
           $queryRaw: prisma.advisoryLockQuery,
           transaction: prisma.transaction,
+          user: prisma.user,
           auditLog: prisma.auditLog,
         }),
       );
@@ -1142,6 +1143,26 @@ describe('PaystackTransfersService', () => {
           targetId: 'txn-1',
         }),
       }));
+    });
+
+    it('revalidates payout status after acquiring the customer lock', async () => {
+      prisma.transaction.findFirst
+        .mockResolvedValueOnce({ id: 'txn-1', userId: 'user-1' })
+        .mockResolvedValueOnce({
+          id: 'txn-1',
+          userId: 'user-1',
+          amount: 100,
+          status: 'completed',
+          providerStatus: 'success',
+          flagged: false,
+        });
+      await expect(service.approveServerTransfer(request)).resolves.toEqual({
+        approved: false,
+        reason: 'local_transfer_mismatch',
+      });
+      expect(prisma.transaction.findFirst).toHaveBeenCalledTimes(2);
+      expect(prisma.user.findUnique).not.toHaveBeenCalled();
+      expect(prisma.auditLog.create).not.toHaveBeenCalled();
     });
 
     it('rejects when the rolling ten-minute transfer count exceeds policy', async () => {
