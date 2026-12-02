@@ -60,4 +60,17 @@ describe('IntegrationStatusService', () => {
     );
     expect(result.disclaimer).toContain('does not prove');
   });
+  it('describes VTpass sandbox as verification-only and keeps live gates explicit', () => {
+    process.env.VTPASS_API_KEY = 'sandbox-api';
+    process.env.VTPASS_PUBLIC_KEY = 'sandbox-public';
+    process.env.VTPASS_SECRET_KEY = 'sandbox-secret';
+
+    const result = new IntegrationStatusService().getStatus();
+    const note = result.integrations.airtimeDataAndBills.note;
+    expect(note).toContain('deliberately blocked in sandbox mode');
+    expect(note).toContain('VTPASS_LIVE_PURCHASES_ENABLED');
+    expect(note).toContain('VTPASS_LIVE_VERIFIED');
+    expect(note).not.toContain('VTPASS_SANDBOX_VERIFIED');
+  });
+
 });
