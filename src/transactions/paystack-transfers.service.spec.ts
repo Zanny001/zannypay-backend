@@ -11,6 +11,9 @@ import * as bcrypt from 'bcrypt';
 describe('PaystackTransfersService', () => {
   const originalFlag = process.env.PAYSTACK_TRANSFERS_ENABLED;
   const originalSecret = process.env.PAYSTACK_SECRET_KEY;
+  const originalLiveFlag = process.env.PAYSTACK_LIVE_TRANSFERS_ENABLED;
+  const originalLiveVerified = process.env.PAYSTACK_LIVE_VERIFIED;
+  const originalNodeEnv = process.env.NODE_ENV;
   let prisma: any;
   let ledger: any;
   let service: PaystackTransfersService;
@@ -137,6 +140,14 @@ describe('PaystackTransfersService', () => {
     else process.env.PAYSTACK_TRANSFERS_ENABLED = originalFlag;
     if (originalSecret === undefined) delete process.env.PAYSTACK_SECRET_KEY;
     else process.env.PAYSTACK_SECRET_KEY = originalSecret;
+    if (originalLiveFlag === undefined)
+      delete process.env.PAYSTACK_LIVE_TRANSFERS_ENABLED;
+    else process.env.PAYSTACK_LIVE_TRANSFERS_ENABLED = originalLiveFlag;
+    if (originalLiveVerified === undefined)
+      delete process.env.PAYSTACK_LIVE_VERIFIED;
+    else process.env.PAYSTACK_LIVE_VERIFIED = originalLiveVerified;
+    if (originalNodeEnv === undefined) delete process.env.NODE_ENV;
+    else process.env.NODE_ENV = originalNodeEnv;
   });
 
   it('looks up a pending payout by the authenticated user idempotency key', async () => {
@@ -215,11 +226,39 @@ describe('PaystackTransfersService', () => {
     expect(prisma.$transaction).not.toHaveBeenCalled();
   });
 
-  it('refuses live Paystack credentials even when the payout feature flag is enabled', () => {
+  it('refuses live Paystack credentials unless both live release gates are enabled', () => {
     process.env.PAYSTACK_TRANSFERS_ENABLED = 'true';
     process.env.PAYSTACK_SECRET_KEY = 'sk_live_not-for-tests';
+    process.env.NODE_ENV = 'production';
+    delete process.env.PAYSTACK_LIVE_TRANSFERS_ENABLED;
+    delete process.env.PAYSTACK_LIVE_VERIFIED;
     expect(() => (service as any).enabled()).toThrow(
-      'Live bank payouts are disabled in this release',
+      'PAYSTACK_LIVE_TRANSFERS_ENABLED and PAYSTACK_LIVE_VERIFIED are all required',
+    );
+
+    process.env.PAYSTACK_LIVE_TRANSFERS_ENABLED = 'true';
+    expect(() => (service as any).enabled()).toThrow(
+      'PAYSTACK_LIVE_TRANSFERS_ENABLED and PAYSTACK_LIVE_VERIFIED are all required',
+    );
+  });
+
+  it('allows live credentials only in production with every explicit payout gate enabled', () => {
+    process.env.PAYSTACK_TRANSFERS_ENABLED = 'true';
+    process.env.PAYSTACK_SECRET_KEY = 'sk_live_test-only-placeholder';
+    process.env.NODE_ENV = 'production';
+    process.env.PAYSTACK_LIVE_TRANSFERS_ENABLED = 'true';
+    process.env.PAYSTACK_LIVE_VERIFIED = 'true';
+    expect(() => (service as any).enabled()).not.toThrow();
+  });
+
+  it('refuses live payout credentials outside production even when the gates are set', () => {
+    process.env.PAYSTACK_TRANSFERS_ENABLED = 'true';
+    process.env.PAYSTACK_SECRET_KEY = 'sk_live_test-only-placeholder';
+    process.env.NODE_ENV = 'test';
+    process.env.PAYSTACK_LIVE_TRANSFERS_ENABLED = 'true';
+    process.env.PAYSTACK_LIVE_VERIFIED = 'true';
+    expect(() => (service as any).enabled()).toThrow(
+      'PAYSTACK_LIVE_TRANSFERS_ENABLED and PAYSTACK_LIVE_VERIFIED are all required',
     );
   });
 
