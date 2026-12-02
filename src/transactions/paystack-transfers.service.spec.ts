@@ -1095,6 +1095,7 @@ describe('PaystackTransfersService', () => {
       prisma.user = {
         findUnique: jest.fn().mockResolvedValue({ isFrozen: false }),
       };
+      prisma.auditLog = { create: jest.fn().mockResolvedValue({ id: 'audit-1' }) };
     });
 
     afterAll(() => {
@@ -1124,6 +1125,13 @@ describe('PaystackTransfersService', () => {
         where: { id: 'user-1' },
         select: { isFrozen: true },
       });
+      expect(prisma.auditLog.create).toHaveBeenCalledWith(expect.objectContaining({
+        data: expect.objectContaining({
+          actorType: 'SYSTEM',
+          action: 'PAYSTACK_SERVER_TRANSFER_APPROVED',
+          targetId: 'txn-1',
+        }),
+      }));
     });
 
     it('rejects when the local reference and amount do not match', async () => {
