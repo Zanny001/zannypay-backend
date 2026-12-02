@@ -95,7 +95,33 @@ describe('CardsService', () => {
       expect(issuingProvider.issueCard).toHaveBeenCalledWith({
         userId: 'user-1',
         network: 'ZANNYPAY',
+        currency: 'USD',
       });
+    });
+  });
+
+  describe('card currency selection', () => {
+    it('creates an NGN card when NGN is requested', async () => {
+      prisma.card.count.mockResolvedValue(0);
+      prisma.card.create.mockImplementation(({ data }: any) =>
+        Promise.resolve({ id: 'card-ngn', ...data }),
+      );
+
+      const card = await service.createCard('user-1', 'MASTERCARD', 'NGN');
+
+      expect(card.currency).toBe('NGN');
+      expect(issuingProvider.issueCard).toHaveBeenCalledWith({
+        userId: 'user-1',
+        network: 'MASTERCARD',
+        currency: 'NGN',
+      });
+    });
+
+    it('rejects unsupported currencies before contacting the issuer', async () => {
+      await expect(
+        service.createCard('user-1', 'VISA', 'EUR'),
+      ).rejects.toBeInstanceOf(BadRequestException);
+      expect(issuingProvider.issueCard).not.toHaveBeenCalled();
     });
   });
 

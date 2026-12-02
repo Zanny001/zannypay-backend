@@ -24,6 +24,8 @@ import {
 } from '../analytics/analytics.service';
 
 const VALID_NETWORKS = ['VISA', 'MASTERCARD', 'VERVE', 'ZANNYPAY'];
+const VALID_CARD_CURRENCIES = ['USD', 'NGN'] as const;
+type CardCurrency = (typeof VALID_CARD_CURRENCIES)[number];
 
 // Shares the same rate-limit fields UserService.revealKycField uses
 // (kycRevealFailedAttempts/kycRevealLockedUntil on User) rather than
@@ -70,6 +72,7 @@ export class CardsService {
         expiry: true,
         type: true,
         network: true,
+        currency: true,
         isFrozen: true,
         isDefault: true,
         isLinkedExternal: true,
@@ -156,12 +159,19 @@ export class CardsService {
   // can now hold several ZannyPay-issued cards (e.g. one for
   // subscriptions, one for everyday spend) plus linked external cards,
   // same as the reference apps this redesign is benchmarked against.
-  async createCard(userId: string, network?: string) {
+  async createCard(userId: string, network?: string, currency: string = 'USD') {
+    const normalizedCurrency =
+      typeof currency === 'string' ? currency.toUpperCase() : '';
+    if (!VALID_CARD_CURRENCIES.includes(normalizedCurrency as CardCurrency)) {
+      throw new BadRequestException('Card currency must be USD or NGN.');
+    }
+    const resolvedCurrency = normalizedCurrency as CardCurrency;
     const resolvedNetwork =
       network && VALID_NETWORKS.includes(network) ? network : 'ZANNYPAY';
     const issued = await this.issuingProvider.issueCard({
       userId,
       network: resolvedNetwork,
+      currency: resolvedCurrency,
     });
 
     const isFirstCard =
@@ -174,6 +184,7 @@ export class CardsService {
         last4: issued.last4,
         expiry: issued.expiry,
         network: resolvedNetwork,
+        currency: resolvedCurrency,
         type: 'VIRTUAL ULTRA',
         isFrozen: false,
         isDefault: isFirstCard, // the very first card a user gets defaults to their default — later cards don't, so adding a second card never silently changes which one their bills/subscriptions charge to

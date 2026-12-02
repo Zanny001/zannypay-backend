@@ -24,9 +24,13 @@ export class CardsController {
   }
 
   @Post('request')
-  async createCard(@Req() req, @Body('network') network?: string) {
+  async createCard(
+    @Req() req,
+    @Body('network') network?: string,
+    @Body('currency') currency?: string,
+  ) {
     const userId = req.user.sub || req.user.userId;
-    return this.cardsService.createCard(userId, network);
+    return this.cardsService.createCard(userId, network, currency);
   }
 
   // Master audit, Section 5 — linking an existing external card as an
