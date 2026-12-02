@@ -37,6 +37,37 @@ describe('VtpassClient', () => {
     );
   });
 
+
+  it('normalizes whitespace and case in the configured environment', async () => {
+    Object.assign(process.env, {
+      VTPASS_ENVIRONMENT: ' SANDBOX ',
+      VTPASS_SANDBOX_BASE_URL: 'https://sandbox.vtpass.com/api/',
+    });
+    (global.fetch as jest.Mock).mockResolvedValue({
+      ok: true,
+      json: async () => ({ content: [] }),
+    });
+    await new VtpassClient().getServices('airtime');
+    expect(global.fetch).toHaveBeenCalledWith(
+      'https://sandbox.vtpass.com/api/services?identifier=airtime',
+      expect.any(Object),
+    );
+  });
+
+  it.each([
+    'http://sandbox.vtpass.com/api',
+    'https://attacker.example/api',
+    'https://sandbox.vtpass.com.evil.example/api',
+    'https://user:pass@sandbox.vtpass.com/api',
+    'https://sandbox.vtpass.com/api?redirect=https://attacker.example',
+  ])('rejects unsafe sandbox endpoint %s before making a request', async (endpoint) => {
+    process.env.VTPASS_SANDBOX_BASE_URL = endpoint;
+    await expect(new VtpassClient().getServices('data')).rejects.toThrow(
+      'VTpass sandbox endpoint must be an HTTPS VTpass host',
+    );
+    expect(global.fetch).not.toHaveBeenCalled();
+  });
+
   it('blocks wallet purchases in sandbox mode', () => {
     expect(() => new VtpassClient().assertPurchaseConfigured()).toThrow('VTpass wallet purchases are disabled.');
     expect(global.fetch).not.toHaveBeenCalled();
