@@ -1096,6 +1096,14 @@ describe('PaystackTransfersService', () => {
         findUnique: jest.fn().mockResolvedValue({ isFrozen: false }),
       };
       prisma.auditLog = { create: jest.fn().mockResolvedValue({ id: 'audit-1' }) };
+      prisma.advisoryLockQuery = jest.fn().mockResolvedValue([]);
+      prisma.$transaction = jest.fn(async (callback) =>
+        callback({
+          $queryRaw: prisma.advisoryLockQuery,
+          transaction: prisma.transaction,
+          auditLog: prisma.auditLog,
+        }),
+      );
     });
 
     afterAll(() => {
@@ -1121,6 +1129,8 @@ describe('PaystackTransfersService', () => {
         approved: true,
       });
       expect(prisma.transaction.findFirst).toHaveBeenCalled();
+      expect(prisma.$transaction).toHaveBeenCalledTimes(1);
+      expect(prisma.advisoryLockQuery).toHaveBeenCalled();
       expect(prisma.user.findUnique).toHaveBeenCalledWith({
         where: { id: 'user-1' },
         select: { isFrozen: true },
