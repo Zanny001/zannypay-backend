@@ -561,6 +561,7 @@ model Card {
   expiry     String
   type       String   @default("VIRTUAL")
   network    String   @default("ZANNYPAY") // 'VISA' | 'MASTERCARD' | 'VERVE' | 'ZANNYPAY' — drives the network-branding logic the audit flagged as entirely missing
+  currency   String   @default("USD") // currency of the issued card balance: USD or NGN; legacy rows default to USD
   isFrozen   Boolean  @default(false)
   isDefault  Boolean  @default(false)
   isLinkedExternal Boolean @default(false) // true = a linked external debit card (funding source only); false = a ZannyPay-issued card
