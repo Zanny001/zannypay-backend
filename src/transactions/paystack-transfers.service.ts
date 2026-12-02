@@ -476,6 +476,11 @@ export class PaystackTransfersService {
     let txn;
     try {
       txn = await this.prisma.$transaction(async (tx) => {
+        // Serialize payout reservations with Server Approval policy checks for
+        // this customer. The transaction-scoped advisory lock is released on
+        // commit/rollback and prevents a new payout slipping past a concurrent
+        // velocity/daily-limit evaluation.
+        await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${userId}))`;
         const freshSender = await tx.user.findUnique({
           where: { id: userId },
           include: { wallet: true },
@@ -1070,46 +1075,67 @@ export class PaystackTransfersService {
     if (!user || user.isFrozen) {
       return { approved: false, reason: 'customer_restricted' };
     }
-    const now = new Date();
-    const dayStart = new Date(now);
-    dayStart.setHours(0, 0, 0, 0);
-    const [recentCount, daily] = await Promise.all([
-      this.prisma.transaction.count({
-        where: { userId: txn.userId, category: 'external_bank_transfer', type: 'debit', createdAt: { gte: new Date(now.getTime() - 10 * 60 * 1000) } },
-      }),
-      this.prisma.transaction.aggregate({
-        where: { userId: txn.userId, category: 'external_bank_transfer', type: 'debit', createdAt: { gte: dayStart }, status: { in: ['pending', 'completed'] } },
-        _sum: { amount: true },
-      }),
-    ]);
-    const maxDailyNgn = Number(process.env.PAYSTACK_SERVER_APPROVAL_MAX_DAILY_NGN);
-    const maxTenMinuteCount = Number(process.env.PAYSTACK_SERVER_APPROVAL_MAX_10M_COUNT);
-    if (
-      !Number.isSafeInteger(maxDailyNgn) || maxDailyNgn <= 0 ||
-      !Number.isSafeInteger(maxTenMinuteCount) || maxTenMinuteCount <= 0 ||
-      recentCount > maxTenMinuteCount ||
-      Number(daily._sum.amount || 0) > maxDailyNgn
-    ) {
-      return { approved: false, reason: 'velocity_or_daily_limit' };
-    }
-    await this.prisma.auditLog.create({
-      data: {
-        actorType: 'SYSTEM',
-        action: 'PAYSTACK_SERVER_TRANSFER_APPROVED',
-        targetType: 'Transaction',
-        targetId: txn.id,
-        metadata: {
-          reference,
-          amountKobo: Number(amount),
-          currency: 'NGN',
-          policy: 'server_approval_v1',
-          maxAmountKobo,
-          maxDailyNgn,
-          maxTenMinuteCount,
+    // The same per-customer transaction lock is acquired when reserving a
+    // payout. This makes the aggregate check and approval audit atomic with
+    // respect to new payout reservations and other approval callbacks.
+    return this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${txn.userId}))`;
+      const now = new Date();
+      const dayStartUtc = new Date(Date.UTC(
+        now.getUTCFullYear(),
+        now.getUTCMonth(),
+        now.getUTCDate(),
+      ));
+      const [recentCount, daily] = await Promise.all([
+        tx.transaction.count({
+          where: {
+            userId: txn.userId,
+            category: 'external_bank_transfer',
+            type: 'debit',
+            createdAt: { gte: new Date(now.getTime() - 10 * 60 * 1000) },
+          },
+        }),
+        tx.transaction.aggregate({
+          where: {
+            userId: txn.userId,
+            category: 'external_bank_transfer',
+            type: 'debit',
+            createdAt: { gte: dayStartUtc },
+            status: { in: ['pending', 'completed'] },
+          },
+          _sum: { amount: true },
+        }),
+      ]);
+      const maxDailyNgn = Number(process.env.PAYSTACK_SERVER_APPROVAL_MAX_DAILY_NGN);
+      const maxTenMinuteCount = Number(process.env.PAYSTACK_SERVER_APPROVAL_MAX_10M_COUNT);
+      if (
+        !Number.isSafeInteger(maxDailyNgn) || maxDailyNgn <= 0 ||
+        !Number.isSafeInteger(maxTenMinuteCount) || maxTenMinuteCount <= 0 ||
+        recentCount > maxTenMinuteCount ||
+        Number(daily._sum.amount || 0) > maxDailyNgn
+      ) {
+        return { approved: false, reason: 'velocity_or_daily_limit' };
+      }
+      await tx.auditLog.create({
+        data: {
+          actorType: 'SYSTEM',
+          action: 'PAYSTACK_SERVER_TRANSFER_APPROVED',
+          targetType: 'Transaction',
+          targetId: txn.id,
+          metadata: {
+            reference,
+            amountKobo: Number(amount),
+            currency: 'NGN',
+            policy: 'server_approval_v1',
+            maxAmountKobo,
+            maxDailyNgn,
+            maxTenMinuteCount,
+          },
         },
-      },
+      });
+      return { approved: true };
     });
-    return { approved: true };
+
   }
 
 }
