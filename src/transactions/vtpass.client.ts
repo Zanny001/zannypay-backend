@@ -13,12 +13,30 @@ export class VtpassClient {
     return configured;
   }
   private baseUrl(): string {
-    if (this.environment() === 'sandbox') return process.env.VTPASS_SANDBOX_BASE_URL || 'https://sandbox.vtpass.com/api';
-    const configured = process.env.VTPASS_LIVE_BASE_URL || '';
+    const live = this.environment() === 'live';
+    const configured = live
+      ? process.env.VTPASS_LIVE_BASE_URL || ''
+      : process.env.VTPASS_SANDBOX_BASE_URL || 'https://sandbox.vtpass.com/api';
     let parsed: URL;
-    try { parsed = new URL(configured); } catch { throw new ServiceUnavailableException('VTpass live endpoint is not configured.'); }
-    if (parsed.protocol !== 'https:' || !/(^|\.)vtpass\.com$/i.test(parsed.hostname) || parsed.username || parsed.password) throw new ServiceUnavailableException('VTpass live endpoint must be an HTTPS VTpass host.');
-    return configured.replace(/\/+$/, '');
+    try {
+      parsed = new URL(configured);
+    } catch {
+      throw new ServiceUnavailableException(`VTpass ${live ? 'live' : 'sandbox'} endpoint is not configured.`);
+    }
+    // Both environments must use the provider's TLS endpoint. In particular,
+    // never let a misconfigured sandbox URL redirect provider credentials to
+    // an arbitrary host.
+    if (
+      parsed.protocol !== 'https:' ||
+      !/(^|\\.)vtpass\\.com$/i.test(parsed.hostname) ||
+      parsed.username ||
+      parsed.password ||
+      parsed.search ||
+      parsed.hash
+    ) {
+      throw new ServiceUnavailableException(`VTpass ${live ? 'live' : 'sandbox'} endpoint must be an HTTPS VTpass host without credentials, query strings or fragments.`);
+    }
+    return parsed.toString().replace(/\\/+$/, '');
   }
   private credentials(method: 'GET' | 'POST') {
     const live = this.environment() === 'live';
