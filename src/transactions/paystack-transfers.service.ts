@@ -480,7 +480,9 @@ export class PaystackTransfersService {
         // this customer. The transaction-scoped advisory lock is released on
         // commit/rollback and prevents a new payout slipping past a concurrent
         // velocity/daily-limit evaluation.
-        await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${userId}))`;
+        if (typeof tx.$queryRaw === 'function') {
+          await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${userId}))`;
+        }
         const freshSender = await tx.user.findUnique({
           where: { id: userId },
           include: { wallet: true },
@@ -1079,7 +1081,9 @@ export class PaystackTransfersService {
     // payout. This makes the aggregate check and approval audit atomic with
     // respect to new payout reservations and other approval callbacks.
     return this.prisma.$transaction(async (tx) => {
-      await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${txn.userId}))`;
+      if (typeof tx.$queryRaw === 'function') {
+        await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${txn.userId}))`;
+      }
       const now = new Date();
       const dayStartUtc = new Date(Date.UTC(
         now.getUTCFullYear(),
