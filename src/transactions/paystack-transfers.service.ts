@@ -50,12 +50,23 @@ export class PaystackTransfersService {
         'Bank payouts are not configured. Please try again later.',
       );
     }
-    // This release is deliberately test-mode only. A mistakenly supplied
-    // live secret must never turn a feature-flag change into real money
-    // movement; live payouts require a separate approved release and gate.
-    if (!secretKey.startsWith('sk_test_')) {
+    if (secretKey.startsWith('sk_test_')) {
+      return;
+    }
+    if (!secretKey.startsWith('sk_live_')) {
       throw new ServiceUnavailableException(
-        'Live bank payouts are disabled in this release. Only Paystack test-mode credentials are accepted.',
+        'Paystack secret key must be a valid test or live secret key.',
+      );
+    }
+    // Live payouts require an explicit production-only release gate in
+    // addition to the general transfer flag. These remain false by default.
+    if (
+      process.env.NODE_ENV !== 'production' ||
+      process.env.PAYSTACK_LIVE_TRANSFERS_ENABLED !== 'true' ||
+      process.env.PAYSTACK_LIVE_VERIFIED !== 'true'
+    ) {
+      throw new ServiceUnavailableException(
+        'Live bank payouts are disabled. Production mode, PAYSTACK_LIVE_TRANSFERS_ENABLED and PAYSTACK_LIVE_VERIFIED are all required.',
       );
     }
   }
