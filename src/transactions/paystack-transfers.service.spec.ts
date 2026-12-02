@@ -1144,6 +1144,26 @@ describe('PaystackTransfersService', () => {
       }));
     });
 
+    it('rejects when the rolling ten-minute transfer count exceeds policy', async () => {
+      prisma.transaction.count.mockResolvedValueOnce(6);
+      await expect(service.approveServerTransfer(request)).resolves.toEqual({
+        approved: false,
+        reason: 'velocity_or_daily_limit',
+      });
+      expect(prisma.auditLog.create).not.toHaveBeenCalled();
+    });
+
+    it('rejects when the UTC-day pending and completed payout total exceeds policy', async () => {
+      prisma.transaction.aggregate.mockResolvedValueOnce({
+        _sum: { amount: 100001 },
+      });
+      await expect(service.approveServerTransfer(request)).resolves.toEqual({
+        approved: false,
+        reason: 'velocity_or_daily_limit',
+      });
+      expect(prisma.auditLog.create).not.toHaveBeenCalled();
+    });
+
     it('rejects when the local reference and amount do not match', async () => {
       prisma.transaction.findFirst.mockResolvedValueOnce({
         id: 'txn-1',
