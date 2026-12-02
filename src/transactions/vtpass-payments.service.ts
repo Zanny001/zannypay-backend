@@ -215,18 +215,22 @@ export class VtpassPaymentsService {
       'account_name',
       'Account_Name',
     ];
+    const explicitlyWrongBiller =
+      verificationContent &&
+      typeof verificationContent === 'object' &&
+      (verificationContent.WrongBillersCode === true ||
+        verificationContent.wrongBillersCode === true);
     const hasVerifiedIdentity =
       verificationContent &&
       typeof verificationContent === 'object' &&
       identityFields.some((field) => {
         const value = verificationContent[field];
         return typeof value === 'string' && value.trim().length > 0;
-      }) &&
-      verificationContent.WrongBillersCode !== true &&
-      verificationContent.wrongBillersCode !== true;
+      });
     const confirmed =
-      verificationCode === '020' ||
-      (verificationCode === '000' && Boolean(hasVerifiedIdentity));
+      !explicitlyWrongBiller &&
+      (verificationCode === '020' ||
+        (verificationCode === '000' && Boolean(hasVerifiedIdentity)));
     if (!confirmed) {
       throw new BadRequestException(
         verified?.response_description ||
