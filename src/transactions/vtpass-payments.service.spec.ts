@@ -433,6 +433,125 @@ describe('VtpassPaymentsService', () => {
     }
   });
 
+  it('refreshes a pending customer receipt by requerying the original provider request', async () => {
+    const pending = {
+      id: 'txn-1',
+      userId: 'user-1',
+      providerRequestId: 'REQ1',
+      providerLastCheckedAt: null,
+      status: 'pending',
+      amount: 500,
+      reference: 'VTP-REQ1',
+      title: 'MTN Airtime',
+      customerIdentifier: '••••1111',
+      createdAt: new Date(),
+    };
+    prisma.transaction = {
+      findFirst: jest.fn().mockResolvedValue(pending),
+      updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+      findUnique: jest.fn().mockResolvedValue({
+        ...pending,
+        status: 'completed',
+        providerStatus: 'delivered',
+        providerTransactionId: 'provider-123',
+      }),
+    };
+    vtpass.requery.mockResolvedValue({
+      code: '000',
+      content: {
+        transactions: { status: 'delivered', transactionId: 'provider-123' },
+      },
+    });
+
+    const receipt = await service.getTransaction('user-1', 'txn-1');
+
+    expect(prisma.transaction.findFirst).toHaveBeenCalledWith({
+      where: { id: 'txn-1', userId: 'user-1', providerRequestId: { not: null } },
+    });
+    expect(vtpass.requery).toHaveBeenCalledWith('REQ1');
+    expect(vtpass.purchase).not.toHaveBeenCalled();
+    expect(prisma.transaction.updateMany).toHaveBeenCalledWith({
+      where: { id: 'txn-1', status: 'pending' },
+      data: expect.objectContaining({
+        status: 'completed',
+        providerStatus: 'delivered',
+        providerTransactionId: 'provider-123',
+      }),
+    });
+    expect(receipt).toEqual(
+      expect.objectContaining({
+        success: true,
+        transactionId: 'txn-1',
+        status: 'completed',
+        providerTransactionId: 'provider-123',
+      }),
+    );
+  });
+
+  it('keeps a pending receipt pending when provider requery is unavailable', async () => {
+    const pending = {
+      id: 'txn-2',
+      userId: 'user-1',
+      providerRequestId: 'REQ2',
+      providerLastCheckedAt: null,
+      status: 'pending',
+      amount: 750,
+      reference: 'VTP-REQ2',
+      title: 'Electricity',
+      customerIdentifier: '••••2222',
+      createdAt: new Date(),
+    };
+    prisma.transaction = {
+      findFirst: jest.fn().mockResolvedValue(pending),
+      updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+      findUnique: jest.fn().mockResolvedValue({
+        ...pending,
+        providerStatus: 'requery_unavailable',
+        providerLastCheckedAt: new Date(),
+      }),
+    };
+    vtpass.requery.mockRejectedValue(new Error('provider unavailable'));
+
+    const receipt = await service.getTransaction('user-1', 'txn-2');
+
+    expect(vtpass.requery).toHaveBeenCalledWith('REQ2');
+    expect(vtpass.purchase).not.toHaveBeenCalled();
+    expect(prisma.transaction.updateMany).toHaveBeenCalledWith({
+      where: { id: 'txn-2', status: 'pending' },
+      data: {
+        providerStatus: 'requery_unavailable',
+        providerLastCheckedAt: expect.any(Date),
+      },
+    });
+    expect(receipt).toEqual(
+      expect.objectContaining({
+        success: false,
+        transactionId: 'txn-2',
+        status: 'pending',
+      }),
+    );
+  });
+
+  it('does not expose another user\'s VTpass receipt or requery its provider request', async () => {
+    prisma.transaction = {
+      findFirst: jest.fn().mockResolvedValue(null),
+    };
+
+    await expect(
+      service.getTransaction('user-2', 'txn-owned-by-user-1'),
+    ).rejects.toMatchObject({ message: 'Bill transaction not found.' });
+
+    expect(prisma.transaction.findFirst).toHaveBeenCalledWith({
+      where: {
+        id: 'txn-owned-by-user-1',
+        userId: 'user-2',
+        providerRequestId: { not: null },
+      },
+    });
+    expect(vtpass.requery).not.toHaveBeenCalled();
+    expect(vtpass.purchase).not.toHaveBeenCalled();
+  });
+
   it('reconciles pending bills using only fields independent of Paystack migrations', async () => {
     prisma.transaction = {
       findMany: jest
