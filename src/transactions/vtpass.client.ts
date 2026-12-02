@@ -8,17 +8,35 @@ type VtpassEnvironment = 'sandbox' | 'live';
 export class VtpassClient {
   private readonly logger = new Logger(VtpassClient.name);
   private environment(): VtpassEnvironment {
-    const configured = (process.env.VTPASS_ENVIRONMENT || 'sandbox').toLowerCase();
+    const configured = (process.env.VTPASS_ENVIRONMENT || 'sandbox').trim().toLowerCase();
     if (configured !== 'sandbox' && configured !== 'live') throw new ServiceUnavailableException('VTpass environment is not configured safely.');
     return configured;
   }
   private baseUrl(): string {
-    if (this.environment() === 'sandbox') return process.env.VTPASS_SANDBOX_BASE_URL || 'https://sandbox.vtpass.com/api';
-    const configured = process.env.VTPASS_LIVE_BASE_URL || '';
+    const live = this.environment() === 'live';
+    const configured = live
+      ? process.env.VTPASS_LIVE_BASE_URL || ''
+      : process.env.VTPASS_SANDBOX_BASE_URL || 'https://sandbox.vtpass.com/api';
     let parsed: URL;
-    try { parsed = new URL(configured); } catch { throw new ServiceUnavailableException('VTpass live endpoint is not configured.'); }
-    if (parsed.protocol !== 'https:' || !/(^|\.)vtpass\.com$/i.test(parsed.hostname) || parsed.username || parsed.password) throw new ServiceUnavailableException('VTpass live endpoint must be an HTTPS VTpass host.');
-    return configured.replace(/\/+$/, '');
+    try {
+      parsed = new URL(configured);
+    } catch {
+      throw new ServiceUnavailableException('VTpass ' + (live ? 'live' : 'sandbox') + ' endpoint is not configured.');
+    }
+    // Both environments must use the provider's TLS endpoint. In particular,
+    // never let a misconfigured sandbox URL redirect provider credentials to
+    // an arbitrary host.
+    if (
+      parsed.protocol !== 'https:' ||
+      !/(^|\.)vtpass\.com$/i.test(parsed.hostname) ||
+      parsed.username ||
+      parsed.password ||
+      parsed.search ||
+      parsed.hash
+    ) {
+      throw new ServiceUnavailableException('VTpass ' + (live ? 'live' : 'sandbox') + ' endpoint must be an HTTPS VTpass host without credentials, query strings or fragments.');
+    }
+    return parsed.toString().replace(/\/+$/, '');
   }
   private credentials(method: 'GET' | 'POST') {
     const live = this.environment() === 'live';
@@ -29,11 +47,12 @@ export class VtpassClient {
     return { apiKey, publicKey, secretKey };
   }
   private async request(path: string, method: 'GET' | 'POST', payload?: VtpassPayload): Promise<VtpassResponse> {
+    const baseUrl = this.baseUrl();
     const credentials = this.credentials(method);
     const headers: Record<string, string> = { Accept: 'application/json', 'Content-Type': 'application/json', 'api-key': credentials.apiKey, ...(method === 'GET' ? { 'public-key': credentials.publicKey } : { 'secret-key': credentials.secretKey }) };
     let response: Response;
     try {
-      response = await fetch(`${this.baseUrl()}/${path}`, { method, headers, ...(payload ? { body: JSON.stringify(payload) } : {}), signal: AbortSignal.timeout(15000) });
+      response = await fetch(`${baseUrl}/${path}`, { method, headers, ...(payload ? { body: JSON.stringify(payload) } : {}), signal: AbortSignal.timeout(15000) });
     } catch (error) {
       if (error instanceof Error && error.name === 'TimeoutError') throw new GatewayTimeoutException('VTpass did not respond in time. The transaction must be checked before retrying.');
       this.logger.warn(`VTpass network error on ${path}: ${error instanceof Error ? error.name : 'unknown'}`);
