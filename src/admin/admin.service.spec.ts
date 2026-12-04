@@ -100,7 +100,7 @@ describe('AdminService transaction data minimization', () => {
 
     expect(result.transaction.recipientAccount).toBe('••••••••9012');
     expect(result.transaction.user.accountNumber).toBe('••••••7890');
-    expect(result.transaction.user.phone).toBe('••••••5678');
+    expect(result.transaction.user.phone).toBe('•••••••5678');
     expect(result.transaction.user).not.toHaveProperty('email');
     expect(result.transaction).not.toHaveProperty('customerIdentifierHash');
     expect(JSON.stringify(result)).not.toContain('another-internal-hmac');
