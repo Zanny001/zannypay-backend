@@ -8,8 +8,5 @@
 export function shouldRunScheduledJobs(
   env: Record<string, string | undefined> = process.env,
 ): boolean {
-  return (
-    env.NODE_ENV === 'production' ||
-    env.ENABLE_DEV_SCHEDULED_JOBS === 'true'
-  );
+  return env.NODE_ENV === 'production' || env.ENABLE_DEV_SCHEDULED_JOBS === 'true';
 }
