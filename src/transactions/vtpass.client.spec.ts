@@ -106,6 +106,20 @@ describe('VtpassClient', () => {
     );
   });
 
+  it('does not report sandbox purchase readiness when sandbox credentials are missing', () => {
+    Object.assign(process.env, {
+      NODE_ENV: 'test',
+      VTPASS_ENVIRONMENT: 'sandbox',
+      VTPASS_BILL_PAYMENTS_ENABLED: 'true',
+      VTPASS_SANDBOX_PURCHASES_ENABLED: 'true',
+      VTPASS_SANDBOX_VERIFIED: 'true',
+    });
+    delete process.env.VTPASS_API_KEY;
+    delete process.env.VTPASS_SECRET_KEY;
+
+    expect(new VtpassClient().isPurchaseEnabled()).toBe(false);
+  });
+
   it('keeps sandbox purchases disabled in production even when sandbox flags are set', () => {
     Object.assign(process.env, {
       NODE_ENV: 'production',
