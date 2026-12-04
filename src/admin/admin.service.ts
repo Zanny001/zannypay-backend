@@ -17,6 +17,44 @@ import {
 import { formatNaira } from '../common/format-currency.util';
 import * as bcrypt from 'bcrypt';
 
+function maskAdminIdentifier(value: string | null | undefined): string | null {
+  const raw = String(value || '').trim();
+  if (!raw) return null;
+  const digits = raw.replace(/\\D/g, '');
+  if (digits.length >= 7) {
+    return '•'.repeat(Math.max(4, digits.length - 4)) + digits.slice(-4);
+  }
+  if (raw.length > 4) {
+    return '•'.repeat(Math.max(4, raw.length - 4)) + raw.slice(-4);
+  }
+  return raw;
+}
+
+function sanitizeAdminTransaction<T extends {
+  recipientAccount?: string | null;
+  customerIdentifierHash?: string | null;
+  user?: {
+    id?: string;
+    name?: string | null;
+    accountNumber?: string | null;
+    phone?: string | null;
+  } | null;
+}>(transaction: T) {
+  const { customerIdentifierHash: _customerIdentifierHash, recipientAccount, user, ...safe } = transaction;
+  return {
+    ...safe,
+    recipientAccount: maskAdminIdentifier(recipientAccount),
+    ...(user ? {
+      user: {
+        id: user.id,
+        name: user.name,
+        accountNumber: maskAdminIdentifier(user.accountNumber),
+        phone: maskAdminIdentifier(user.phone),
+      },
+    } : {}),
+  };
+}
+
 @Injectable()
 export class AdminService {
   constructor(
@@ -364,7 +402,12 @@ export class AdminService {
       this.prisma.transaction.count({ where }),
     ]);
 
-    return { transactions, total, page, pageSize };
+    return {
+      transactions: transactions.map((transaction) => sanitizeAdminTransaction(transaction)),
+      total,
+      page,
+      pageSize,
+    };
   }
 
   // Powers the Transactions page's detail drawer — a single transaction
@@ -402,7 +445,11 @@ export class AdminService {
       }),
     ]);
 
-    return { transaction, reversalOf, reversedBy };
+    return {
+      transaction: sanitizeAdminTransaction(transaction),
+      reversalOf: reversalOf ? sanitizeAdminTransaction(reversalOf) : null,
+      reversedBy: reversedBy ? sanitizeAdminTransaction(reversedBy) : null,
+    };
   }
 
   async flagTransaction(
@@ -719,7 +766,7 @@ export class AdminService {
       reference: t.reference,
       createdAt: t.createdAt.toISOString(),
       userName: t.user?.name || '',
-      userAccountNumber: t.user?.accountNumber || '',
+      userAccountNumber: maskAdminIdentifier(t.user?.accountNumber) || '',
       type: t.type,
       category: t.category,
       title: t.title,
