@@ -513,7 +513,10 @@ export class AdminService {
         include: {
           user: { select: { name: true, accountNumber: true, phone: true } },
         },
-        orderBy: { createdAt: filters.sortOrder === 'asc' ? 'asc' : 'desc' },
+        orderBy: [
+          { createdAt: filters.sortOrder === 'asc' ? 'asc' : 'desc' },
+          { id: 'asc' },
+        ],
         skip: (page - 1) * pageSize,
         take: pageSize,
       }),
