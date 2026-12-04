@@ -111,6 +111,7 @@ export class PaystackTransfersService {
       response = await fetch(`https://api.paystack.co${path}`, {
         ...init,
         headers: { ...this.headers(), ...(init?.headers || {}) },
+        redirect: 'error',
         signal: init?.signal || AbortSignal.timeout(15000),
       });
       payload = await response.json();

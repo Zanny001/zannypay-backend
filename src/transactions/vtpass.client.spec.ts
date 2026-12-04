@@ -163,6 +163,18 @@ describe('VtpassClient', () => {
     );
   });
 
+  it('rejects HTTP redirects on authenticated provider requests', async () => {
+    (global.fetch as jest.Mock).mockResolvedValue({
+      ok: true,
+      json: async () => ({ code: '000' }),
+    });
+    await new VtpassClient().requery('202611241925ABCDEF1234');
+    expect(global.fetch).toHaveBeenCalledWith(
+      'https://sandbox.vtpass.com/api/requery',
+      expect.objectContaining({ redirect: 'error' }),
+    );
+  });
+
   it('uses the secret key for POST requests', async () => {
     (global.fetch as jest.Mock).mockResolvedValue({
       ok: true,
