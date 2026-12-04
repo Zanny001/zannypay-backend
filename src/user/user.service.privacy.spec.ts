@@ -179,6 +179,7 @@ describe('UserService — Transaction history privacy', () => {
       id: 'txn-private',
       reference: 'VTP-PRIVATE',
       recipientAccount: '0123456789',
+      customerIdentifier: '123456789012',
       customerIdentifierHash: 'internal-customer-hmac',
     };
     const { module } = await makeModule({
@@ -190,10 +191,12 @@ describe('UserService — Transaction history privacy', () => {
     const dashboard = await service.getUserDashboard('user-1');
 
     expect(dashboard.transactions[0].recipientAccount).toBe('••••••6789');
+    expect(dashboard.transactions[0].customerIdentifier).toBe('••••••••9012');
     expect(dashboard.transactions[0]).not.toHaveProperty(
       'customerIdentifierHash',
     );
     expect(dashboard.user.transactions[0].recipientAccount).toBe('••••••6789');
+    expect(dashboard.user.transactions[0].customerIdentifier).toBe('••••••••9012');
     expect(dashboard.user.transactions[0]).not.toHaveProperty(
       'customerIdentifierHash',
     );
