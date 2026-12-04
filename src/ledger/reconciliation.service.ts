@@ -2,6 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { LedgerAccountType } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
+import { shouldRunScheduledJobs } from '../common/scheduled-jobs.util';
 import { LedgerService } from './ledger.service';
 
 const DISCREPANCY_TOLERANCE = 0.01; // one kobo — anything beyond this is a real finding, not float noise
@@ -39,6 +40,10 @@ export class ReconciliationService {
 
   @Cron(CronExpression.EVERY_DAY_AT_3AM)
   async runScheduled() {
+    if (!shouldRunScheduledJobs()) {
+      this.logger.debug('Ledger reconciliation scheduler disabled outside production.');
+      return;
+    }
     // Same reasoning as RecurringTransfersService.runDueTransfers — a
     // transient DB/pooler connectivity blip (Prisma P1001) shouldn't
     // surface as a raw, uncontextualized stack trace via
