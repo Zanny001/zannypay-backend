@@ -18,11 +18,7 @@ describe('TransactionsController', () => {
         },
         {
           provide: VtpassClient,
-          useValue: {
-            getServices: jest.fn(),
-            getServiceVariations: jest.fn(),
-            verifyCustomer: jest.fn(),
-          },
+          useClass: VtpassClient,
         },
         {
           provide: VtpassPaymentsService,
@@ -40,6 +36,7 @@ describe('TransactionsController', () => {
 
   it('reports the normalized VTpass environment and requires every live gate', () => {
     const keys = [
+      'NODE_ENV',
       'VTPASS_ENVIRONMENT',
       'VTPASS_BILL_PAYMENTS_ENABLED',
       'VTPASS_LIVE_PURCHASES_ENABLED',
@@ -50,6 +47,7 @@ describe('TransactionsController', () => {
     );
     try {
       Object.assign(process.env, {
+        NODE_ENV: 'production',
         VTPASS_ENVIRONMENT: ' LIVE ',
         VTPASS_BILL_PAYMENTS_ENABLED: 'true',
         VTPASS_LIVE_PURCHASES_ENABLED: 'true',

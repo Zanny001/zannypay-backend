@@ -240,18 +240,9 @@ export class VtpassPaymentsService {
   }
 
   async purchase(userId: string, dto: VtpassBillPurchaseDto) {
-    // Sandbox is catalogue/verification-only; never debit a customer's live wallet there.
-    if (
-      (process.env.VTPASS_ENVIRONMENT || 'sandbox').trim().toLowerCase() !==
-        'live' ||
-      process.env.VTPASS_BILL_PAYMENTS_ENABLED !== 'true' ||
-      process.env.VTPASS_LIVE_PURCHASES_ENABLED !== 'true' ||
-      process.env.VTPASS_LIVE_VERIFIED !== 'true'
-    ) {
-      throw new ServiceUnavailableException(
-        'VTpass wallet purchases are disabled until the live provider is explicitly verified.',
-      );
-    }
+    // The client owns the environment-specific release policy. Sandbox
+    // purchases are permitted only behind explicit non-production test gates;
+    // live purchases remain production-only and independently verified.
     this.vtpass.assertPurchaseConfigured();
 
     const identifier = dto.identifier.trim();

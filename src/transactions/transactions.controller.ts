@@ -51,16 +51,11 @@ export class TransactionsController {
   @UseGuards(JwtAuthGuard)
   @Get('bill-payment-status')
   getBillPaymentStatus() {
-    const live =
-      (process.env.VTPASS_ENVIRONMENT || 'sandbox').trim().toLowerCase() ===
-      'live';
+    const environment =
+      (process.env.VTPASS_ENVIRONMENT || 'sandbox').trim().toLowerCase();
     return {
-      enabled:
-        live &&
-        process.env.VTPASS_BILL_PAYMENTS_ENABLED === 'true' &&
-        process.env.VTPASS_LIVE_PURCHASES_ENABLED === 'true' &&
-        process.env.VTPASS_LIVE_VERIFIED === 'true',
-      environment: live ? 'live' : 'sandbox',
+      enabled: this.vtpassClient.isPurchaseEnabled(),
+      environment: environment === 'live' ? 'live' : 'sandbox',
     };
   }
 
