@@ -412,22 +412,47 @@ export class AdminService {
 
     if (filters.dateFrom || filters.dateTo) {
       const createdAt: Prisma.DateTimeFilter = {};
-      if (filters.dateFrom) {
-        const from = new Date(filters.dateFrom);
-        if (Number.isNaN(from.getTime())) {
-          throw new BadRequestException('Invalid transaction start date.');
+      const parseBoundary = (
+        value: string,
+        boundary: 'start' | 'end',
+        message: string,
+      ) => {
+        const dateOnly = /^\d{4}-\d{2}-\d{2}$/.test(value);
+        const parsed = new Date(
+          dateOnly
+            ? `${value}T${boundary === 'start' ? '00:00:00.000' : '23:59:59.999'}+01:00`
+            : value,
+        );
+        if (Number.isNaN(parsed.getTime())) {
+          throw new BadRequestException(message);
         }
-        createdAt.gte = from;
+        if (dateOnly) {
+          const [year, month, day] = value.split('-').map(Number);
+          const calendarDate = new Date(Date.UTC(year, month - 1, day));
+          if (
+            calendarDate.getUTCFullYear() !== year ||
+            calendarDate.getUTCMonth() !== month - 1 ||
+            calendarDate.getUTCDate() !== day
+          ) {
+            throw new BadRequestException(message);
+          }
+        }
+        return parsed;
+      };
+
+      if (filters.dateFrom) {
+        createdAt.gte = parseBoundary(
+          filters.dateFrom,
+          'start',
+          'Invalid transaction start date.',
+        );
       }
       if (filters.dateTo) {
-        const to = new Date(filters.dateTo);
-        if (Number.isNaN(to.getTime())) {
-          throw new BadRequestException('Invalid transaction end date.');
-        }
-        if (/^\d{4}-\d{2}-\d{2}$/.test(filters.dateTo)) {
-          to.setHours(23, 59, 59, 999);
-        }
-        createdAt.lte = to;
+        createdAt.lte = parseBoundary(
+          filters.dateTo,
+          'end',
+          'Invalid transaction end date.',
+        );
       }
       if (createdAt.gte && createdAt.lte && createdAt.gte > createdAt.lte) {
         throw new BadRequestException(
