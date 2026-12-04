@@ -34,7 +34,9 @@ export class VtpassClient {
       throw new ServiceUnavailableException(
         'VTpass ' +
           (live ? 'live' : 'sandbox') +
-          ' endpoint is not configured.',
+          ' endpoint is not configured. Set ' +
+          (live ? 'VTPASS_LIVE_BASE_URL' : 'VTPASS_SANDBOX_BASE_URL') +
+          ' to the official HTTPS VTpass API base URL.',
       );
     }
     // Both environments must use the provider's TLS endpoint. In particular,
