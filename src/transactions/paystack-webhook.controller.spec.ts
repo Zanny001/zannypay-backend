@@ -15,6 +15,7 @@ describe('PaystackWebhookController', () => {
     handleWebhook: jest
       .fn()
       .mockResolvedValue({ success: true, status: 'completed' }),
+    approveServerTransfer: jest.fn().mockResolvedValue({ approved: true }),
   };
   const controller = new PaystackWebhookController(
     transactionsService as any,
@@ -23,6 +24,7 @@ describe('PaystackWebhookController', () => {
   const response = {
     status: jest.fn().mockReturnThis(),
     send: jest.fn().mockReturnThis(),
+    json: jest.fn().mockReturnThis(),
   };
 
   beforeEach(() => {
@@ -158,4 +160,27 @@ describe('PaystackWebhookController', () => {
       { amount: 10000, currency: 'NGN' },
     );
   });
+
+  it('returns HTTP 200 only when the server approval policy approves', async () => {
+    paystackTransfers.approveServerTransfer.mockResolvedValueOnce({
+      approved: true,
+    });
+    await controller.approveTransfer({ body: { reference: 'zp-test' } }, response as any);
+    expect(paystackTransfers.approveServerTransfer).toHaveBeenCalledWith({
+      reference: 'zp-test',
+    });
+    expect(response.status).toHaveBeenCalledWith(200);
+    expect(response.json).toHaveBeenCalledWith({});
+  });
+
+  it('returns HTTP 400 when the server approval policy rejects', async () => {
+    paystackTransfers.approveServerTransfer.mockResolvedValueOnce({
+      approved: false,
+      reason: 'policy_rejected',
+    });
+    await controller.approveTransfer({ body: { reference: 'unknown' } }, response as any);
+    expect(response.status).toHaveBeenCalledWith(400);
+    expect(response.json).toHaveBeenCalledWith({});
+  });
+
 });

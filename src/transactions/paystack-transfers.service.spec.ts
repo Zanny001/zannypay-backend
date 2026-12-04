@@ -1055,4 +1055,178 @@ describe('PaystackTransfersService', () => {
     }
   });
 
+
+  it('fails closed when Paystack server approval is disabled', async () => {
+    delete process.env.PAYSTACK_SERVER_APPROVAL_ENABLED;
+    await expect(service.approveServerTransfer({
+      reference: 'zp-123e4567-e89b-12d3-a456-426614174000',
+      amount: 10000,
+      currency: 'NGN',
+      source: 'balance',
+    })).resolves.toEqual({ approved: false, reason: 'server_approval_disabled' });
+  });
+
+
+  describe('Paystack server approval policy', () => {
+    const env = {
+      enabled: process.env.PAYSTACK_SERVER_APPROVAL_ENABLED,
+      amount: process.env.PAYSTACK_SERVER_APPROVAL_MAX_AMOUNT_KOBO,
+      daily: process.env.PAYSTACK_SERVER_APPROVAL_MAX_DAILY_NGN,
+      count: process.env.PAYSTACK_SERVER_APPROVAL_MAX_10M_COUNT,
+    };
+
+    beforeEach(() => {
+      process.env.PAYSTACK_SERVER_APPROVAL_ENABLED = 'true';
+      process.env.PAYSTACK_SERVER_APPROVAL_MAX_AMOUNT_KOBO = '5000000';
+      process.env.PAYSTACK_SERVER_APPROVAL_MAX_DAILY_NGN = '100000';
+      process.env.PAYSTACK_SERVER_APPROVAL_MAX_10M_COUNT = '5';
+      prisma.transaction = {
+        findFirst: jest.fn().mockResolvedValue({
+          id: 'txn-1',
+          userId: 'user-1',
+          amount: 100,
+          status: 'pending',
+          providerStatus: 'initiating',
+          flagged: false,
+        }),
+        count: jest.fn().mockResolvedValue(1),
+        aggregate: jest.fn().mockResolvedValue({ _sum: { amount: 100 } }),
+      };
+      prisma.user = {
+        findUnique: jest.fn().mockResolvedValue({ isFrozen: false }),
+      };
+      prisma.auditLog = { create: jest.fn().mockResolvedValue({ id: 'audit-1' }) };
+      prisma.advisoryLockQuery = jest.fn().mockResolvedValue([]);
+      prisma.$transaction = jest.fn(async (callback) =>
+        callback({
+          $queryRaw: prisma.advisoryLockQuery,
+          transaction: prisma.transaction,
+          user: prisma.user,
+          auditLog: prisma.auditLog,
+        }),
+      );
+    });
+
+    afterAll(() => {
+      if (env.enabled === undefined) delete process.env.PAYSTACK_SERVER_APPROVAL_ENABLED;
+      else process.env.PAYSTACK_SERVER_APPROVAL_ENABLED = env.enabled;
+      if (env.amount === undefined) delete process.env.PAYSTACK_SERVER_APPROVAL_MAX_AMOUNT_KOBO;
+      else process.env.PAYSTACK_SERVER_APPROVAL_MAX_AMOUNT_KOBO = env.amount;
+      if (env.daily === undefined) delete process.env.PAYSTACK_SERVER_APPROVAL_MAX_DAILY_NGN;
+      else process.env.PAYSTACK_SERVER_APPROVAL_MAX_DAILY_NGN = env.daily;
+      if (env.count === undefined) delete process.env.PAYSTACK_SERVER_APPROVAL_MAX_10M_COUNT;
+      else process.env.PAYSTACK_SERVER_APPROVAL_MAX_10M_COUNT = env.count;
+    });
+
+    const request = {
+      reference: 'zp-123e4567-e89b-12d3-a456-426614174000',
+      amount: 10000,
+      currency: 'NGN',
+      source: 'balance',
+    };
+
+    it('approves an exact pending payout within every configured limit', async () => {
+      await expect(service.approveServerTransfer(request)).resolves.toEqual({
+        approved: true,
+      });
+      expect(prisma.transaction.findFirst).toHaveBeenCalled();
+      expect(prisma.$transaction).toHaveBeenCalledTimes(1);
+      expect(prisma.advisoryLockQuery).toHaveBeenCalledTimes(3);
+      expect(prisma.advisoryLockQuery.mock.calls[1][0].join('')).toContain('FOR UPDATE');
+      expect(prisma.advisoryLockQuery.mock.calls[2][0].join('')).toContain('FOR UPDATE');
+      expect(prisma.user.findUnique).toHaveBeenCalledWith({
+        where: { id: 'user-1' },
+        select: { isFrozen: true },
+      });
+      expect(prisma.auditLog.create).toHaveBeenCalledWith(expect.objectContaining({
+        data: expect.objectContaining({
+          actorType: 'SYSTEM',
+          action: 'PAYSTACK_SERVER_TRANSFER_APPROVED',
+          targetId: 'txn-1',
+        }),
+      }));
+    });
+
+    it('revalidates payout status after acquiring the customer lock', async () => {
+      prisma.transaction.findFirst
+        .mockResolvedValueOnce({ id: 'txn-1', userId: 'user-1' })
+        .mockResolvedValueOnce({
+          id: 'txn-1',
+          userId: 'user-1',
+          amount: 100,
+          status: 'completed',
+          providerStatus: 'success',
+          flagged: false,
+        });
+      await expect(service.approveServerTransfer(request)).resolves.toEqual({
+        approved: false,
+        reason: 'local_transfer_mismatch',
+      });
+      expect(prisma.transaction.findFirst).toHaveBeenCalledTimes(2);
+      expect(prisma.user.findUnique).not.toHaveBeenCalled();
+      expect(prisma.auditLog.create).not.toHaveBeenCalled();
+    });
+
+    it('rejects when the rolling ten-minute transfer count exceeds policy', async () => {
+      prisma.transaction.count.mockResolvedValueOnce(6);
+      await expect(service.approveServerTransfer(request)).resolves.toEqual({
+        approved: false,
+        reason: 'velocity_or_daily_limit',
+      });
+      expect(prisma.auditLog.create).not.toHaveBeenCalled();
+    });
+
+    it('rejects when the UTC-day pending and completed payout total exceeds policy', async () => {
+      prisma.transaction.aggregate.mockResolvedValueOnce({
+        _sum: { amount: 100001 },
+      });
+      await expect(service.approveServerTransfer(request)).resolves.toEqual({
+        approved: false,
+        reason: 'velocity_or_daily_limit',
+      });
+      expect(prisma.auditLog.create).not.toHaveBeenCalled();
+    });
+
+    it('rejects when the local reference and amount do not match', async () => {
+      prisma.transaction.findFirst
+        .mockResolvedValueOnce({ id: 'txn-1', userId: 'user-1' })
+        .mockResolvedValueOnce({
+          id: 'txn-1',
+          userId: 'user-1',
+          amount: 101,
+          status: 'pending',
+          providerStatus: 'initiating',
+          flagged: false,
+        });
+      await expect(service.approveServerTransfer(request)).resolves.toEqual({
+        approved: false,
+        reason: 'local_transfer_mismatch',
+      });
+      expect(prisma.user.findUnique).not.toHaveBeenCalled();
+    });
+
+    it('rejects frozen customers and flagged transfers', async () => {
+      prisma.user.findUnique.mockResolvedValueOnce({ isFrozen: true });
+      await expect(service.approveServerTransfer(request)).resolves.toEqual({
+        approved: false,
+        reason: 'customer_restricted',
+      });
+      prisma.user.findUnique.mockResolvedValueOnce({ isFrozen: false });
+      prisma.transaction.findFirst
+        .mockResolvedValueOnce({ id: 'txn-1', userId: 'user-1' })
+        .mockResolvedValueOnce({
+          id: 'txn-1',
+          userId: 'user-1',
+          amount: 100,
+          status: 'pending',
+          providerStatus: 'initiating',
+          flagged: true,
+        });
+      await expect(service.approveServerTransfer(request)).resolves.toEqual({
+        approved: false,
+        reason: 'local_transfer_mismatch',
+      });
+    });
+  });
+
 });

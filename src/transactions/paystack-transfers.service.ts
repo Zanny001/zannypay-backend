@@ -476,6 +476,13 @@ export class PaystackTransfersService {
     let txn;
     try {
       txn = await this.prisma.$transaction(async (tx) => {
+        // Serialize payout reservations with Server Approval policy checks for
+        // this customer. The transaction-scoped advisory lock is released on
+        // commit/rollback and prevents a new payout slipping past a concurrent
+        // velocity/daily-limit evaluation.
+        if (typeof tx.$queryRaw === 'function') {
+          await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${userId}))`;
+        }
         const freshSender = await tx.user.findUnique({
           where: { id: userId },
           include: { wallet: true },
@@ -1022,4 +1029,139 @@ export class PaystackTransfersService {
         : {}),
     };
   }
+
+  /**
+   * Paystack Server Approval callback. This endpoint is intentionally fail-closed:
+   * approval is possible only for a locally-created pending NGN payout whose
+   * high-entropy reference, amount and source exactly match Paystack's callback.
+   * A separate explicit feature flag and maximum amount are required.
+   */
+  async approveServerTransfer(payload: Record<string, unknown>) {
+    if (process.env.PAYSTACK_SERVER_APPROVAL_ENABLED !== 'true') {
+      return { approved: false, reason: 'server_approval_disabled' };
+    }
+    const reference = typeof payload.reference === 'string' ? payload.reference : '';
+    const amount = payload.amount;
+    if (
+      !/^zp-[0-9a-f-]{36}$/i.test(reference) ||
+      !Number.isSafeInteger(amount) ||
+      Number(amount) <= 0 ||
+      payload.currency !== 'NGN' ||
+      payload.source !== 'balance'
+    ) {
+      return { approved: false, reason: 'invalid_transfer_payload' };
+    }
+
+    const maxAmountKobo = Number(process.env.PAYSTACK_SERVER_APPROVAL_MAX_AMOUNT_KOBO);
+    if (
+      !Number.isSafeInteger(maxAmountKobo) ||
+      maxAmountKobo <= 0 ||
+      Number(amount) > maxAmountKobo
+    ) {
+      return { approved: false, reason: 'amount_outside_automatic_policy' };
+    }
+
+    // Resolve the customer ID first, then re-read every approval-critical field
+    // under the same lock used by payout reservations. This avoids approving
+    // from stale status/fraud/freeze data while a callback waits for the lock.
+    const candidate = await this.prisma.transaction.findFirst({
+      where: { reference, category: 'external_bank_transfer', type: 'debit' },
+      select: { id: true, userId: true },
+    });
+    if (!candidate) {
+      return { approved: false, reason: 'local_transfer_mismatch' };
+    }
+
+    return this.prisma.$transaction(async (tx) => {
+      // These locks are mandatory: if the database cannot acquire them,
+      // the transaction throws and the callback fails closed.
+      await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${candidate.userId}))`;
+      // Also lock the actual rows that carry the fraud/freeze controls.
+      // The advisory lock coordinates payout reservations, but admin flag
+      // and freeze actions do not take that advisory lock. FOR UPDATE makes
+      // those updates wait until this approval decision commits or rolls back.
+      await tx.$queryRaw`SELECT "id" FROM "Transaction" WHERE "id" = ${candidate.id} FOR UPDATE`;
+      await tx.$queryRaw`SELECT "id" FROM "User" WHERE "id" = ${candidate.userId} FOR UPDATE`;
+
+      const txn = await tx.transaction.findFirst({
+        where: { id: candidate.id, reference, category: 'external_bank_transfer', type: 'debit' },
+        select: { id: true, userId: true, amount: true, status: true, providerStatus: true, flagged: true },
+      });
+      if (
+        !txn ||
+        txn.userId !== candidate.userId ||
+        txn.status !== 'pending' ||
+        !['initiating', 'pending'].includes(String(txn.providerStatus)) ||
+        txn.flagged ||
+        Math.round(Number(txn.amount) * 100) !== Number(amount)
+      ) {
+        return { approved: false, reason: 'local_transfer_mismatch' };
+      }
+
+      const user = await tx.user.findUnique({
+        where: { id: txn.userId },
+        select: { isFrozen: true },
+      });
+      if (!user || user.isFrozen) {
+        return { approved: false, reason: 'customer_restricted' };
+      }
+
+      const now = new Date();
+      const dayStartUtc = new Date(Date.UTC(
+        now.getUTCFullYear(),
+        now.getUTCMonth(),
+        now.getUTCDate(),
+      ));
+      const [recentCount, daily] = await Promise.all([
+        tx.transaction.count({
+          where: {
+            userId: txn.userId,
+            category: 'external_bank_transfer',
+            type: 'debit',
+            createdAt: { gte: new Date(now.getTime() - 10 * 60 * 1000) },
+          },
+        }),
+        tx.transaction.aggregate({
+          where: {
+            userId: txn.userId,
+            category: 'external_bank_transfer',
+            type: 'debit',
+            createdAt: { gte: dayStartUtc },
+            status: { in: ['pending', 'completed'] },
+          },
+          _sum: { amount: true },
+        }),
+      ]);
+      const maxDailyNgn = Number(process.env.PAYSTACK_SERVER_APPROVAL_MAX_DAILY_NGN);
+      const maxTenMinuteCount = Number(process.env.PAYSTACK_SERVER_APPROVAL_MAX_10M_COUNT);
+      if (
+        !Number.isSafeInteger(maxDailyNgn) || maxDailyNgn <= 0 ||
+        !Number.isSafeInteger(maxTenMinuteCount) || maxTenMinuteCount <= 0 ||
+        recentCount > maxTenMinuteCount ||
+        Number(daily._sum.amount || 0) > maxDailyNgn
+      ) {
+        return { approved: false, reason: 'velocity_or_daily_limit' };
+      }
+
+      await tx.auditLog.create({
+        data: {
+          actorType: 'SYSTEM',
+          action: 'PAYSTACK_SERVER_TRANSFER_APPROVED',
+          targetType: 'Transaction',
+          targetId: txn.id,
+          metadata: {
+            reference,
+            amountKobo: Number(amount),
+            currency: 'NGN',
+            policy: 'server_approval_v1',
+            maxAmountKobo,
+            maxDailyNgn,
+            maxTenMinuteCount,
+          },
+        },
+      });
+      return { approved: true };
+    });
+  }
+
 }

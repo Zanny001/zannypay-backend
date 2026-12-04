@@ -8,6 +8,7 @@ import {
   ServiceUnavailableException,
   UnprocessableEntityException,
 } from '@nestjs/common';
+import { Throttle } from '@nestjs/throttler';
 import { TransactionsService } from './transactions.service';
 import { PaystackTransfersService } from './paystack-transfers.service';
 import {
@@ -21,6 +22,22 @@ export class PaystackWebhookController {
     private readonly transactionsService: TransactionsService,
     private readonly paystackTransfers: PaystackTransfersService,
   ) {}
+
+
+  // Paystack calls this synchronously before processing a payout when Server
+  // Approval is enabled in the Paystack Dashboard. Never perform slow provider
+  // calls here: fail closed within Paystack's short callback deadline.
+  // Paystack may call this for multiple concurrent payouts. Keep an IP-based
+  // abuse ceiling, but do not let the general API limit (20/minute) reject
+  // normal provider traffic. This remains bounded at 120 requests/minute/IP.
+  @Throttle({ default: { limit: 120, ttl: 60000 } })
+  @Post('transfer-approval')
+  async approveTransfer(@Req() req, @Res() res) {
+    const result = await this.paystackTransfers.approveServerTransfer(
+      req.body && typeof req.body === 'object' ? req.body : {},
+    );
+    return res.status(result.approved ? 200 : 400).json({});
+  }
 
   @Post('webhook')
   async handleWebhook(@Req() req, @Res() res) {
