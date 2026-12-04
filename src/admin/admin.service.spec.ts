@@ -141,7 +141,10 @@ describe('AdminService transaction search filters', () => {
     const query = prisma.transaction.findMany.mock.calls[0][0];
     expect(query.skip).toBe(100);
     expect(query.take).toBe(100);
-    expect(query.orderBy).toEqual({ createdAt: 'asc' });
+    expect(query.orderBy).toEqual([
+      { createdAt: 'asc' },
+      { id: 'asc' },
+    ]);
     expect(query.where.OR).toEqual(
       expect.arrayContaining([
         { reference: { contains: 'ZP-REF', mode: 'insensitive' } },
