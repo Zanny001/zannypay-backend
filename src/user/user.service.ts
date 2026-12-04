@@ -20,12 +20,15 @@ import {
   ANALYTICS_EVENTS,
 } from '../analytics/analytics.service';
 import * as bcrypt from 'bcrypt';
+import * as crypto from 'crypto';
 
-function maskTransactionIdentifier(value: string | null | undefined): string | null {
+function maskTransactionIdentifier(
+  value: string | null | undefined,
+): string | null {
   const raw = String(value || '').trim();
   if (!raw) return null;
   if (raw.includes('•')) return raw;
-  const digits = raw.replace(/\\D/g, '');
+  const digits = raw.replace(/\D/g, '');
   if (digits.length >= 7) {
     return '•'.repeat(Math.max(4, digits.length - 4)) + digits.slice(-4);
   }
@@ -35,22 +38,23 @@ function maskTransactionIdentifier(value: string | null | undefined): string | n
   return raw;
 }
 
-function sanitizeCustomerTransaction<T extends {
-  recipientAccount?: string | null;
-  customerIdentifierHash?: string | null;
-}>(transaction: T) {
+function sanitizeCustomerTransaction<
+  T extends {
+    recipientAccount?: string | null;
+    customerIdentifierHash?: string | null;
+  },
+>(transaction: T) {
   const {
     customerIdentifierHash: _customerIdentifierHash,
     recipientAccount,
     ...safe
   } = transaction;
+
   return {
     ...safe,
     recipientAccount: maskTransactionIdentifier(recipientAccount),
   };
 }
-import * as crypto from 'crypto';
-
 @Injectable()
 export class UserService {
   private readonly logger = new Logger(UserService.name);
