@@ -23,7 +23,6 @@ export class PaystackWebhookController {
     private readonly paystackTransfers: PaystackTransfersService,
   ) {}
 
-
   // Paystack calls this synchronously before processing a payout when Server
   // Approval is enabled in the Paystack Dashboard. Never perform slow provider
   // calls here: fail closed within Paystack's short callback deadline.

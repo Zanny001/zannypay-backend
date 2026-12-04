@@ -455,11 +455,15 @@ describe('VtpassPaymentsService', () => {
       if (previousFlags.enabled === undefined)
         delete process.env.VTPASS_BILL_PAYMENTS_ENABLED;
       else process.env.VTPASS_BILL_PAYMENTS_ENABLED = previousFlags.enabled;
-      if (previousFlags.verified === undefined) delete process.env.VTPASS_LIVE_VERIFIED;
+      if (previousFlags.verified === undefined)
+        delete process.env.VTPASS_LIVE_VERIFIED;
       else process.env.VTPASS_LIVE_VERIFIED = previousFlags.verified;
-      if (previousFlags.liveEnabled === undefined) delete process.env.VTPASS_LIVE_PURCHASES_ENABLED;
-      else process.env.VTPASS_LIVE_PURCHASES_ENABLED = previousFlags.liveEnabled;
-      if (previousFlags.environment === undefined) delete process.env.VTPASS_ENVIRONMENT;
+      if (previousFlags.liveEnabled === undefined)
+        delete process.env.VTPASS_LIVE_PURCHASES_ENABLED;
+      else
+        process.env.VTPASS_LIVE_PURCHASES_ENABLED = previousFlags.liveEnabled;
+      if (previousFlags.environment === undefined)
+        delete process.env.VTPASS_ENVIRONMENT;
       else process.env.VTPASS_ENVIRONMENT = previousFlags.environment;
       if (previousFlags.jwt === undefined) delete process.env.JWT_SECRET;
       else process.env.JWT_SECRET = previousFlags.jwt;
@@ -499,7 +503,11 @@ describe('VtpassPaymentsService', () => {
     const receipt = await service.getTransaction('user-1', 'txn-1');
 
     expect(prisma.transaction.findFirst).toHaveBeenCalledWith({
-      where: { id: 'txn-1', userId: 'user-1', providerRequestId: { not: null } },
+      where: {
+        id: 'txn-1',
+        userId: 'user-1',
+        providerRequestId: { not: null },
+      },
     });
     expect(vtpass.requery).toHaveBeenCalledWith('REQ1');
     expect(vtpass.purchase).not.toHaveBeenCalled();
@@ -565,7 +573,7 @@ describe('VtpassPaymentsService', () => {
     );
   });
 
-  it('does not expose another user\'s VTpass receipt or requery its provider request', async () => {
+  it("does not expose another user's VTpass receipt or requery its provider request", async () => {
     prisma.transaction = {
       findFirst: jest.fn().mockResolvedValue(null),
     };
@@ -631,11 +639,14 @@ describe('VtpassPaymentsService', () => {
       if (previous === undefined)
         delete process.env.VTPASS_BILL_PAYMENTS_ENABLED;
       else process.env.VTPASS_BILL_PAYMENTS_ENABLED = previous;
-      if (previousVerified === undefined) delete process.env.VTPASS_LIVE_VERIFIED;
+      if (previousVerified === undefined)
+        delete process.env.VTPASS_LIVE_VERIFIED;
       else process.env.VTPASS_LIVE_VERIFIED = previousVerified;
-      if (previousLiveEnabled === undefined) delete process.env.VTPASS_LIVE_PURCHASES_ENABLED;
+      if (previousLiveEnabled === undefined)
+        delete process.env.VTPASS_LIVE_PURCHASES_ENABLED;
       else process.env.VTPASS_LIVE_PURCHASES_ENABLED = previousLiveEnabled;
-      if (previousEnvironment === undefined) delete process.env.VTPASS_ENVIRONMENT;
+      if (previousEnvironment === undefined)
+        delete process.env.VTPASS_ENVIRONMENT;
       else process.env.VTPASS_ENVIRONMENT = previousEnvironment;
     }
   });

@@ -65,7 +65,9 @@ export function productionReadinessErrors(env: Env = process.env): string[] {
   }
 
   if (!env.JWT_SECRET || env.JWT_SECRET.length < 32) {
-    errors.push('JWT_SECRET must be a unique secret of at least 32 characters.');
+    errors.push(
+      'JWT_SECRET must be a unique secret of at least 32 characters.',
+    );
   }
   if (
     !env.ADMIN_JWT_SECRET ||
@@ -83,7 +85,9 @@ export function productionReadinessErrors(env: Env = process.env): string[] {
     errors.push('ADMIN_2FA_ENCRYPTION_KEY must be 64 hexadecimal characters.');
   }
   if (!/^[0-9a-f]{64}$/i.test(piiKey)) {
-    errors.push('CUSTOMER_PII_ENCRYPTION_KEY must be 64 hexadecimal characters.');
+    errors.push(
+      'CUSTOMER_PII_ENCRYPTION_KEY must be 64 hexadecimal characters.',
+    );
   }
   if (adminKey && piiKey && adminKey.toLowerCase() === piiKey.toLowerCase()) {
     errors.push(
@@ -100,11 +104,7 @@ export function productionReadinessErrors(env: Env = process.env): string[] {
       'STORAGE_DRIVER must be s3 in production; local/inline storage is not durable multi-instance storage.',
     );
   }
-  if (
-    !env.S3_BUCKET ||
-    !env.S3_ACCESS_KEY_ID ||
-    !env.S3_SECRET_ACCESS_KEY
-  ) {
+  if (!env.S3_BUCKET || !env.S3_ACCESS_KEY_ID || !env.S3_SECRET_ACCESS_KEY) {
     errors.push(
       'S3_BUCKET, S3_ACCESS_KEY_ID and S3_SECRET_ACCESS_KEY must be configured for durable production object storage.',
     );

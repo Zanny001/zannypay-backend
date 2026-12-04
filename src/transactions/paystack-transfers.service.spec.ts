@@ -152,7 +152,10 @@ describe('PaystackTransfersService', () => {
 
   it('looks up a pending payout by the authenticated user idempotency key', async () => {
     prisma.transaction = { findFirst: jest.fn().mockResolvedValue(null) };
-    const result = await service.verifyByIdempotencyKey('user-1', 'recover-key-123');
+    const result = await service.verifyByIdempotencyKey(
+      'user-1',
+      'recover-key-123',
+    );
     expect(prisma.transaction.findFirst).toHaveBeenCalledWith({
       where: {
         userId: 'user-1',
@@ -170,8 +173,9 @@ describe('PaystackTransfersService', () => {
 
   it('rejects malformed payout recovery keys before querying storage', async () => {
     prisma.transaction = { findFirst: jest.fn() };
-    await expect(service.verifyByIdempotencyKey('user-1', 'short'))
-      .rejects.toBeInstanceOf(BadRequestException);
+    await expect(
+      service.verifyByIdempotencyKey('user-1', 'short'),
+    ).rejects.toBeInstanceOf(BadRequestException);
     expect(prisma.transaction.findFirst).not.toHaveBeenCalled();
   });
 
@@ -336,15 +340,18 @@ describe('PaystackTransfersService', () => {
         idempotencyKey: 'payout-test-key-123',
       });
 
-      expect(result).toMatchObject({ status: 'pending', transactionId: 'txn-payout' });
+      expect(result).toMatchObject({
+        status: 'pending',
+        transactionId: 'txn-payout',
+      });
       expect(compare).toHaveBeenCalledTimes(1);
       expect(tx.wallet.updateMany).toHaveBeenCalledTimes(1);
       expect(tx.transaction.create).toHaveBeenCalledTimes(1);
       expect(ledger.postJournal).toHaveBeenCalledTimes(1);
-      expect(prisma.$transaction).toHaveBeenCalledWith(
-        expect.any(Function),
-        { maxWait: 10000, timeout: 15000 },
-      );
+      expect(prisma.$transaction).toHaveBeenCalledWith(expect.any(Function), {
+        maxWait: 10000,
+        timeout: 15000,
+      });
       expect(fetchMock.mock.calls[2][0]).toContain('/transfer');
     } finally {
       global.fetch = originalFetch;
@@ -906,7 +913,10 @@ describe('PaystackTransfersService', () => {
       expect(result).toEqual({ success: false, status: 'failed' });
       expect(tx.transaction.updateMany).toHaveBeenCalledWith(
         expect.objectContaining({
-          where: { id: 'txn-late-reversal', status: { in: ['pending', 'completed'] } },
+          where: {
+            id: 'txn-late-reversal',
+            status: { in: ['pending', 'completed'] },
+          },
           data: expect.objectContaining({
             status: 'failed',
             providerStatus: 'reversed',
@@ -1055,17 +1065,17 @@ describe('PaystackTransfersService', () => {
     }
   });
 
-
   it('fails closed when Paystack server approval is disabled', async () => {
     delete process.env.PAYSTACK_SERVER_APPROVAL_ENABLED;
-    await expect(service.approveServerTransfer({
-      reference: 'zp-123e4567-e89b-12d3-a456-426614174000',
-      amount: 10000,
-      currency: 'NGN',
-      source: 'balance',
-    })).resolves.toEqual({ approved: false, reason: 'server_approval_disabled' });
+    await expect(
+      service.approveServerTransfer({
+        reference: 'zp-123e4567-e89b-12d3-a456-426614174000',
+        amount: 10000,
+        currency: 'NGN',
+        source: 'balance',
+      }),
+    ).resolves.toEqual({ approved: false, reason: 'server_approval_disabled' });
   });
-
 
   describe('Paystack server approval policy', () => {
     const env = {
@@ -1095,7 +1105,9 @@ describe('PaystackTransfersService', () => {
       prisma.user = {
         findUnique: jest.fn().mockResolvedValue({ isFrozen: false }),
       };
-      prisma.auditLog = { create: jest.fn().mockResolvedValue({ id: 'audit-1' }) };
+      prisma.auditLog = {
+        create: jest.fn().mockResolvedValue({ id: 'audit-1' }),
+      };
       prisma.advisoryLockQuery = jest.fn().mockResolvedValue([]);
       prisma.$transaction = jest.fn(async (callback) =>
         callback({
@@ -1108,13 +1120,17 @@ describe('PaystackTransfersService', () => {
     });
 
     afterAll(() => {
-      if (env.enabled === undefined) delete process.env.PAYSTACK_SERVER_APPROVAL_ENABLED;
+      if (env.enabled === undefined)
+        delete process.env.PAYSTACK_SERVER_APPROVAL_ENABLED;
       else process.env.PAYSTACK_SERVER_APPROVAL_ENABLED = env.enabled;
-      if (env.amount === undefined) delete process.env.PAYSTACK_SERVER_APPROVAL_MAX_AMOUNT_KOBO;
+      if (env.amount === undefined)
+        delete process.env.PAYSTACK_SERVER_APPROVAL_MAX_AMOUNT_KOBO;
       else process.env.PAYSTACK_SERVER_APPROVAL_MAX_AMOUNT_KOBO = env.amount;
-      if (env.daily === undefined) delete process.env.PAYSTACK_SERVER_APPROVAL_MAX_DAILY_NGN;
+      if (env.daily === undefined)
+        delete process.env.PAYSTACK_SERVER_APPROVAL_MAX_DAILY_NGN;
       else process.env.PAYSTACK_SERVER_APPROVAL_MAX_DAILY_NGN = env.daily;
-      if (env.count === undefined) delete process.env.PAYSTACK_SERVER_APPROVAL_MAX_10M_COUNT;
+      if (env.count === undefined)
+        delete process.env.PAYSTACK_SERVER_APPROVAL_MAX_10M_COUNT;
       else process.env.PAYSTACK_SERVER_APPROVAL_MAX_10M_COUNT = env.count;
     });
 
@@ -1132,19 +1148,25 @@ describe('PaystackTransfersService', () => {
       expect(prisma.transaction.findFirst).toHaveBeenCalled();
       expect(prisma.$transaction).toHaveBeenCalledTimes(1);
       expect(prisma.advisoryLockQuery).toHaveBeenCalledTimes(3);
-      expect(prisma.advisoryLockQuery.mock.calls[1][0].join('')).toContain('FOR UPDATE');
-      expect(prisma.advisoryLockQuery.mock.calls[2][0].join('')).toContain('FOR UPDATE');
+      expect(prisma.advisoryLockQuery.mock.calls[1][0].join('')).toContain(
+        'FOR UPDATE',
+      );
+      expect(prisma.advisoryLockQuery.mock.calls[2][0].join('')).toContain(
+        'FOR UPDATE',
+      );
       expect(prisma.user.findUnique).toHaveBeenCalledWith({
         where: { id: 'user-1' },
         select: { isFrozen: true },
       });
-      expect(prisma.auditLog.create).toHaveBeenCalledWith(expect.objectContaining({
-        data: expect.objectContaining({
-          actorType: 'SYSTEM',
-          action: 'PAYSTACK_SERVER_TRANSFER_APPROVED',
-          targetId: 'txn-1',
+      expect(prisma.auditLog.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            actorType: 'SYSTEM',
+            action: 'PAYSTACK_SERVER_TRANSFER_APPROVED',
+            targetId: 'txn-1',
+          }),
         }),
-      }));
+      );
     });
 
     it('revalidates payout status after acquiring the customer lock', async () => {
@@ -1228,5 +1250,4 @@ describe('PaystackTransfersService', () => {
       });
     });
   });
-
 });

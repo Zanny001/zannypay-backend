@@ -165,7 +165,10 @@ describe('PaystackWebhookController', () => {
     paystackTransfers.approveServerTransfer.mockResolvedValueOnce({
       approved: true,
     });
-    await controller.approveTransfer({ body: { reference: 'zp-test' } }, response as any);
+    await controller.approveTransfer(
+      { body: { reference: 'zp-test' } },
+      response as any,
+    );
     expect(paystackTransfers.approveServerTransfer).toHaveBeenCalledWith({
       reference: 'zp-test',
     });
@@ -178,9 +181,11 @@ describe('PaystackWebhookController', () => {
       approved: false,
       reason: 'policy_rejected',
     });
-    await controller.approveTransfer({ body: { reference: 'unknown' } }, response as any);
+    await controller.approveTransfer(
+      { body: { reference: 'unknown' } },
+      response as any,
+    );
     expect(response.status).toHaveBeenCalledWith(400);
     expect(response.json).toHaveBeenCalledWith({});
   });
-
 });
