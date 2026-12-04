@@ -9,7 +9,7 @@ import { AuditLogService } from '../audit-log/audit-log.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { SanctionsScreeningService } from '../screening/sanctions-screening.provider';
 import { LedgerService } from '../ledger/ledger.service';
-import { LedgerAccountType, LedgerDirection } from '@prisma/client';
+import { LedgerAccountType, LedgerDirection, Prisma } from '@prisma/client';
 import {
   AnalyticsService,
   ANALYTICS_EVENTS,
@@ -382,22 +382,76 @@ export class AdminService {
   // ==========================================
   // Transactions
   // ==========================================
-  async searchTransactions(filters: {
+  private buildTransactionWhere(filters: {
     userId?: string;
     status?: string;
     flagged?: boolean;
     type?: string;
-    page?: number;
-    pageSize?: number;
-  }) {
-    const page = filters.page || 1;
-    const pageSize = filters.pageSize || 50;
-    const where = {
+    search?: string;
+    dateFrom?: string;
+    dateTo?: string;
+  }): Prisma.TransactionWhereInput {
+    const where: Prisma.TransactionWhereInput = {
       ...(filters.userId && { userId: filters.userId }),
       ...(filters.status && { status: filters.status }),
       ...(filters.flagged !== undefined && { flagged: filters.flagged }),
       ...(filters.type && { type: filters.type }),
     };
+
+    const search = filters.search?.trim();
+    if (search) {
+      where.OR = [
+        { title: { contains: search, mode: 'insensitive' } },
+        { reference: { contains: search, mode: 'insensitive' } },
+        { recipientAccount: { contains: search } },
+        { user: { is: { name: { contains: search, mode: 'insensitive' } } } },
+        { user: { is: { accountNumber: { contains: search } } } },
+        { user: { is: { phone: { contains: search } } } },
+      ];
+    }
+
+    if (filters.dateFrom || filters.dateTo) {
+      const createdAt: Prisma.DateTimeFilter = {};
+      if (filters.dateFrom) {
+        const from = new Date(filters.dateFrom);
+        if (Number.isNaN(from.getTime())) {
+          throw new BadRequestException('Invalid transaction start date.');
+        }
+        createdAt.gte = from;
+      }
+      if (filters.dateTo) {
+        const to = new Date(filters.dateTo);
+        if (Number.isNaN(to.getTime())) {
+          throw new BadRequestException('Invalid transaction end date.');
+        }
+        if (/^\\d{4}-\\d{2}-\\d{2}$/.test(filters.dateTo)) {
+          to.setHours(23, 59, 59, 999);
+        }
+        createdAt.lte = to;
+      }
+      if (createdAt.gte && createdAt.lte && createdAt.gte > createdAt.lte) {
+        throw new BadRequestException('Transaction start date must not be after the end date.');
+      }
+      where.createdAt = createdAt;
+    }
+
+    return where;
+  }
+
+  async searchTransactions(filters: {
+    userId?: string;
+    status?: string;
+    flagged?: boolean;
+    type?: string;
+    search?: string;
+    dateFrom?: string;
+    dateTo?: string;
+    page?: number;
+    pageSize?: number;
+  }) {
+    const page = Math.max(1, Math.floor(filters.page || 1));
+    const pageSize = Math.min(100, Math.max(1, Math.floor(filters.pageSize || 50)));
+    const where = this.buildTransactionWhere(filters);
 
     const [transactions, total] = await Promise.all([
       this.prisma.transaction.findMany({
@@ -753,14 +807,12 @@ export class AdminService {
     status?: string;
     flagged?: boolean;
     type?: string;
+    search?: string;
+    dateFrom?: string;
+    dateTo?: string;
   }) {
     const EXPORT_ROW_CAP = 10000;
-    const where = {
-      ...(filters.userId && { userId: filters.userId }),
-      ...(filters.status && { status: filters.status }),
-      ...(filters.flagged !== undefined && { flagged: filters.flagged }),
-      ...(filters.type && { type: filters.type }),
-    };
+    const where = this.buildTransactionWhere(filters);
 
     const transactions = await this.prisma.transaction.findMany({
       where,
