@@ -1,6 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
 import { PrismaService } from '../prisma/prisma.service';
+import { shouldRunScheduledJobs } from '../common/scheduled-jobs.util';
 
 type PaystackBalanceLedgerRow = {
   id: number;
@@ -26,6 +27,7 @@ export class PaystackBalanceReconciliationService {
   // customer balances; unmatched provider deductions require finance review.
   @Cron('0 15 * * * *')
   async reconcileRecentBalanceLedger() {
+    if (!shouldRunScheduledJobs()) return;
     if (
       process.env.PAYSTACK_BALANCE_RECONCILIATION_ENABLED !== 'true' ||
       !process.env.PAYSTACK_SECRET_KEY
