@@ -33,6 +33,7 @@ function maskAdminIdentifier(value: string | null | undefined): string | null {
 function sanitizeAdminTransaction<
   T extends {
     recipientAccount?: string | null;
+    customerIdentifier?: string | null;
     customerIdentifierHash?: string | null;
     purchasedCode?: string | null;
     user?: {
@@ -47,6 +48,7 @@ function sanitizeAdminTransaction<
     customerIdentifierHash: _customerIdentifierHash,
     purchasedCode: _purchasedCode,
     recipientAccount,
+    customerIdentifier,
     user,
     ...safe
   } = transaction;
@@ -54,6 +56,7 @@ function sanitizeAdminTransaction<
   return {
     ...safe,
     recipientAccount: maskAdminIdentifier(recipientAccount),
+    customerIdentifier: maskAdminIdentifier(customerIdentifier),
     ...(user
       ? {
           user: {
