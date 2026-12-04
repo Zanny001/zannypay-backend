@@ -351,6 +351,12 @@ export class PaystackTransfersService {
         );
       }
       return { success: true, status: 'failed', refunded: true };
+    }, {
+      // Reversals perform several sequential writes. Keep the refund,
+      // reversal row and ledger inversion atomic while allowing for
+      // database/pool latency.
+      maxWait: 10000,
+      timeout: 30000,
     });
   }
 
