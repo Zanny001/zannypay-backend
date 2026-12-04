@@ -41,7 +41,9 @@ export class ReconciliationService {
   @Cron(CronExpression.EVERY_DAY_AT_3AM)
   async runScheduled() {
     if (!shouldRunScheduledJobs()) {
-      this.logger.debug('Ledger reconciliation scheduler disabled outside production.');
+      this.logger.debug(
+        'Ledger reconciliation scheduler disabled outside production.',
+      );
       return;
     }
     // Same reasoning as RecurringTransfersService.runDueTransfers — a
