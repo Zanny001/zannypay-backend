@@ -136,8 +136,8 @@ describe('AdminService transaction search filters', () => {
         { recipientAccount: { contains: 'ZP-REF' } },
       ]),
     );
-    expect(query.where.createdAt.gte).toEqual(new Date('2026-12-01'));
-    expect(query.where.createdAt.lte).toEqual(new Date('2026-12-02T23:59:59.999'));
+    expect(query.where.createdAt.gte).toEqual(new Date('2026-12-01T00:00:00.000+01:00'));
+    expect(query.where.createdAt.lte).toEqual(new Date('2026-12-02T23:59:59.999+01:00'));
     expect(result).toMatchObject({ total: 0, page: 2, pageSize: 100 });
   });
 
