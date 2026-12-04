@@ -246,4 +246,34 @@ describe('AdminService user detail privacy', () => {
   });
 });
 
+
+
+describe('AdminService user search privacy', () => {
+  it('masks account numbers and phone numbers in user search results', async () => {
+    const prisma = {
+      user: {
+        findMany: jest.fn().mockResolvedValue([
+          {
+            id: 'user-search-1',
+            name: 'Search Customer',
+            email: 'customer@example.test',
+            accountNumber: '1234567890',
+            phone: '08012345678',
+          },
+        ]),
+        count: jest.fn().mockResolvedValue(1),
+      },
+    };
+    const service = Object.create(AdminService.prototype) as AdminService;
+    Object.assign(service, { prisma });
+
+    const result = await service.searchUsers('1234567890');
+
+    expect(result.users[0].accountNumber).toBe('••••••7890');
+    expect(result.users[0].phone).toBe('•••••••5678');
+    expect(JSON.stringify(result)).not.toContain('1234567890');
+    expect(JSON.stringify(result)).not.toContain('08012345678');
+  });
+});
+
 });
