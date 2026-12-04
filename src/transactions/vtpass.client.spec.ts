@@ -77,6 +77,51 @@ describe('VtpassClient', () => {
     expect(global.fetch).not.toHaveBeenCalled();
   });
 
+  it('allows sandbox purchases only with both explicit sandbox gates outside production', async () => {
+    Object.assign(process.env, {
+      NODE_ENV: 'test',
+      VTPASS_ENVIRONMENT: 'sandbox',
+      VTPASS_BILL_PAYMENTS_ENABLED: 'true',
+      VTPASS_SANDBOX_PURCHASES_ENABLED: 'true',
+      VTPASS_SANDBOX_VERIFIED: 'true',
+    });
+    (global.fetch as jest.Mock).mockResolvedValue({
+      ok: true,
+      json: async () => ({ code: '000', content: { transactions: { status: 'delivered' } } }),
+    });
+
+    const client = new VtpassClient();
+    expect(client.isPurchaseEnabled()).toBe(true);
+    await client.purchase({ request_id: '202612041200ABCDEF1234', serviceID: 'mtn' });
+
+    expect(global.fetch).toHaveBeenCalledWith(
+      'https://sandbox.vtpass.com/api/pay',
+      expect.objectContaining({
+        method: 'POST',
+        headers: expect.objectContaining({
+          'api-key': 'test-api-key',
+          'secret-key': 'test-secret-key',
+        }),
+      }),
+    );
+  });
+
+  it('keeps sandbox purchases disabled in production even when sandbox flags are set', () => {
+    Object.assign(process.env, {
+      NODE_ENV: 'production',
+      VTPASS_ENVIRONMENT: 'sandbox',
+      VTPASS_BILL_PAYMENTS_ENABLED: 'true',
+      VTPASS_SANDBOX_PURCHASES_ENABLED: 'true',
+      VTPASS_SANDBOX_VERIFIED: 'true',
+    });
+
+    expect(new VtpassClient().isPurchaseEnabled()).toBe(false);
+    expect(() => new VtpassClient().assertPurchaseConfigured()).toThrow(
+      'VTpass purchases are disabled.',
+    );
+    expect(global.fetch).not.toHaveBeenCalled();
+  });
+
   it('uses separate live credentials and endpoint after all live gates are enabled', async () => {
     Object.assign(process.env, {
       VTPASS_ENVIRONMENT: 'live',
