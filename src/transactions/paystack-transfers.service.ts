@@ -528,7 +528,7 @@ export class PaystackTransfersService {
               title: `Bank transfer to ${resolvedName}`,
               subtitle: `${bankCode} ••••${accountNumber.slice(-4)}`,
               amount,
-              bank: dto.bank || resolve.payload.data.bank_name || null,
+              bank: resolve.payload.data.bank_name || dto.bank || null,
               recipientAccount: accountNumber,
               status: 'pending',
               reference,
