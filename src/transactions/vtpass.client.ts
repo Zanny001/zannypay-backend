@@ -93,6 +93,7 @@ export class VtpassClient {
       response = await fetch(`${baseUrl}/${path}`, {
         method,
         headers,
+        redirect: 'error',
         ...(payload ? { body: JSON.stringify(payload) } : {}),
         signal: AbortSignal.timeout(15000),
       });
