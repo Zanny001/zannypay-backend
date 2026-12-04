@@ -165,3 +165,32 @@ describe('AdminService transaction search filters', () => {
     expect(prisma.transaction.findMany).not.toHaveBeenCalled();
   });
 });
+
+
+describe('AdminService dispute data minimization', () => {
+  it('masks customer identifiers in dispute listings', async () => {
+    const prisma = {
+      dispute: {
+        findMany: jest.fn().mockResolvedValue([
+          {
+            id: 'dispute-1',
+            user: {
+              name: 'Dispute Customer',
+              accountNumber: '1234567890',
+              phone: '08012345678',
+            },
+          },
+        ]),
+      },
+    };
+    const service = Object.create(AdminService.prototype) as AdminService;
+    Object.assign(service, { prisma });
+
+    const result = await service.listDisputes();
+
+    expect(result[0].user.accountNumber).toBe('••••••7890');
+    expect(result[0].user.phone).toBe('•••••••5678');
+    expect(JSON.stringify(result)).not.toContain('1234567890');
+    expect(JSON.stringify(result)).not.toContain('08012345678');
+  });
+});
