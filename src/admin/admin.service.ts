@@ -34,6 +34,7 @@ function sanitizeAdminTransaction<
   T extends {
     recipientAccount?: string | null;
     customerIdentifierHash?: string | null;
+    purchasedCode?: string | null;
     user?: {
       id?: string;
       name?: string | null;
@@ -44,6 +45,7 @@ function sanitizeAdminTransaction<
 >(transaction: T) {
   const {
     customerIdentifierHash: _customerIdentifierHash,
+    purchasedCode: _purchasedCode,
     recipientAccount,
     user,
     ...safe
