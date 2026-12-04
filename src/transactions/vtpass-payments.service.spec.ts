@@ -10,6 +10,7 @@ import { VtpassClient } from './vtpass.client';
 import { VtpassPaymentsService } from './vtpass-payments.service';
 
 describe('VtpassPaymentsService', () => {
+  const originalScheduledJobs = process.env.ENABLE_DEV_SCHEDULED_JOBS;
   let service: VtpassPaymentsService;
   let vtpass: {
     getServices: jest.Mock;
@@ -24,6 +25,7 @@ describe('VtpassPaymentsService', () => {
   let ledger: any;
 
   beforeEach(() => {
+    process.env.ENABLE_DEV_SCHEDULED_JOBS = 'true';
     vtpass = {
       getServices: jest.fn(),
       getServiceVariations: jest.fn(),
@@ -810,4 +812,9 @@ describe('VtpassPaymentsService', () => {
     ).rejects.toThrow('Bill transaction not found.');
   });
 
+  afterAll(() => {
+    if (originalScheduledJobs === undefined)
+      delete process.env.ENABLE_DEV_SCHEDULED_JOBS;
+    else process.env.ENABLE_DEV_SCHEDULED_JOBS = originalScheduledJobs;
+  });
 });
