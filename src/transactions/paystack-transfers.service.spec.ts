@@ -586,6 +586,10 @@ describe('PaystackTransfersService', () => {
     });
 
     expect(result).toEqual({ success: true, status: 'completed' });
+    expect(prisma.$transaction).toHaveBeenCalledWith(expect.any(Function), {
+      maxWait: 10000,
+      timeout: 30000,
+    });
     expect(tx.transaction.updateMany).toHaveBeenCalledWith(
       expect.objectContaining({
         where: { id: 'txn-1', status: 'pending' },
@@ -632,6 +636,10 @@ describe('PaystackTransfersService', () => {
     });
 
     expect(result).toEqual({ success: true, status: 'failed', refunded: true });
+    expect(prisma.$transaction).toHaveBeenCalledWith(expect.any(Function), {
+      maxWait: 10000,
+      timeout: 30000,
+    });
     expect(tx.wallet.update).toHaveBeenCalledWith({
       where: { userId: 'user-2' },
       data: { balance: { increment: 250 } },
