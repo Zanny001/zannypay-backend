@@ -199,4 +199,47 @@ describe('AdminService dispute data minimization', () => {
     expect(JSON.stringify(result)).not.toContain('1234567890');
     expect(JSON.stringify(result)).not.toContain('08012345678');
   });
+
+
+describe('AdminService user detail privacy', () => {
+  it('masks user identifiers and sanitizes nested transaction history', async () => {
+    const prisma = {
+      user: {
+        findUnique: jest.fn().mockResolvedValue({
+          id: 'user-detail-1',
+          name: 'Detail Customer',
+          accountNumber: '9876543210',
+          phone: '08012345678',
+          pin: 'private-pin-hash',
+          bvnEncrypted: 'encrypted-bvn',
+          ninEncrypted: 'encrypted-nin',
+          kycRevealFailedAttempts: 0,
+          kycRevealLockedUntil: null,
+          transactions: [
+            {
+              id: 'txn-detail-1',
+              recipientAccount: '0123456789',
+              customerIdentifierHash: 'private-request-hmac',
+              purchasedCode: 'SECRET-REDEEMABLE-CODE',
+            },
+          ],
+        }),
+      },
+    };
+    const service = Object.create(AdminService.prototype) as AdminService;
+    Object.assign(service, { prisma });
+
+    const result = await service.getUserDetail('user-detail-1');
+
+    expect(result.accountNumber).toBe('••••••3210');
+    expect(result.phone).toBe('•••••••5678');
+    expect(result.transactions[0].recipientAccount).toBe('••••••6789');
+    expect(result.transactions[0]).not.toHaveProperty('customerIdentifierHash');
+    expect(result.transactions[0]).not.toHaveProperty('purchasedCode');
+    expect(result).not.toHaveProperty('pin');
+    expect(JSON.stringify(result)).not.toContain('SECRET-REDEEMABLE-CODE');
+    expect(JSON.stringify(result)).not.toContain('private-request-hmac');
+  });
+});
+
 });
