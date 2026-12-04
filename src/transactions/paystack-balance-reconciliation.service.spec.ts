@@ -6,11 +6,13 @@ describe('PaystackBalanceReconciliationService', () => {
   const originalReconciliation =
     process.env.PAYSTACK_BALANCE_RECONCILIATION_ENABLED;
   const originalSecret = process.env.PAYSTACK_SECRET_KEY;
+  const originalScheduledJobs = process.env.ENABLE_DEV_SCHEDULED_JOBS;
   const originalFetch = global.fetch;
   let prisma: any;
   let service: PaystackBalanceReconciliationService;
 
   beforeEach(() => {
+    process.env.ENABLE_DEV_SCHEDULED_JOBS = 'true';
     process.env.PAYSTACK_TRANSFERS_ENABLED = 'true';
     process.env.PAYSTACK_BALANCE_RECONCILIATION_ENABLED = 'true';
     process.env.PAYSTACK_SECRET_KEY = 'sk_test_fixture';
@@ -42,6 +44,9 @@ describe('PaystackBalanceReconciliationService', () => {
         originalReconciliation;
     if (originalSecret === undefined) delete process.env.PAYSTACK_SECRET_KEY;
     else process.env.PAYSTACK_SECRET_KEY = originalSecret;
+    if (originalScheduledJobs === undefined)
+      delete process.env.ENABLE_DEV_SCHEDULED_JOBS;
+    else process.env.ENABLE_DEV_SCHEDULED_JOBS = originalScheduledJobs;
   });
 
   it('matches transfer principal, transfer fee and stamp duty while leaving unrelated balance movements for review', async () => {
