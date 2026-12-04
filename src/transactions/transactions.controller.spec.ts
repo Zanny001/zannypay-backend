@@ -38,7 +38,6 @@ describe('TransactionsController', () => {
     controller = module.get<TransactionsController>(TransactionsController);
   });
 
-
   it('reports the normalized VTpass environment and requires every live gate', () => {
     const keys = [
       'VTPASS_ENVIRONMENT',

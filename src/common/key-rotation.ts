@@ -13,7 +13,10 @@ export function parseKey(hex: string | undefined, name: string): Buffer {
 export function encryptWithKey(plaintext: string, key: Buffer): string {
   const iv = crypto.randomBytes(IV_LENGTH);
   const cipher = crypto.createCipheriv(ALGORITHM, key, iv);
-  const ciphertext = Buffer.concat([cipher.update(plaintext, 'utf8'), cipher.final()]);
+  const ciphertext = Buffer.concat([
+    cipher.update(plaintext, 'utf8'),
+    cipher.final(),
+  ]);
   return `${iv.toString('hex')}:${cipher.getAuthTag().toString('hex')}:${ciphertext.toString('hex')}`;
 }
 
@@ -30,7 +33,11 @@ export function decryptWithKey(payload: string, key: Buffer): string {
   ) {
     throw new Error('Malformed encrypted payload.');
   }
-  const decipher = crypto.createDecipheriv(ALGORITHM, key, Buffer.from(ivHex, 'hex'));
+  const decipher = crypto.createDecipheriv(
+    ALGORITHM,
+    key,
+    Buffer.from(ivHex, 'hex'),
+  );
   decipher.setAuthTag(Buffer.from(tagHex, 'hex'));
   return Buffer.concat([
     decipher.update(Buffer.from(ciphertextHex, 'hex')),
@@ -116,7 +123,9 @@ export async function rotateTarget(
   for (;;) {
     const batch = await target.fetchBatch(cursor, batchSize);
     if (!Array.isArray(batch) || batch.length > batchSize) {
-      throw new Error(`Rotation target ${target.name} returned an invalid batch.`);
+      throw new Error(
+        `Rotation target ${target.name} returned an invalid batch.`,
+      );
     }
     if (batch.length === 0) break;
 
@@ -127,7 +136,9 @@ export async function rotateTarget(
         !row.id ||
         typeof row.value !== 'string'
       ) {
-        throw new Error(`Rotation target ${target.name} returned an invalid row.`);
+        throw new Error(
+          `Rotation target ${target.name} returned an invalid row.`,
+        );
       }
       report.scanned++;
       const outcome = rotateCiphertext(row.value, oldKey, newKey);

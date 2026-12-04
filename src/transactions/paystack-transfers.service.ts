@@ -475,95 +475,96 @@ export class PaystackTransfersService {
     const reference = `zp-${randomUUID()}`;
     let txn;
     try {
-      txn = await this.prisma.$transaction(async (tx) => {
-        // Serialize payout reservations with Server Approval policy checks for
-        // this customer. The transaction-scoped advisory lock is released on
-        // commit/rollback and prevents a new payout slipping past a concurrent
-        // velocity/daily-limit evaluation.
-        if (typeof tx.$queryRaw === 'function') {
-          await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${userId}))`;
-        }
-        const freshSender = await tx.user.findUnique({
-          where: { id: userId },
-          include: { wallet: true },
-        });
-        if (!freshSender)
-          throw new NotFoundException('Sender account not found.');
-        if (freshSender.isFrozen) {
-          throw new ForbiddenException(
-            'Your account is currently restricted. Please contact support.',
-          );
-        }
-        // The PIN was bcrypt-verified before the external Paystack calls.
-        // Re-read its hash here to reject a concurrent PIN change without
-        // running expensive bcrypt work inside the interactive transaction.
-        if (freshSender.pin !== sender.pin) {
-          throw new UnauthorizedException(
-            'Your PIN changed during this request. Please try again.',
-          );
-        }
+      txn = await this.prisma.$transaction(
+        async (tx) => {
+          // Serialize payout reservations with Server Approval policy checks for
+          // this customer. The transaction-scoped advisory lock is released on
+          // commit/rollback and prevents a new payout slipping past a concurrent
+          // velocity/daily-limit evaluation.
+          if (typeof tx.$queryRaw === 'function') {
+            await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${userId}))`;
+          }
+          const freshSender = await tx.user.findUnique({
+            where: { id: userId },
+            include: { wallet: true },
+          });
+          if (!freshSender)
+            throw new NotFoundException('Sender account not found.');
+          if (freshSender.isFrozen) {
+            throw new ForbiddenException(
+              'Your account is currently restricted. Please contact support.',
+            );
+          }
+          // The PIN was bcrypt-verified before the external Paystack calls.
+          // Re-read its hash here to reject a concurrent PIN change without
+          // running expensive bcrypt work inside the interactive transaction.
+          if (freshSender.pin !== sender.pin) {
+            throw new UnauthorizedException(
+              'Your PIN changed during this request. Please try again.',
+            );
+          }
 
-        const debit = await tx.wallet.updateMany({
-          where: { userId, balance: { gte: amount } },
-          data: { balance: { decrement: amount } },
-        });
-        if (debit.count !== 1)
-          throw new BadRequestException('Insufficient funds.');
+          const debit = await tx.wallet.updateMany({
+            where: { userId, balance: { gte: amount } },
+            data: { balance: { decrement: amount } },
+          });
+          if (debit.count !== 1)
+            throw new BadRequestException('Insufficient funds.');
 
-        const transaction = await tx.transaction.create({
-          data: {
+          const transaction = await tx.transaction.create({
+            data: {
+              userId,
+              type: 'debit',
+              category: 'external_bank_transfer',
+              title: `Bank transfer to ${resolvedName}`,
+              subtitle: `${bankCode} ••••${accountNumber.slice(-4)}`,
+              amount,
+              bank: dto.bank || resolve.payload.data.bank_name || null,
+              recipientAccount: accountNumber,
+              status: 'pending',
+              reference,
+              ...(idempotencyKey ? { idempotencyKey: idempotencyKey } : {}),
+              providerStatus: 'initiating',
+            },
+          });
+
+          const walletAccount = await this.ledger.getOrCreateCustomerAccount(
+            LedgerAccountType.CUSTOMER_WALLET,
             userId,
-            type: 'debit',
-            category: 'external_bank_transfer',
-            title: `Bank transfer to ${resolvedName}`,
-            subtitle: `${bankCode} ••••${accountNumber.slice(-4)}`,
-            amount,
-            bank: dto.bank || resolve.payload.data.bank_name || null,
-            recipientAccount: accountNumber,
-            status: 'pending',
-            reference,
-            ...(idempotencyKey
-              ? { idempotencyKey: idempotencyKey }
-              : {}),
-            providerStatus: 'initiating',
-          },
-        });
-
-        const walletAccount = await this.ledger.getOrCreateCustomerAccount(
-          LedgerAccountType.CUSTOMER_WALLET,
-          userId,
-          tx,
-        );
-        const payoutClearing = await this.ledger.getOrCreateSystemAccount(
-          LedgerAccountType.SYSTEM_EXTERNAL_PAYOUT_CLEARING,
-          tx,
-        );
-        await this.ledger.postJournal(
-          tx,
-          [
+            tx,
+          );
+          const payoutClearing = await this.ledger.getOrCreateSystemAccount(
+            LedgerAccountType.SYSTEM_EXTERNAL_PAYOUT_CLEARING,
+            tx,
+          );
+          await this.ledger.postJournal(
+            tx,
+            [
+              {
+                accountId: walletAccount.id,
+                direction: LedgerDirection.DEBIT,
+                amount,
+              },
+              {
+                accountId: payoutClearing.id,
+                direction: LedgerDirection.CREDIT,
+                amount,
+              },
+            ],
             {
-              accountId: walletAccount.id,
-              direction: LedgerDirection.DEBIT,
-              amount,
+              transactionId: transaction.id,
+              memo: `External bank transfer to ${resolvedName}`,
             },
-            {
-              accountId: payoutClearing.id,
-              direction: LedgerDirection.CREDIT,
-              amount,
-            },
-          ],
-          {
-            transactionId: transaction.id,
-            memo: `External bank transfer to ${resolvedName}`,
-          },
-        );
-        return transaction;
-      }, {
-        // Keep the atomic wallet/transaction/ledger write resilient to brief
-        // database latency while keeping the callback strictly database-only.
-        maxWait: 10000,
-        timeout: 15000,
-      });
+          );
+          return transaction;
+        },
+        {
+          // Keep the atomic wallet/transaction/ledger write resilient to brief
+          // database latency while keeping the callback strictly database-only.
+          maxWait: 10000,
+          timeout: 15000,
+        },
+      );
     } catch (error: any) {
       if (error?.code === 'P2002' && idempotencyKey) {
         const existing = await this.prisma.transaction.findUnique({
@@ -929,7 +930,8 @@ export class PaystackTransfersService {
         success: false,
         status: 'not_found',
         verificationPending: true,
-        message: 'No transfer record is available yet. Keep the same transfer details and recovery key; do not create a new payout.',
+        message:
+          'No transfer record is available yet. Keep the same transfer details and recovery key; do not create a new payout.',
       };
     }
     if (!txn.reference) {
@@ -963,7 +965,10 @@ export class PaystackTransfersService {
     if (!result.response.ok || !result.payload?.status) {
       return {
         success: txn.status === 'completed',
-        status: txn.status === 'completed' ? 'completed' : txn.providerStatus || 'pending',
+        status:
+          txn.status === 'completed'
+            ? 'completed'
+            : txn.providerStatus || 'pending',
         verificationPending: true,
       };
     }
@@ -1040,7 +1045,8 @@ export class PaystackTransfersService {
     if (process.env.PAYSTACK_SERVER_APPROVAL_ENABLED !== 'true') {
       return { approved: false, reason: 'server_approval_disabled' };
     }
-    const reference = typeof payload.reference === 'string' ? payload.reference : '';
+    const reference =
+      typeof payload.reference === 'string' ? payload.reference : '';
     const amount = payload.amount;
     if (
       !/^zp-[0-9a-f-]{36}$/i.test(reference) ||
@@ -1052,7 +1058,9 @@ export class PaystackTransfersService {
       return { approved: false, reason: 'invalid_transfer_payload' };
     }
 
-    const maxAmountKobo = Number(process.env.PAYSTACK_SERVER_APPROVAL_MAX_AMOUNT_KOBO);
+    const maxAmountKobo = Number(
+      process.env.PAYSTACK_SERVER_APPROVAL_MAX_AMOUNT_KOBO,
+    );
     if (
       !Number.isSafeInteger(maxAmountKobo) ||
       maxAmountKobo <= 0 ||
@@ -1084,8 +1092,20 @@ export class PaystackTransfersService {
       await tx.$queryRaw`SELECT "id" FROM "User" WHERE "id" = ${candidate.userId} FOR UPDATE`;
 
       const txn = await tx.transaction.findFirst({
-        where: { id: candidate.id, reference, category: 'external_bank_transfer', type: 'debit' },
-        select: { id: true, userId: true, amount: true, status: true, providerStatus: true, flagged: true },
+        where: {
+          id: candidate.id,
+          reference,
+          category: 'external_bank_transfer',
+          type: 'debit',
+        },
+        select: {
+          id: true,
+          userId: true,
+          amount: true,
+          status: true,
+          providerStatus: true,
+          flagged: true,
+        },
       });
       if (
         !txn ||
@@ -1107,11 +1127,9 @@ export class PaystackTransfersService {
       }
 
       const now = new Date();
-      const dayStartUtc = new Date(Date.UTC(
-        now.getUTCFullYear(),
-        now.getUTCMonth(),
-        now.getUTCDate(),
-      ));
+      const dayStartUtc = new Date(
+        Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()),
+      );
       const [recentCount, daily] = await Promise.all([
         tx.transaction.count({
           where: {
@@ -1132,11 +1150,17 @@ export class PaystackTransfersService {
           _sum: { amount: true },
         }),
       ]);
-      const maxDailyNgn = Number(process.env.PAYSTACK_SERVER_APPROVAL_MAX_DAILY_NGN);
-      const maxTenMinuteCount = Number(process.env.PAYSTACK_SERVER_APPROVAL_MAX_10M_COUNT);
+      const maxDailyNgn = Number(
+        process.env.PAYSTACK_SERVER_APPROVAL_MAX_DAILY_NGN,
+      );
+      const maxTenMinuteCount = Number(
+        process.env.PAYSTACK_SERVER_APPROVAL_MAX_10M_COUNT,
+      );
       if (
-        !Number.isSafeInteger(maxDailyNgn) || maxDailyNgn <= 0 ||
-        !Number.isSafeInteger(maxTenMinuteCount) || maxTenMinuteCount <= 0 ||
+        !Number.isSafeInteger(maxDailyNgn) ||
+        maxDailyNgn <= 0 ||
+        !Number.isSafeInteger(maxTenMinuteCount) ||
+        maxTenMinuteCount <= 0 ||
         recentCount > maxTenMinuteCount ||
         Number(daily._sum.amount || 0) > maxDailyNgn
       ) {
@@ -1163,5 +1187,4 @@ export class PaystackTransfersService {
       return { approved: true };
     });
   }
-
 }

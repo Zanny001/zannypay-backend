@@ -242,7 +242,8 @@ export class VtpassPaymentsService {
   async purchase(userId: string, dto: VtpassBillPurchaseDto) {
     // Sandbox is catalogue/verification-only; never debit a customer's live wallet there.
     if (
-      (process.env.VTPASS_ENVIRONMENT || 'sandbox').trim().toLowerCase() !== 'live' ||
+      (process.env.VTPASS_ENVIRONMENT || 'sandbox').trim().toLowerCase() !==
+        'live' ||
       process.env.VTPASS_BILL_PAYMENTS_ENABLED !== 'true' ||
       process.env.VTPASS_LIVE_PURCHASES_ENABLED !== 'true' ||
       process.env.VTPASS_LIVE_VERIFIED !== 'true'
@@ -326,7 +327,12 @@ export class VtpassPaymentsService {
           data: {
             userId,
             type: 'debit',
-            category: identifier === 'airtime' ? 'airtime' : identifier === 'data' ? 'data' : 'bill_payment',
+            category:
+              identifier === 'airtime'
+                ? 'airtime'
+                : identifier === 'data'
+                  ? 'data'
+                  : 'bill_payment',
             title: productName,
             subtitle: `Account ending ${billersCode.slice(-4)}`,
             amount,

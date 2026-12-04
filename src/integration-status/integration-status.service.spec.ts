@@ -72,5 +72,4 @@ describe('IntegrationStatusService', () => {
     expect(note).toContain('VTPASS_LIVE_VERIFIED');
     expect(note).not.toContain('VTPASS_SANDBOX_VERIFIED');
   });
-
 });

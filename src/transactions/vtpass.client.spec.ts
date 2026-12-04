@@ -37,7 +37,6 @@ describe('VtpassClient', () => {
     );
   });
 
-
   it('normalizes whitespace and case in the configured environment', async () => {
     Object.assign(process.env, {
       VTPASS_ENVIRONMENT: ' SANDBOX ',
@@ -60,24 +59,48 @@ describe('VtpassClient', () => {
     'https://sandbox.vtpass.com.evil.example/api',
     'https://user:pass@sandbox.vtpass.com/api',
     'https://sandbox.vtpass.com/api?redirect=https://attacker.example',
-  ])('rejects unsafe sandbox endpoint %s before making a request', async (endpoint) => {
-    process.env.VTPASS_SANDBOX_BASE_URL = endpoint;
-    await expect(new VtpassClient().getServices('data')).rejects.toThrow(
-      'VTpass sandbox endpoint must be an HTTPS VTpass host',
+  ])(
+    'rejects unsafe sandbox endpoint %s before making a request',
+    async (endpoint) => {
+      process.env.VTPASS_SANDBOX_BASE_URL = endpoint;
+      await expect(new VtpassClient().getServices('data')).rejects.toThrow(
+        'VTpass sandbox endpoint must be an HTTPS VTpass host',
+      );
+      expect(global.fetch).not.toHaveBeenCalled();
+    },
+  );
+
+  it('blocks wallet purchases in sandbox mode', () => {
+    expect(() => new VtpassClient().assertPurchaseConfigured()).toThrow(
+      'VTpass wallet purchases are disabled.',
     );
     expect(global.fetch).not.toHaveBeenCalled();
   });
 
-  it('blocks wallet purchases in sandbox mode', () => {
-    expect(() => new VtpassClient().assertPurchaseConfigured()).toThrow('VTpass wallet purchases are disabled.');
-    expect(global.fetch).not.toHaveBeenCalled();
-  });
-
   it('uses separate live credentials and endpoint after all live gates are enabled', async () => {
-    Object.assign(process.env, { VTPASS_ENVIRONMENT: 'live', VTPASS_LIVE_BASE_URL: 'https://vtpass.com/api', VTPASS_LIVE_API_KEY: 'live-api', VTPASS_LIVE_SECRET_KEY: 'live-secret', VTPASS_LIVE_PURCHASES_ENABLED: 'true', VTPASS_LIVE_VERIFIED: 'true', VTPASS_BILL_PAYMENTS_ENABLED: 'true' });
-    (global.fetch as jest.Mock).mockResolvedValue({ ok: true, json: async () => ({ code: '000' }) });
+    Object.assign(process.env, {
+      VTPASS_ENVIRONMENT: 'live',
+      VTPASS_LIVE_BASE_URL: 'https://vtpass.com/api',
+      VTPASS_LIVE_API_KEY: 'live-api',
+      VTPASS_LIVE_SECRET_KEY: 'live-secret',
+      VTPASS_LIVE_PURCHASES_ENABLED: 'true',
+      VTPASS_LIVE_VERIFIED: 'true',
+      VTPASS_BILL_PAYMENTS_ENABLED: 'true',
+    });
+    (global.fetch as jest.Mock).mockResolvedValue({
+      ok: true,
+      json: async () => ({ code: '000' }),
+    });
     await new VtpassClient().purchase({ request_id: 'REQ1' });
-    expect(global.fetch).toHaveBeenCalledWith('https://vtpass.com/api/pay', expect.objectContaining({ headers: expect.objectContaining({ 'api-key': 'live-api', 'secret-key': 'live-secret' }) }));
+    expect(global.fetch).toHaveBeenCalledWith(
+      'https://vtpass.com/api/pay',
+      expect.objectContaining({
+        headers: expect.objectContaining({
+          'api-key': 'live-api',
+          'secret-key': 'live-secret',
+        }),
+      }),
+    );
   });
 
   it('uses the secret key for POST requests', async () => {

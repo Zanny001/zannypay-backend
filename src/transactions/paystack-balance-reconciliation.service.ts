@@ -74,8 +74,7 @@ export class PaystackBalanceReconciliationService {
         (row) =>
           ['Transfer', 'TransferFee', 'StampDuty'].includes(
             String(row.model_responsible || ''),
-          ) &&
-          row.model_row != null,
+          ) && row.model_row != null,
       );
       const transferIds = [
         ...new Set(transferRows.map((row) => String(row.model_row))),
@@ -119,9 +118,11 @@ export class PaystackBalanceReconciliationService {
         const reason = row.reason || null;
         const reconciliationStatus = !matchedTransactionId
           ? 'unmatched'
-          : row.model_responsible === 'StampDuty' || /stamp\s*duty/i.test(reason || '')
+          : row.model_responsible === 'StampDuty' ||
+              /stamp\s*duty/i.test(reason || '')
             ? 'matched_stamp_duty'
-            : row.model_responsible === 'TransferFee' || /transfer\s*fee/i.test(reason || '')
+            : row.model_responsible === 'TransferFee' ||
+                /transfer\s*fee/i.test(reason || '')
               ? 'matched_transfer_fee'
               : 'matched_transfer';
         return {

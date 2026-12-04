@@ -9,7 +9,10 @@ import { Require2faGuard } from '../admin-auth/require-2fa.guard';
 
 describe('IntegrationStatusController security', () => {
   it('requires admin IP, admin JWT, role and 2FA guards', () => {
-    const guards = Reflect.getMetadata(GUARDS_METADATA, IntegrationStatusController);
+    const guards = Reflect.getMetadata(
+      GUARDS_METADATA,
+      IntegrationStatusController,
+    );
     expect(guards).toEqual([
       AdminIpAllowlistGuard,
       AdminJwtAuthGuard,
@@ -19,9 +22,8 @@ describe('IntegrationStatusController security', () => {
   });
 
   it('limits readiness visibility to finance and super admins', () => {
-    expect(Reflect.getMetadata(ROLES_KEY, IntegrationStatusController)).toEqual([
-      'SUPER_ADMIN',
-      'FINANCE_OFFICER',
-    ]);
+    expect(Reflect.getMetadata(ROLES_KEY, IntegrationStatusController)).toEqual(
+      ['SUPER_ADMIN', 'FINANCE_OFFICER'],
+    );
   });
 });
