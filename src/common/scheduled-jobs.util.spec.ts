@@ -8,9 +8,7 @@ describe('shouldRunScheduledJobs', () => {
   it.each(['development', 'test', undefined])(
     'keeps scheduled jobs disabled for NODE_ENV=%s by default',
     (nodeEnv) => {
-      expect(
-        shouldRunScheduledJobs({ NODE_ENV: nodeEnv }),
-      ).toBe(false);
+      expect(shouldRunScheduledJobs({ NODE_ENV: nodeEnv })).toBe(false);
     },
   );
 
