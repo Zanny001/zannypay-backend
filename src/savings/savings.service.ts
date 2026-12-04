@@ -244,7 +244,9 @@ export class SavingsService {
   @Cron(CronExpression.EVERY_DAY_AT_1AM)
   async accrueDailyInterestScheduled() {
     if (!shouldRunScheduledJobs()) {
-      this.logger.debug('Savings interest scheduler disabled outside production.');
+      this.logger.debug(
+        'Savings interest scheduler disabled outside production.',
+      );
       return;
     }
     try {
