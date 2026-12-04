@@ -195,6 +195,7 @@ export class AdminController {
     @Query('q') search?: string,
     @Query('dateFrom') dateFrom?: string,
     @Query('dateTo') dateTo?: string,
+    @Query('sort') sort?: string,
   ) {
     return this.adminService.searchTransactions({
       userId,
@@ -204,6 +205,7 @@ export class AdminController {
       search,
       dateFrom,
       dateTo,
+      sortOrder: sort === 'asc' ? 'asc' : 'desc',
       page: Number(page) || 1,
       pageSize: Number(pageSize) || 50,
     });
