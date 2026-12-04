@@ -708,13 +708,24 @@ export class AdminService {
   // Disputes
   // ==========================================
   async listDisputes(status?: string) {
-    return this.prisma.dispute.findMany({
+    const disputes = await this.prisma.dispute.findMany({
       where: status ? { status } : {},
       include: {
         user: { select: { name: true, accountNumber: true, phone: true } },
       },
       orderBy: { createdAt: 'desc' },
     });
+
+    return disputes.map((dispute) => ({
+      ...dispute,
+      user: dispute.user
+        ? {
+            name: dispute.user.name,
+            accountNumber: maskAdminIdentifier(dispute.user.accountNumber),
+            phone: maskAdminIdentifier(dispute.user.phone),
+          }
+        : null,
+    }));
   }
 
   async updateDispute(
