@@ -196,7 +196,7 @@ export class AdminService {
           createdAt: true,
           wallet: { select: { balance: true } },
         },
-        orderBy: { createdAt: filters.sortOrder === 'asc' ? 'asc' : 'desc' },
+        orderBy: { createdAt: 'desc' },
         skip: (page - 1) * pageSize,
         take: pageSize,
       }),
