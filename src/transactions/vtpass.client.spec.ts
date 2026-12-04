@@ -72,7 +72,7 @@ describe('VtpassClient', () => {
 
   it('blocks wallet purchases in sandbox mode', () => {
     expect(() => new VtpassClient().assertPurchaseConfigured()).toThrow(
-      'VTpass wallet purchases are disabled.',
+      'VTpass purchases are disabled.',
     );
     expect(global.fetch).not.toHaveBeenCalled();
   });
@@ -124,6 +124,7 @@ describe('VtpassClient', () => {
 
   it('uses separate live credentials and endpoint after all live gates are enabled', async () => {
     Object.assign(process.env, {
+      NODE_ENV: 'production',
       VTPASS_ENVIRONMENT: 'live',
       VTPASS_LIVE_BASE_URL: 'https://vtpass.com/api',
       VTPASS_LIVE_API_KEY: 'live-api',
