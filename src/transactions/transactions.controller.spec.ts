@@ -7,6 +7,7 @@ import { PaystackTransfersService } from './paystack-transfers.service';
 
 describe('TransactionsController', () => {
   let controller: TransactionsController;
+  let vtpassClient: VtpassClient;
 
   beforeEach(async () => {
     const module: TestingModule = await Test.createTestingModule({
@@ -32,9 +33,10 @@ describe('TransactionsController', () => {
     }).compile();
 
     controller = module.get<TransactionsController>(TransactionsController);
+    vtpassClient = module.get<VtpassClient>(VtpassClient);
   });
 
-  it('reports the normalized VTpass environment and requires every live gate', () => {
+  it('reports the normalized VTpass environment and delegates purchase readiness', () => {
     const keys = [
       'NODE_ENV',
       'VTPASS_ENVIRONMENT',
@@ -59,17 +61,20 @@ describe('TransactionsController', () => {
         VTPASS_LIVE_SECRET_KEY: 'test-live-secret-key',
         VTPASS_LIVE_BASE_URL: 'https://vtpass.com/api',
       });
+      jest.spyOn(vtpassClient, 'isPurchaseEnabled').mockReturnValueOnce(true);
       expect(controller.getBillPaymentStatus()).toEqual({
         enabled: true,
         environment: 'live',
       });
 
+      jest.spyOn(vtpassClient, 'isPurchaseEnabled').mockReturnValueOnce(false);
       process.env.VTPASS_LIVE_VERIFIED = 'false';
       expect(controller.getBillPaymentStatus()).toEqual({
         enabled: false,
         environment: 'live',
       });
 
+      jest.spyOn(vtpassClient, 'isPurchaseEnabled').mockReturnValueOnce(false);
       process.env.VTPASS_ENVIRONMENT = ' SANDBOX ';
       expect(controller.getBillPaymentStatus()).toEqual({
         enabled: false,
