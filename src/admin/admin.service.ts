@@ -430,7 +430,9 @@ export class AdminService {
         createdAt.lte = to;
       }
       if (createdAt.gte && createdAt.lte && createdAt.gte > createdAt.lte) {
-        throw new BadRequestException('Transaction start date must not be after the end date.');
+        throw new BadRequestException(
+          'Transaction start date must not be after the end date.',
+        );
       }
       where.createdAt = createdAt;
     }
@@ -451,7 +453,10 @@ export class AdminService {
     pageSize?: number;
   }) {
     const page = Math.max(1, Math.floor(filters.page || 1));
-    const pageSize = Math.min(100, Math.max(1, Math.floor(filters.pageSize || 50)));
+    const pageSize = Math.min(
+      100,
+      Math.max(1, Math.floor(filters.pageSize || 50)),
+    );
     const where = this.buildTransactionWhere(filters);
 
     const [transactions, total] = await Promise.all([
@@ -468,7 +473,9 @@ export class AdminService {
     ]);
 
     return {
-      transactions: transactions.map((transaction) => sanitizeAdminTransaction(transaction)),
+      transactions: transactions.map((transaction) =>
+        sanitizeAdminTransaction(transaction),
+      ),
       total,
       page,
       pageSize,
