@@ -208,7 +208,16 @@ export class AdminService {
       this.prisma.user.count({ where }),
     ]);
 
-    return { users, total, page, pageSize };
+    return {
+      users: users.map((user) => ({
+        ...user,
+        accountNumber: maskAdminIdentifier(user.accountNumber),
+        phone: maskAdminIdentifier(user.phone),
+      })),
+      total,
+      page,
+      pageSize,
+    };
   }
 
   async getUserDetail(userId: string) {
