@@ -7,6 +7,7 @@ import {
 } from '@nestjs/common';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { PrismaService } from '../prisma/prisma.service';
+import { shouldRunScheduledJobs } from '../common/scheduled-jobs.util';
 import { LedgerService } from '../ledger/ledger.service';
 import { LedgerAccountType, LedgerDirection } from '@prisma/client';
 import {
@@ -242,6 +243,10 @@ export class SavingsService {
   // ==========================================
   @Cron(CronExpression.EVERY_DAY_AT_1AM)
   async accrueDailyInterestScheduled() {
+    if (!shouldRunScheduledJobs()) {
+      this.logger.debug('Savings interest scheduler disabled outside production.');
+      return;
+    }
     try {
       const result = await this.accrueDailyInterest();
       this.logger.log(
