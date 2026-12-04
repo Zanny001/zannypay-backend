@@ -194,7 +194,7 @@ export class VtpassPaymentsService {
     const verified = await this.vtpass.verifyCustomer({
       serviceID: dto.serviceID,
       billersCode: dto.billersCode.trim(),
-      ...(dto.customerType ? { type: dto.customerType.trim() } : {}),
+      ...(dto.customerType ? { type: dto.customerType.trim().toLowerCase() } : {}),
     });
     // VTpass's response-code reference documents 020 as BILLER CONFIRMED,
     // while product-specific verification guides (electricity and TV) return
@@ -249,6 +249,7 @@ export class VtpassPaymentsService {
     const serviceID = dto.serviceID.trim();
     const variationCode = dto.variation_code?.trim() || '';
     const billersCode = dto.billersCode.trim();
+    const customerType = dto.customerType?.trim().toLowerCase() || '';
     const idempotencyKey = `${userId}:${dto.idempotencyKey}`;
     const hmacSecret = process.env.JWT_SECRET;
     if (!hmacSecret) {
@@ -267,7 +268,7 @@ export class VtpassPaymentsService {
       billersCode,
       amount: Number(dto.amount),
       phone: dto.phone?.trim() || null,
-      customerType: dto.customerType?.trim().toLowerCase() || null,
+      customerType: customerType || null,
     });
     const customerIdentifierHash = createHmac('sha256', hmacSecret)
       .update(requestFingerprint)
@@ -418,8 +419,8 @@ export class VtpassPaymentsService {
         billersCode,
         ...(variationCode ? { variation_code: variationCode } : {}),
         amount,
-        phone: dto.phone || reserved.user.phone,
-        ...(dto.customerType ? { type: dto.customerType } : {}),
+        phone: dto.phone?.trim() || String(reserved.user.phone || '').trim(),
+        ...(customerType ? { type: customerType } : {}),
       });
     } catch {
       this.logger.warn(
