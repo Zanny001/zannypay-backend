@@ -135,83 +135,146 @@ export class PaystackTransfersService {
       transfer_id?: number | string;
     },
   ) {
-    return this.prisma.$transaction(async (tx) => {
-      const txn = await tx.transaction.findUnique({ where: { reference } });
-      if (
-        !txn ||
-        txn.category !== 'external_bank_transfer' ||
-        txn.type !== 'debit'
-      ) {
-        return { success: false, status: 'not_found' };
-      }
-
-      // Terminal provider states must be bound to the exact transfer
-      // amount and currency. Missing fields are not evidence of a payout.
-      // pending/otp may legitimately omit amount/currency in some Paystack
-      // responses, but success/failed/reversed must fail closed.
-      if (['success', ...TERMINAL_TRANSFER_FAILURES].includes(status)) {
+    return this.prisma.$transaction(
+      async (tx) => {
+        const txn = await tx.transaction.findUnique({ where: { reference } });
         if (
-          !providerData ||
-          providerData.currency !== 'NGN' ||
-          !Number.isSafeInteger(providerData.amount) ||
-          providerData.amount !== Math.round(Number(txn.amount) * 100)
+          !txn ||
+          txn.category !== 'external_bank_transfer' ||
+          txn.type !== 'debit'
         ) {
-          return { success: false, status: 'provider_amount_mismatch' };
+          return { success: false, status: 'not_found' };
         }
+
+        // Terminal provider states must be bound to the exact transfer
+        // amount and currency. Missing fields are not evidence of a payout.
+        // pending/otp may legitimately omit amount/currency in some Paystack
+        // responses, but success/failed/reversed must fail closed.
+        if (['success', ...TERMINAL_TRANSFER_FAILURES].includes(status)) {
+          if (
+            !providerData ||
+            providerData.currency !== 'NGN' ||
+            !Number.isSafeInteger(providerData.amount) ||
+            providerData.amount !== Math.round(Number(txn.amount) * 100)
+          ) {
+            return { success: false, status: 'provider_amount_mismatch' };
+          }
+          if (
+            !Number.isSafeInteger(providerData.fee_charged) ||
+            Number(providerData.fee_charged) < 0
+          ) {
+            return { success: false, status: 'provider_fee_missing' };
+          }
+        }
+
         if (
-          !Number.isSafeInteger(providerData.fee_charged) ||
-          Number(providerData.fee_charged) < 0
+          txn.status === 'completed' &&
+          !TERMINAL_TRANSFER_FAILURES.includes(status)
         ) {
-          return { success: false, status: 'provider_fee_missing' };
+          return { success: true, status: 'completed', alreadyProcessed: true };
         }
-      }
+        // Once Paystack has confirmed success, only an explicit reversal may
+        // return customer funds. A stale/contradictory failed, abandoned,
+        // blocked or rejected event must never refund an already-paid transfer.
+        if (txn.status === 'completed' && status !== 'reversed') {
+          return { success: false, status: 'unexpected_provider_transition' };
+        }
+        if (txn.status === 'failed') {
+          return {
+            success: TERMINAL_TRANSFER_FAILURES.includes(status),
+            status: 'failed',
+            alreadyProcessed: true,
+          };
+        }
+        if (txn.status !== 'pending' && txn.status !== 'completed') {
+          return { success: false, status: txn.status };
+        }
 
-      if (
-        txn.status === 'completed' &&
-        !TERMINAL_TRANSFER_FAILURES.includes(status)
-      ) {
-        return { success: true, status: 'completed', alreadyProcessed: true };
-      }
-      // Once Paystack has confirmed success, only an explicit reversal may
-      // return customer funds. A stale/contradictory failed, abandoned,
-      // blocked or rejected event must never refund an already-paid transfer.
-      if (txn.status === 'completed' && status !== 'reversed') {
-        return { success: false, status: 'unexpected_provider_transition' };
-      }
-      if (txn.status === 'failed') {
-        return {
-          success: TERMINAL_TRANSFER_FAILURES.includes(status),
-          status: 'failed',
-          alreadyProcessed: true,
-        };
-      }
-      if (txn.status !== 'pending' && txn.status !== 'completed') {
-        return { success: false, status: txn.status };
-      }
+        if (status === 'pending' || status === 'otp') {
+          await tx.transaction.updateMany({
+            where: { id: txn.id, status: 'pending' },
+            data: {
+              providerStatus: status,
+              providerLastCheckedAt: new Date(),
+              ...(providerData?.transfer_code
+                ? { providerTransactionId: providerData.transfer_code }
+                : {}),
+              ...(providerData?.transfer_id != null
+                ? { providerTransferId: String(providerData.transfer_id) }
+                : {}),
+            },
+          });
+          return { success: true, status };
+        }
 
-      if (status === 'pending' || status === 'otp') {
-        await tx.transaction.updateMany({
-          where: { id: txn.id, status: 'pending' },
+        if (status === 'success') {
+          const updated = await tx.transaction.updateMany({
+            where: { id: txn.id, status: 'pending' },
+            data: {
+              status: 'completed',
+              providerStatus: 'success',
+              providerFee: Number(providerData?.fee_charged || 0) / 100,
+              providerLastCheckedAt: new Date(),
+              ...(providerData?.transfer_code
+                ? { providerTransactionId: providerData.transfer_code }
+                : {}),
+              ...(providerData?.transfer_id != null
+                ? { providerTransferId: String(providerData.transfer_id) }
+                : {}),
+            },
+          });
+          if (updated.count !== 1) {
+            return { success: false, status: 'already_settled' };
+          }
+          const payoutClearing = await this.ledger.getOrCreateSystemAccount(
+            LedgerAccountType.SYSTEM_EXTERNAL_PAYOUT_CLEARING,
+            tx,
+          );
+          const paystackClearing = await this.ledger.getOrCreateSystemAccount(
+            LedgerAccountType.SYSTEM_PAYSTACK_CLEARING,
+            tx,
+          );
+          const feeAmount = Number(providerData?.fee_charged || 0) / 100;
+          const journalLines = [
+            {
+              accountId: payoutClearing.id,
+              direction: LedgerDirection.DEBIT,
+              amount: Number(txn.amount),
+            },
+            ...(feeAmount > 0
+              ? [
+                  {
+                    accountId: (
+                      await this.ledger.getOrCreateSystemAccount(
+                        LedgerAccountType.SYSTEM_PROCESSOR_FEE_EXPENSE,
+                        tx,
+                      )
+                    ).id,
+                    direction: LedgerDirection.DEBIT,
+                    amount: feeAmount,
+                  },
+                ]
+              : []),
+            {
+              accountId: paystackClearing.id,
+              direction: LedgerDirection.CREDIT,
+              amount: Number(txn.amount) + feeAmount,
+            },
+          ];
+          await this.ledger.postJournal(tx, journalLines, {
+            transactionId: txn.id,
+            memo: 'Paystack payout and provider fee confirmed — reduce payout float',
+          });
+          return { success: true, status: 'completed' };
+        }
+
+        // A definitive failed/reversed provider result returns the reserved
+        // customer funds exactly once and mirrors the original journal.
+        const claimed = await tx.transaction.updateMany({
+          where: { id: txn.id, status: { in: ['pending', 'completed'] } },
           data: {
+            status: 'failed',
             providerStatus: status,
-            providerLastCheckedAt: new Date(),
-            ...(providerData?.transfer_code
-              ? { providerTransactionId: providerData.transfer_code }
-              : {}),
-            ...(providerData?.transfer_id != null
-              ? { providerTransferId: String(providerData.transfer_id) }
-              : {}),
-          },
-        });
-        return { success: true, status };
-      }
-
-      if (status === 'success') {
-        const updated = await tx.transaction.updateMany({
-          where: { id: txn.id, status: 'pending' },
-          data: {
-            status: 'completed',
-            providerStatus: 'success',
             providerFee: Number(providerData?.fee_charged || 0) / 100,
             providerLastCheckedAt: new Date(),
             ...(providerData?.transfer_code
@@ -222,142 +285,82 @@ export class PaystackTransfersService {
               : {}),
           },
         });
-        if (updated.count !== 1) {
+        if (claimed.count !== 1) {
           return { success: false, status: 'already_settled' };
         }
-        const payoutClearing = await this.ledger.getOrCreateSystemAccount(
-          LedgerAccountType.SYSTEM_EXTERNAL_PAYOUT_CLEARING,
-          tx,
-        );
-        const paystackClearing = await this.ledger.getOrCreateSystemAccount(
-          LedgerAccountType.SYSTEM_PAYSTACK_CLEARING,
-          tx,
-        );
-        const feeAmount = Number(providerData?.fee_charged || 0) / 100;
-        const journalLines = [
-          {
-            accountId: payoutClearing.id,
-            direction: LedgerDirection.DEBIT,
-            amount: Number(txn.amount),
-          },
-          ...(feeAmount > 0
-            ? [
-                {
-                  accountId: (
-                    await this.ledger.getOrCreateSystemAccount(
-                      LedgerAccountType.SYSTEM_PROCESSOR_FEE_EXPENSE,
-                      tx,
-                    )
-                  ).id,
-                  direction: LedgerDirection.DEBIT,
-                  amount: feeAmount,
-                },
-              ]
-            : []),
-          {
-            accountId: paystackClearing.id,
-            direction: LedgerDirection.CREDIT,
-            amount: Number(txn.amount) + feeAmount,
-          },
-        ];
-        await this.ledger.postJournal(tx, journalLines, {
-          transactionId: txn.id,
-          memo: 'Paystack payout and provider fee confirmed — reduce payout float',
+
+        await tx.wallet.update({
+          where: { userId: txn.userId },
+          data: { balance: { increment: txn.amount } },
         });
-        return { success: true, status: 'completed' };
-      }
-
-      // A definitive failed/reversed provider result returns the reserved
-      // customer funds exactly once and mirrors the original journal.
-      const claimed = await tx.transaction.updateMany({
-        where: { id: txn.id, status: { in: ['pending', 'completed'] } },
-        data: {
-          status: 'failed',
-          providerStatus: status,
-          providerFee: Number(providerData?.fee_charged || 0) / 100,
-          providerLastCheckedAt: new Date(),
-          ...(providerData?.transfer_code
-            ? { providerTransactionId: providerData.transfer_code }
-            : {}),
-          ...(providerData?.transfer_id != null
-            ? { providerTransferId: String(providerData.transfer_id) }
-            : {}),
-        },
-      });
-      if (claimed.count !== 1) {
-        return { success: false, status: 'already_settled' };
-      }
-
-      await tx.wallet.update({
-        where: { userId: txn.userId },
-        data: { balance: { increment: txn.amount } },
-      });
-      const reversal = await tx.transaction.create({
-        data: {
-          userId: txn.userId,
-          type: 'credit',
-          category: 'transfer_reversal',
-          title: 'Bank transfer reversal',
-          subtitle: `Reversal for ${reference}`,
-          amount: txn.amount,
-          status: 'completed',
-          reference: `REV-${randomUUID()}`,
-          reversedTransactionId: txn.id,
-          reversalReason: `Paystack transfer ${status}`,
-        },
-      });
-      // reverseJournal inverts both the initial wallet reservation and the
-      // payout-float settlement (when already completed), restoring the
-      // customer's wallet and the Paystack clearing asset in one journal.
-      await this.ledger.reverseJournal(
-        tx,
-        txn.id,
-        reversal.id,
-        `Paystack bank transfer ${status} — wallet refund`,
-      );
-      // The principal is returned on reversal. Keep the actual provider fee
-      // as a platform expense unless Paystack separately refunds it.
-      const retainedFee =
-        Number(
-          providerData?.fee_charged ?? Number(txn.providerFee || 0) * 100,
-        ) / 100;
-      if (retainedFee > 0) {
-        const feeExpense = await this.ledger.getOrCreateSystemAccount(
-          LedgerAccountType.SYSTEM_PROCESSOR_FEE_EXPENSE,
-          tx,
-        );
-        const paystackClearing = await this.ledger.getOrCreateSystemAccount(
-          LedgerAccountType.SYSTEM_PAYSTACK_CLEARING,
-          tx,
-        );
-        await this.ledger.postJournal(
-          tx,
-          [
-            {
-              accountId: feeExpense.id,
-              direction: LedgerDirection.DEBIT,
-              amount: retainedFee,
-            },
-            {
-              accountId: paystackClearing.id,
-              direction: LedgerDirection.CREDIT,
-              amount: retainedFee,
-            },
-          ],
-          {
-            transactionId: reversal.id,
-            memo: 'Retain Paystack provider fee after transfer reversal',
+        const reversal = await tx.transaction.create({
+          data: {
+            userId: txn.userId,
+            type: 'credit',
+            category: 'transfer_reversal',
+            title: 'Bank transfer reversal',
+            subtitle: `Reversal for ${reference}`,
+            amount: txn.amount,
+            status: 'completed',
+            reference: `REV-${randomUUID()}`,
+            reversedTransactionId: txn.id,
+            reversalReason: `Paystack transfer ${status}`,
           },
+        });
+        // reverseJournal inverts both the initial wallet reservation and the
+        // payout-float settlement (when already completed), restoring the
+        // customer's wallet and the Paystack clearing asset in one journal.
+        await this.ledger.reverseJournal(
+          tx,
+          txn.id,
+          reversal.id,
+          `Paystack bank transfer ${status} — wallet refund`,
         );
-      }
-      return { success: true, status: 'failed', refunded: true };
-    }, {
-      // Reversals perform several sequential writes. Keep the refund,
-      // reversal row and ledger inversion atomic while allowing for
-      // database/pool latency.
-      maxWait: 10000,
-      timeout: 30000,
-    });
+        // The principal is returned on reversal. Keep the actual provider fee
+        // as a platform expense unless Paystack separately refunds it.
+        const retainedFee =
+          Number(
+            providerData?.fee_charged ?? Number(txn.providerFee || 0) * 100,
+          ) / 100;
+        if (retainedFee > 0) {
+          const feeExpense = await this.ledger.getOrCreateSystemAccount(
+            LedgerAccountType.SYSTEM_PROCESSOR_FEE_EXPENSE,
+            tx,
+          );
+          const paystackClearing = await this.ledger.getOrCreateSystemAccount(
+            LedgerAccountType.SYSTEM_PAYSTACK_CLEARING,
+            tx,
+          );
+          await this.ledger.postJournal(
+            tx,
+            [
+              {
+                accountId: feeExpense.id,
+                direction: LedgerDirection.DEBIT,
+                amount: retainedFee,
+              },
+              {
+                accountId: paystackClearing.id,
+                direction: LedgerDirection.CREDIT,
+                amount: retainedFee,
+              },
+            ],
+            {
+              transactionId: reversal.id,
+              memo: 'Retain Paystack provider fee after transfer reversal',
+            },
+          );
+        }
+        return { success: true, status: 'failed', refunded: true };
+      },
+      {
+        // Reversals perform several sequential writes. Keep the refund,
+        // reversal row and ledger inversion atomic while allowing for
+        // database/pool latency.
+        maxWait: 10000,
+        timeout: 30000,
+      },
+    );
   }
 
   async transfer(userId: string, dto: TransferDto) {
