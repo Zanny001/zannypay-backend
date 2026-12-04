@@ -195,7 +195,11 @@ export class CardsService {
 
     await this.analyticsService.track(ANALYTICS_EVENTS.CARD_CREATED, {
       userId,
-      properties: { network: resolvedNetwork, isFirstCard },
+      properties: {
+        network: resolvedNetwork,
+        currency: resolvedCurrency,
+        isFirstCard,
+      },
     });
 
     return card;
