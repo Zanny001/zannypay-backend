@@ -684,8 +684,6 @@ describe('VtpassPaymentsService', () => {
       else process.env.VTPASS_ENVIRONMENT = previousEnvironment;
     }
   });
-});
-
 
   it('binds VTpass idempotency to customer type and contact phone', async () => {
     const previousSecret = process.env.JWT_SECRET;
@@ -751,3 +749,4 @@ describe('VtpassPaymentsService', () => {
       else process.env.JWT_SECRET = previousSecret;
     }
   });
+});
