@@ -136,6 +136,16 @@ describe('VtpassClient', () => {
     expect(global.fetch).not.toHaveBeenCalled();
   });
 
+  it('explains which live endpoint variable is missing without falling back to sandbox', async () => {
+    Object.assign(process.env, { VTPASS_ENVIRONMENT: 'live' });
+    delete process.env.VTPASS_LIVE_BASE_URL;
+
+    await expect(new VtpassClient().getServices('airtime')).rejects.toThrow(
+      'Set VTPASS_LIVE_BASE_URL to the official HTTPS VTpass API base URL.',
+    );
+    expect(global.fetch).not.toHaveBeenCalled();
+  });
+
   it('uses separate live credentials and endpoint after all live gates are enabled', async () => {
     Object.assign(process.env, {
       NODE_ENV: 'production',
