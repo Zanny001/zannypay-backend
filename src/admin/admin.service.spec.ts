@@ -46,6 +46,7 @@ describe('AdminService transaction data minimization', () => {
       id: 'txn-1',
       reference: 'ZP-REF-1',
       recipientAccount: '0123456789',
+      customerIdentifier: '123456789012',
       customerIdentifierHash: 'internal-hmac-secret',
       purchasedCode: 'REDEEMABLE-ELECTRICITY-TOKEN',
       user: {
@@ -67,6 +68,7 @@ describe('AdminService transaction data minimization', () => {
     const result = await service.searchTransactions({});
 
     expect(result.transactions[0].recipientAccount).toBe('••••••6789');
+    expect(result.transactions[0].customerIdentifier).toBe('••••••••9012');
     expect(result.transactions[0].user.accountNumber).toBe('••••••3210');
     expect(result.transactions[0].user.phone).toBe('•••••••••5678');
     expect(result.transactions[0]).not.toHaveProperty('customerIdentifierHash');
@@ -81,6 +83,7 @@ describe('AdminService transaction data minimization', () => {
       id: 'txn-2',
       reference: 'ZP-REF-2',
       recipientAccount: '123456789012',
+      customerIdentifier: '123456789012',
       customerIdentifierHash: 'another-internal-hmac',
       purchasedCode: 'ANOTHER-REDEEMABLE-TOKEN',
       user: {
@@ -103,6 +106,7 @@ describe('AdminService transaction data minimization', () => {
     const result = await service.getTransactionDetail('txn-2');
 
     expect(result.transaction.recipientAccount).toBe('••••••••9012');
+    expect(result.transaction.customerIdentifier).toBe('••••••••9012');
     expect(result.transaction.user.accountNumber).toBe('••••••7890');
     expect(result.transaction.user.phone).toBe('•••••••5678');
     expect(result.transaction.user).not.toHaveProperty('email');
