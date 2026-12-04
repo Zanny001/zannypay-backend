@@ -122,16 +122,33 @@ export class VtpassClient {
       );
     }
   }
-  assertPurchaseConfigured() {
-    if (
-      this.environment() !== 'live' ||
-      process.env.VTPASS_BILL_PAYMENTS_ENABLED !== 'true' ||
-      process.env.VTPASS_LIVE_PURCHASES_ENABLED !== 'true' ||
-      process.env.VTPASS_LIVE_VERIFIED !== 'true'
-    )
-      throw new ServiceUnavailableException(
-        'VTpass wallet purchases are disabled. Sandbox is catalogue/verification-only; live purchases require explicit production verification.',
+  isPurchaseEnabled(): boolean {
+    const environment = this.environment();
+    const commonGate = process.env.VTPASS_BILL_PAYMENTS_ENABLED === 'true';
+
+    if (environment === 'sandbox') {
+      return (
+        process.env.NODE_ENV !== 'production' &&
+        commonGate &&
+        process.env.VTPASS_SANDBOX_PURCHASES_ENABLED === 'true' &&
+        process.env.VTPASS_SANDBOX_VERIFIED === 'true'
       );
+    }
+
+    return (
+      process.env.NODE_ENV === 'production' &&
+      commonGate &&
+      process.env.VTPASS_LIVE_PURCHASES_ENABLED === 'true' &&
+      process.env.VTPASS_LIVE_VERIFIED === 'true'
+    );
+  }
+
+  assertPurchaseConfigured() {
+    if (!this.isPurchaseEnabled()) {
+      throw new ServiceUnavailableException(
+        'VTpass purchases are disabled. Sandbox purchases require the explicit non-production sandbox gates; live purchases require all production verification gates.',
+      );
+    }
     this.credentials('POST');
     this.baseUrl();
   }
