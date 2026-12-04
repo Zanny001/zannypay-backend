@@ -41,18 +41,21 @@ function maskTransactionIdentifier(
 function sanitizeCustomerTransaction<
   T extends {
     recipientAccount?: string | null;
+    customerIdentifier?: string | null;
     customerIdentifierHash?: string | null;
   },
 >(transaction: T) {
   const {
     customerIdentifierHash: _customerIdentifierHash,
     recipientAccount,
+    customerIdentifier,
     ...safe
   } = transaction;
 
   return {
     ...safe,
     recipientAccount: maskTransactionIdentifier(recipientAccount),
+    customerIdentifier: maskTransactionIdentifier(customerIdentifier),
   };
 }
 @Injectable()
