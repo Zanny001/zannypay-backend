@@ -8,6 +8,7 @@ import {
 } from '@nestjs/common';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { PrismaService } from '../prisma/prisma.service';
+import { shouldRunScheduledJobs } from '../common/scheduled-jobs.util';
 import { FraudService } from '../fraud/fraud.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { LedgerService } from '../ledger/ledger.service';
@@ -162,6 +163,10 @@ export class RecurringTransfersService {
 
   @Cron(CronExpression.EVERY_HOUR)
   async runDueTransfers() {
+    if (!shouldRunScheduledJobs()) {
+      this.logger.debug('Recurring transfers scheduler disabled outside production.');
+      return;
+    }
     if (this.isRunning) {
       this.logger.warn(
         'runDueTransfers skipped — previous run still in progress.',
