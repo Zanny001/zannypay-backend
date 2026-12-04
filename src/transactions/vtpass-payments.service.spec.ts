@@ -41,6 +41,51 @@ describe('VtpassPaymentsService', () => {
     );
   });
 
+  it('returns complete, customer-safe VTpass receipt metadata', () => {
+    const createdAt = new Date('2026-12-04T10:00:00.000Z');
+    const checkedAt = new Date('2026-12-04T10:01:00.000Z');
+    const receipt = (service as any).receipt({
+      id: 'txn-1',
+      status: 'completed',
+      category: 'data',
+      reference: 'VTP-REQ-1',
+      providerRequestId: 'REQ-1',
+      providerStatus: 'delivered',
+      amount: '1500.00',
+      title: 'MTN 1GB Data',
+      providerServiceId: 'mtn',
+      providerIdentifier: 'data',
+      providerVariationCode: 'SM-AWOOF',
+      customerIdentifier: '••••1234',
+      providerTransactionId: 'provider-123',
+      purchasedCode: null,
+      providerLastCheckedAt: checkedAt,
+      createdAt,
+    });
+
+    expect(receipt).toMatchObject({
+      success: true,
+      transactionId: 'txn-1',
+      reference: 'VTP-REQ-1',
+      requestId: 'REQ-1',
+      providerRequestId: 'REQ-1',
+      status: 'completed',
+      category: 'data',
+      providerStatus: 'delivered',
+      amount: 1500,
+      product: 'MTN 1GB Data',
+      serviceProvider: 'mtn',
+      serviceId: 'mtn',
+      serviceIdentifier: 'data',
+      variationCode: 'SM-AWOOF',
+      customer: '••••1234',
+      providerTransactionId: 'provider-123',
+      providerLastCheckedAt: checkedAt,
+      createdAt,
+    });
+    expect(receipt).not.toHaveProperty('customerIdentifierHash');
+  });
+
   it('classifies delivered transactions as completed', () => {
     expect(
       (service as any).responseState({
