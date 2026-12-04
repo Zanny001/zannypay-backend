@@ -353,6 +353,9 @@ describe('PaystackTransfersService', () => {
         timeout: 15000,
       });
       expect(fetchMock.mock.calls[2][0]).toContain('/transfer');
+      for (const call of fetchMock.mock.calls) {
+        expect(call[1]).toEqual(expect.objectContaining({ redirect: 'error' }));
+      }
     } finally {
       global.fetch = originalFetch;
     }
