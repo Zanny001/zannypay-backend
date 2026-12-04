@@ -308,7 +308,7 @@ export class VtpassPaymentsService {
           where: { id: userId },
         });
         if (!user) throw new NotFoundException('User not found.');
-        if (!dto.phone && !user.phone) {
+        if (!String(dto.phone || user.phone || '').trim()) {
           throw new BadRequestException(
             'Add a valid phone number before purchasing this service.',
           );
