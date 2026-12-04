@@ -196,7 +196,9 @@ describe('UserService — Transaction history privacy', () => {
       'customerIdentifierHash',
     );
     expect(dashboard.user.transactions[0].recipientAccount).toBe('••••••6789');
-    expect(dashboard.user.transactions[0].customerIdentifier).toBe('••••••••9012');
+    expect(dashboard.user.transactions[0].customerIdentifier).toBe(
+      '••••••••9012',
+    );
     expect(dashboard.user.transactions[0]).not.toHaveProperty(
       'customerIdentifierHash',
     );
