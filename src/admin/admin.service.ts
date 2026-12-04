@@ -424,7 +424,7 @@ export class AdminService {
         if (Number.isNaN(to.getTime())) {
           throw new BadRequestException('Invalid transaction end date.');
         }
-        if (/^\\d{4}-\\d{2}-\\d{2}$/.test(filters.dateTo)) {
+        if (/^\d{4}-\d{2}-\d{2}$/.test(filters.dateTo)) {
           to.setHours(23, 59, 59, 999);
         }
         createdAt.lte = to;
