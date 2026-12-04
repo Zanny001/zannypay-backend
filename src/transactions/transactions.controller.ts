@@ -79,6 +79,13 @@ export class TransactionsController {
   }
 
   @UseGuards(JwtAuthGuard)
+  @Get('bill-transactions/by-key/:key')
+  async getBillTransactionByKey(@Req() req, @Param('key') key: string) {
+    const userId = req.user.sub || req.user.userId;
+    return this.vtpassPayments.getTransactionByIdempotencyKey(userId, key);
+  }
+
+  @UseGuards(JwtAuthGuard)
   @Get('bill-transactions/:id')
   async getBillTransaction(@Req() req, @Param('id') id: string) {
     const userId = req.user.sub || req.user.userId;

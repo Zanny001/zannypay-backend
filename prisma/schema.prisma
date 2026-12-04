@@ -499,7 +499,7 @@ model Transaction {
   providerServiceId String?
   providerVariationCode String?
   customerIdentifier String?
-  customerIdentifierHash String?
+  customerIdentifierHash String? // Private HMAC fingerprint of provider purchase inputs; never return to clients.
   purchasedCode String?
   createdAt DateTime @default(now())
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)

@@ -194,7 +194,7 @@ export class VtpassPaymentsService {
     const verified = await this.vtpass.verifyCustomer({
       serviceID: dto.serviceID,
       billersCode: dto.billersCode.trim(),
-      ...(dto.customerType ? { type: dto.customerType.trim() } : {}),
+      ...(dto.customerType ? { type: dto.customerType.trim().toLowerCase() } : {}),
     });
     // VTpass's response-code reference documents 020 as BILLER CONFIRMED,
     // while product-specific verification guides (electricity and TV) return
@@ -249,6 +249,7 @@ export class VtpassPaymentsService {
     const serviceID = dto.serviceID.trim();
     const variationCode = dto.variation_code?.trim() || '';
     const billersCode = dto.billersCode.trim();
+    const customerType = dto.customerType?.trim().toLowerCase() || '';
     const idempotencyKey = `${userId}:${dto.idempotencyKey}`;
     const hmacSecret = process.env.JWT_SECRET;
     if (!hmacSecret) {
@@ -256,8 +257,21 @@ export class VtpassPaymentsService {
         'Bill payment security configuration is incomplete.',
       );
     }
+    // Bind the idempotency key to every value that can change the
+    // fulfilment destination or product, while keeping raw customer data
+    // out of the transaction row. The HMAC is internal-only and never
+    // returned in customer or admin receipt payloads.
+    const requestFingerprint = JSON.stringify({
+      identifier,
+      serviceID,
+      variationCode: variationCode || null,
+      billersCode,
+      amount: Number(dto.amount),
+      phone: dto.phone?.trim() || null,
+      customerType: customerType || null,
+    });
     const customerIdentifierHash = createHmac('sha256', hmacSecret)
-      .update(billersCode)
+      .update(requestFingerprint)
       .digest('hex');
     const existing = await this.prisma.transaction.findFirst({
       where: { userId, idempotencyKey },
@@ -294,7 +308,7 @@ export class VtpassPaymentsService {
           where: { id: userId },
         });
         if (!user) throw new NotFoundException('User not found.');
-        if (!dto.phone && !user.phone) {
+        if (!String(dto.phone || user.phone || '').trim()) {
           throw new BadRequestException(
             'Add a valid phone number before purchasing this service.',
           );
@@ -405,8 +419,8 @@ export class VtpassPaymentsService {
         billersCode,
         ...(variationCode ? { variation_code: variationCode } : {}),
         amount,
-        phone: dto.phone || reserved.user.phone,
-        ...(dto.customerType ? { type: dto.customerType } : {}),
+        phone: dto.phone?.trim() || String(reserved.user.phone || '').trim(),
+        ...(customerType ? { type: customerType } : {}),
       });
     } catch {
       this.logger.warn(
@@ -563,6 +577,25 @@ export class VtpassPaymentsService {
         `VTpass confirmed failure — reverse ${original.reference}`,
       );
     });
+  }
+
+  async getTransactionByIdempotencyKey(userId: string, key: string) {
+    const normalizedKey = String(key || '').trim();
+    if (!/^[A-Za-z0-9._:-]{16,80}$/.test(normalizedKey)) {
+      throw new BadRequestException('Invalid bill purchase reference.');
+    }
+    const transaction = await this.prisma.transaction.findFirst({
+      where: {
+        userId,
+        idempotencyKey: `${userId}:${normalizedKey}`,
+        providerRequestId: { not: null },
+      },
+      select: { id: true },
+    });
+    if (!transaction) {
+      throw new NotFoundException('Bill transaction not found.');
+    }
+    return this.getTransaction(userId, transaction.id);
   }
 
   async getTransaction(userId: string, transactionId: string) {

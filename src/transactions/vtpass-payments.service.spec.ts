@@ -3,6 +3,7 @@ import {
   BadRequestException,
 } from '@nestjs/common';
 import * as bcrypt from 'bcrypt';
+import { createHmac } from 'crypto';
 import { PrismaService } from '../prisma/prisma.service';
 import { LedgerService } from '../ledger/ledger.service';
 import { VtpassClient } from './vtpass.client';
@@ -683,4 +684,130 @@ describe('VtpassPaymentsService', () => {
       else process.env.VTPASS_ENVIRONMENT = previousEnvironment;
     }
   });
+
+  it('binds VTpass idempotency to customer type and contact phone', async () => {
+    const previousSecret = process.env.JWT_SECRET;
+    const secret = 'test-vtpass-idempotency-secret';
+    process.env.JWT_SECRET = secret;
+    const dto = {
+      identifier: 'electricity',
+      serviceID: 'ikeja-electric',
+      billersCode: '1234567890',
+      amount: 500,
+      phone: '08011111111',
+      customerType: 'prepaid',
+      pin: '1234',
+      idempotencyKey: 'electricity-attempt-000001',
+    };
+    const fingerprint = JSON.stringify({
+      identifier: dto.identifier,
+      serviceID: dto.serviceID,
+      variationCode: null,
+      billersCode: dto.billersCode,
+      amount: Number(dto.amount),
+      phone: dto.phone,
+      customerType: dto.customerType,
+    });
+    const existing = {
+      id: 'txn-existing',
+      userId: 'user-1',
+      reference: 'VTP-EXISTING',
+      status: 'pending',
+      amount: 500,
+      title: 'Ikeja Electric',
+      providerIdentifier: dto.identifier,
+      providerServiceId: dto.serviceID,
+      providerVariationCode: null,
+      customerIdentifier: '••••7890',
+      customerIdentifierHash: createHmac('sha256', secret)
+        .update(fingerprint)
+        .digest('hex'),
+      providerRequestId: 'REQ-EXISTING',
+    };
+    prisma.transaction = {
+      findFirst: jest.fn().mockResolvedValue(existing),
+    };
+
+    try {
+      const replay = await service.purchase('user-1', dto);
+      expect(replay).toMatchObject({
+        transactionId: 'txn-existing',
+        status: 'pending',
+      });
+
+      await expect(
+        service.purchase('user-1', { ...dto, phone: '08022222222' }),
+      ).rejects.toThrow('This idempotency key was already used for a different bill purchase.');
+
+      await expect(
+        service.purchase('user-1', { ...dto, customerType: 'postpaid' }),
+      ).rejects.toThrow('This idempotency key was already used for a different bill purchase.');
+
+      expect(vtpass.purchase).not.toHaveBeenCalled();
+    } finally {
+      if (previousSecret === undefined) delete process.env.JWT_SECRET;
+      else process.env.JWT_SECRET = previousSecret;
+    }
+  });
+
+
+  it('recovers a pending bill transaction by the original idempotency key', async () => {
+    const checkedAt = new Date();
+    const pending = {
+      id: 'txn-recovered',
+      userId: 'user-1',
+      providerRequestId: 'REQ-RECOVERED',
+      providerLastCheckedAt: checkedAt,
+      status: 'pending',
+      amount: 500,
+      reference: 'VTP-REQ-RECOVERED',
+      title: 'Ikeja Electric',
+      customerIdentifier: '••••7890',
+      createdAt: new Date(),
+    };
+    prisma.transaction = {
+      findFirst: jest
+        .fn()
+        .mockResolvedValueOnce({ id: 'txn-recovered' })
+        .mockResolvedValueOnce(pending),
+      findUnique: jest.fn().mockResolvedValue(pending),
+    };
+
+    const receipt = await service.getTransactionByIdempotencyKey(
+      'user-1',
+      'electricity-attempt-000001',
+    );
+
+    expect(prisma.transaction.findFirst).toHaveBeenNthCalledWith(1, {
+      where: {
+        userId: 'user-1',
+        idempotencyKey: 'user-1:electricity-attempt-000001',
+        providerRequestId: { not: null },
+      },
+      select: { id: true },
+    });
+    expect(receipt).toMatchObject({
+      transactionId: 'txn-recovered',
+      status: 'pending',
+      providerRequestId: 'REQ-RECOVERED',
+    });
+    expect(vtpass.purchase).not.toHaveBeenCalled();
+  });
+
+  it('rejects malformed or unknown bill idempotency references', async () => {
+    prisma.transaction = {
+      findFirst: jest.fn().mockResolvedValue(null),
+    };
+
+    await expect(
+      service.getTransactionByIdempotencyKey('user-1', 'bad'),
+    ).rejects.toThrow('Invalid bill purchase reference.');
+    await expect(
+      service.getTransactionByIdempotencyKey(
+        'user-1',
+        'electricity-attempt-000001',
+      ),
+    ).rejects.toThrow('Bill transaction not found.');
+  });
+
 });

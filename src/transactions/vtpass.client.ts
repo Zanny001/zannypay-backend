@@ -125,22 +125,28 @@ export class VtpassClient {
   isPurchaseEnabled(): boolean {
     const environment = this.environment();
     const commonGate = process.env.VTPASS_BILL_PAYMENTS_ENABLED === 'true';
+    const gatesSatisfied =
+      environment === 'sandbox'
+        ? process.env.NODE_ENV !== 'production' &&
+          commonGate &&
+          process.env.VTPASS_SANDBOX_PURCHASES_ENABLED === 'true' &&
+          process.env.VTPASS_SANDBOX_VERIFIED === 'true'
+        : process.env.NODE_ENV === 'production' &&
+          commonGate &&
+          process.env.VTPASS_LIVE_PURCHASES_ENABLED === 'true' &&
+          process.env.VTPASS_LIVE_VERIFIED === 'true';
 
-    if (environment === 'sandbox') {
-      return (
-        process.env.NODE_ENV !== 'production' &&
-        commonGate &&
-        process.env.VTPASS_SANDBOX_PURCHASES_ENABLED === 'true' &&
-        process.env.VTPASS_SANDBOX_VERIFIED === 'true'
-      );
+    if (!gatesSatisfied) return false;
+
+    // Feature readiness includes the credentials and destination URL needed
+    // to execute a purchase, so the mobile UI never offers a dead-end flow.
+    try {
+      this.credentials('POST');
+      this.baseUrl();
+      return true;
+    } catch {
+      return false;
     }
-
-    return (
-      process.env.NODE_ENV === 'production' &&
-      commonGate &&
-      process.env.VTPASS_LIVE_PURCHASES_ENABLED === 'true' &&
-      process.env.VTPASS_LIVE_VERIFIED === 'true'
-    );
   }
 
   assertPurchaseConfigured() {
