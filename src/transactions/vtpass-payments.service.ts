@@ -579,6 +579,25 @@ export class VtpassPaymentsService {
     });
   }
 
+  async getTransactionByIdempotencyKey(userId: string, key: string) {
+    const normalizedKey = String(key || '').trim();
+    if (!/^[A-Za-z0-9._:-]{16,80}$/.test(normalizedKey)) {
+      throw new BadRequestException('Invalid bill purchase reference.');
+    }
+    const transaction = await this.prisma.transaction.findFirst({
+      where: {
+        userId,
+        idempotencyKey: `${userId}:${normalizedKey}`,
+        providerRequestId: { not: null },
+      },
+      select: { id: true },
+    });
+    if (!transaction) {
+      throw new NotFoundException('Bill transaction not found.');
+    }
+    return this.getTransaction(userId, transaction.id);
+  }
+
   async getTransaction(userId: string, transactionId: string) {
     const transaction = await this.prisma.transaction.findFirst({
       where: { id: transactionId, userId, providerRequestId: { not: null } },
