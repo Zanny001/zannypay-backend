@@ -20,7 +20,7 @@ import * as bcrypt from 'bcrypt';
 function maskAdminIdentifier(value: string | null | undefined): string | null {
   const raw = String(value || '').trim();
   if (!raw) return null;
-  const digits = raw.replace(/\\D/g, '');
+  const digits = raw.replace(/\D/g, '');
   if (digits.length >= 7) {
     return '•'.repeat(Math.max(4, digits.length - 4)) + digits.slice(-4);
   }
@@ -30,28 +30,38 @@ function maskAdminIdentifier(value: string | null | undefined): string | null {
   return raw;
 }
 
-function sanitizeAdminTransaction<T extends {
-  recipientAccount?: string | null;
-  customerIdentifierHash?: string | null;
-  user?: {
-    id?: string;
-    name?: string | null;
-    accountNumber?: string | null;
-    phone?: string | null;
-  } | null;
-}>(transaction: T) {
-  const { customerIdentifierHash: _customerIdentifierHash, recipientAccount, user, ...safe } = transaction;
+function sanitizeAdminTransaction<
+  T extends {
+    recipientAccount?: string | null;
+    customerIdentifierHash?: string | null;
+    user?: {
+      id?: string;
+      name?: string | null;
+      accountNumber?: string | null;
+      phone?: string | null;
+    } | null;
+  },
+>(transaction: T) {
+  const {
+    customerIdentifierHash: _customerIdentifierHash,
+    recipientAccount,
+    user,
+    ...safe
+  } = transaction;
+
   return {
     ...safe,
     recipientAccount: maskAdminIdentifier(recipientAccount),
-    ...(user ? {
-      user: {
-        id: user.id,
-        name: user.name,
-        accountNumber: maskAdminIdentifier(user.accountNumber),
-        phone: maskAdminIdentifier(user.phone),
-      },
-    } : {}),
+    ...(user
+      ? {
+          user: {
+            id: user.id,
+            name: user.name,
+            accountNumber: maskAdminIdentifier(user.accountNumber),
+            phone: maskAdminIdentifier(user.phone),
+          },
+        }
+      : {}),
   };
 }
 
