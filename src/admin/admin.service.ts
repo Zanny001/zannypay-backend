@@ -9,13 +9,61 @@ import { AuditLogService } from '../audit-log/audit-log.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { SanctionsScreeningService } from '../screening/sanctions-screening.provider';
 import { LedgerService } from '../ledger/ledger.service';
-import { LedgerAccountType, LedgerDirection } from '@prisma/client';
+import { LedgerAccountType, LedgerDirection, Prisma } from '@prisma/client';
 import {
   AnalyticsService,
   ANALYTICS_EVENTS,
 } from '../analytics/analytics.service';
 import { formatNaira } from '../common/format-currency.util';
 import * as bcrypt from 'bcrypt';
+
+function maskAdminIdentifier(value: string | null | undefined): string | null {
+  const raw = String(value || '').trim();
+  if (!raw) return null;
+  const digits = raw.replace(/\D/g, '');
+  if (digits.length >= 7) {
+    return '•'.repeat(Math.max(4, digits.length - 4)) + digits.slice(-4);
+  }
+  if (raw.length > 4) {
+    return '•'.repeat(Math.max(4, raw.length - 4)) + raw.slice(-4);
+  }
+  return raw;
+}
+
+function sanitizeAdminTransaction<
+  T extends {
+    recipientAccount?: string | null;
+    customerIdentifierHash?: string | null;
+    user?: {
+      id?: string;
+      name?: string | null;
+      accountNumber?: string | null;
+      phone?: string | null;
+    } | null;
+  },
+>(transaction: T) {
+  const {
+    customerIdentifierHash: _customerIdentifierHash,
+    recipientAccount,
+    user,
+    ...safe
+  } = transaction;
+
+  return {
+    ...safe,
+    recipientAccount: maskAdminIdentifier(recipientAccount),
+    ...(user
+      ? {
+          user: {
+            id: user.id,
+            name: user.name,
+            accountNumber: maskAdminIdentifier(user.accountNumber),
+            phone: maskAdminIdentifier(user.phone),
+          },
+        }
+      : {}),
+  };
+}
 
 @Injectable()
 export class AdminService {
@@ -334,22 +382,107 @@ export class AdminService {
   // ==========================================
   // Transactions
   // ==========================================
-  async searchTransactions(filters: {
+  private buildTransactionWhere(filters: {
     userId?: string;
     status?: string;
     flagged?: boolean;
     type?: string;
-    page?: number;
-    pageSize?: number;
-  }) {
-    const page = filters.page || 1;
-    const pageSize = filters.pageSize || 50;
-    const where = {
+    search?: string;
+    dateFrom?: string;
+    dateTo?: string;
+  }): Prisma.TransactionWhereInput {
+    const where: Prisma.TransactionWhereInput = {
       ...(filters.userId && { userId: filters.userId }),
       ...(filters.status && { status: filters.status }),
       ...(filters.flagged !== undefined && { flagged: filters.flagged }),
       ...(filters.type && { type: filters.type }),
     };
+
+    const search = filters.search?.trim();
+    if (search) {
+      where.OR = [
+        { title: { contains: search, mode: 'insensitive' } },
+        { reference: { contains: search, mode: 'insensitive' } },
+        { recipientAccount: { contains: search } },
+        { user: { is: { name: { contains: search, mode: 'insensitive' } } } },
+        { user: { is: { accountNumber: { contains: search } } } },
+        { user: { is: { phone: { contains: search } } } },
+      ];
+    }
+
+    if (filters.dateFrom || filters.dateTo) {
+      const createdAt: Prisma.DateTimeFilter = {};
+      const parseBoundary = (
+        value: string,
+        boundary: 'start' | 'end',
+        message: string,
+      ) => {
+        const dateOnly = /^\d{4}-\d{2}-\d{2}$/.test(value);
+        const parsed = new Date(
+          dateOnly
+            ? `${value}T${boundary === 'start' ? '00:00:00.000' : '23:59:59.999'}+01:00`
+            : value,
+        );
+        if (Number.isNaN(parsed.getTime())) {
+          throw new BadRequestException(message);
+        }
+        if (dateOnly) {
+          const [year, month, day] = value.split('-').map(Number);
+          const calendarDate = new Date(Date.UTC(year, month - 1, day));
+          if (
+            calendarDate.getUTCFullYear() !== year ||
+            calendarDate.getUTCMonth() !== month - 1 ||
+            calendarDate.getUTCDate() !== day
+          ) {
+            throw new BadRequestException(message);
+          }
+        }
+        return parsed;
+      };
+
+      if (filters.dateFrom) {
+        createdAt.gte = parseBoundary(
+          filters.dateFrom,
+          'start',
+          'Invalid transaction start date.',
+        );
+      }
+      if (filters.dateTo) {
+        createdAt.lte = parseBoundary(
+          filters.dateTo,
+          'end',
+          'Invalid transaction end date.',
+        );
+      }
+      if (createdAt.gte && createdAt.lte && createdAt.gte > createdAt.lte) {
+        throw new BadRequestException(
+          'Transaction start date must not be after the end date.',
+        );
+      }
+      where.createdAt = createdAt;
+    }
+
+    return where;
+  }
+
+  async searchTransactions(filters: {
+    userId?: string;
+    status?: string;
+    flagged?: boolean;
+    type?: string;
+    search?: string;
+    dateFrom?: string;
+    dateTo?: string;
+    sortOrder?: 'asc' | 'desc';
+    page?: number;
+    pageSize?: number;
+  }) {
+    const page = Math.max(1, Math.floor(filters.page || 1));
+    const pageSize = Math.min(
+      100,
+      Math.max(1, Math.floor(filters.pageSize || 50)),
+    );
+    const where = this.buildTransactionWhere(filters);
 
     const [transactions, total] = await Promise.all([
       this.prisma.transaction.findMany({
@@ -357,14 +490,21 @@ export class AdminService {
         include: {
           user: { select: { name: true, accountNumber: true, phone: true } },
         },
-        orderBy: { createdAt: 'desc' },
+        orderBy: { createdAt: filters.sortOrder === 'asc' ? 'asc' : 'desc' },
         skip: (page - 1) * pageSize,
         take: pageSize,
       }),
       this.prisma.transaction.count({ where }),
     ]);
 
-    return { transactions, total, page, pageSize };
+    return {
+      transactions: transactions.map((transaction) =>
+        sanitizeAdminTransaction(transaction),
+      ),
+      total,
+      page,
+      pageSize,
+    };
   }
 
   // Powers the Transactions page's detail drawer — a single transaction
@@ -402,7 +542,11 @@ export class AdminService {
       }),
     ]);
 
-    return { transaction, reversalOf, reversedBy };
+    return {
+      transaction: sanitizeAdminTransaction(transaction),
+      reversalOf: reversalOf ? sanitizeAdminTransaction(reversalOf) : null,
+      reversedBy: reversedBy ? sanitizeAdminTransaction(reversedBy) : null,
+    };
   }
 
   async flagTransaction(
@@ -564,13 +708,24 @@ export class AdminService {
   // Disputes
   // ==========================================
   async listDisputes(status?: string) {
-    return this.prisma.dispute.findMany({
+    const disputes = await this.prisma.dispute.findMany({
       where: status ? { status } : {},
       include: {
         user: { select: { name: true, accountNumber: true, phone: true } },
       },
       orderBy: { createdAt: 'desc' },
     });
+
+    return disputes.map((dispute) => ({
+      ...dispute,
+      user: dispute.user
+        ? {
+            name: dispute.user.name,
+            accountNumber: maskAdminIdentifier(dispute.user.accountNumber),
+            phone: maskAdminIdentifier(dispute.user.phone),
+          }
+        : null,
+    }));
   }
 
   async updateDispute(
@@ -696,14 +851,12 @@ export class AdminService {
     status?: string;
     flagged?: boolean;
     type?: string;
+    search?: string;
+    dateFrom?: string;
+    dateTo?: string;
   }) {
     const EXPORT_ROW_CAP = 10000;
-    const where = {
-      ...(filters.userId && { userId: filters.userId }),
-      ...(filters.status && { status: filters.status }),
-      ...(filters.flagged !== undefined && { flagged: filters.flagged }),
-      ...(filters.type && { type: filters.type }),
-    };
+    const where = this.buildTransactionWhere(filters);
 
     const transactions = await this.prisma.transaction.findMany({
       where,
@@ -719,7 +872,7 @@ export class AdminService {
       reference: t.reference,
       createdAt: t.createdAt.toISOString(),
       userName: t.user?.name || '',
-      userAccountNumber: t.user?.accountNumber || '',
+      userAccountNumber: maskAdminIdentifier(t.user?.accountNumber) || '',
       type: t.type,
       category: t.category,
       title: t.title,
