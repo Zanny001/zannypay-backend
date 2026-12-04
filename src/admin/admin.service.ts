@@ -33,7 +33,9 @@ function maskAdminIdentifier(value: string | null | undefined): string | null {
 function sanitizeAdminTransaction<
   T extends {
     recipientAccount?: string | null;
+    customerIdentifier?: string | null;
     customerIdentifierHash?: string | null;
+    purchasedCode?: string | null;
     user?: {
       id?: string;
       name?: string | null;
@@ -44,7 +46,9 @@ function sanitizeAdminTransaction<
 >(transaction: T) {
   const {
     customerIdentifierHash: _customerIdentifierHash,
+    purchasedCode: _purchasedCode,
     recipientAccount,
+    customerIdentifier,
     user,
     ...safe
   } = transaction;
@@ -52,6 +56,7 @@ function sanitizeAdminTransaction<
   return {
     ...safe,
     recipientAccount: maskAdminIdentifier(recipientAccount),
+    customerIdentifier: maskAdminIdentifier(customerIdentifier),
     ...(user
       ? {
           user: {
@@ -203,7 +208,16 @@ export class AdminService {
       this.prisma.user.count({ where }),
     ]);
 
-    return { users, total, page, pageSize };
+    return {
+      users: users.map((user) => ({
+        ...user,
+        accountNumber: maskAdminIdentifier(user.accountNumber),
+        phone: maskAdminIdentifier(user.phone),
+      })),
+      total,
+      page,
+      pageSize,
+    };
   }
 
   async getUserDetail(userId: string) {
@@ -225,9 +239,18 @@ export class AdminService {
       ninEncrypted,
       kycRevealFailedAttempts,
       kycRevealLockedUntil,
+      transactions,
       ...safeUser
     } = user;
-    return safeUser;
+
+    return {
+      ...safeUser,
+      accountNumber: maskAdminIdentifier(user.accountNumber),
+      phone: maskAdminIdentifier(user.phone),
+      transactions: (transactions || []).map((transaction) =>
+        sanitizeAdminTransaction(transaction),
+      ),
+    };
   }
 
   async setUserFrozen(
