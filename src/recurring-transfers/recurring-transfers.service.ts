@@ -164,7 +164,9 @@ export class RecurringTransfersService {
   @Cron(CronExpression.EVERY_HOUR)
   async runDueTransfers() {
     if (!shouldRunScheduledJobs()) {
-      this.logger.debug('Recurring transfers scheduler disabled outside production.');
+      this.logger.debug(
+        'Recurring transfers scheduler disabled outside production.',
+      );
       return;
     }
     if (this.isRunning) {
