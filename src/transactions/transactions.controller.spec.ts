@@ -41,6 +41,9 @@ describe('TransactionsController', () => {
       'VTPASS_BILL_PAYMENTS_ENABLED',
       'VTPASS_LIVE_PURCHASES_ENABLED',
       'VTPASS_LIVE_VERIFIED',
+      'VTPASS_LIVE_API_KEY',
+      'VTPASS_LIVE_SECRET_KEY',
+      'VTPASS_LIVE_BASE_URL',
     ] as const;
     const previous = Object.fromEntries(
       keys.map((key) => [key, process.env[key]]),
@@ -52,6 +55,9 @@ describe('TransactionsController', () => {
         VTPASS_BILL_PAYMENTS_ENABLED: 'true',
         VTPASS_LIVE_PURCHASES_ENABLED: 'true',
         VTPASS_LIVE_VERIFIED: 'true',
+        VTPASS_LIVE_API_KEY: 'test-live-api-key',
+        VTPASS_LIVE_SECRET_KEY: 'test-live-secret-key',
+        VTPASS_LIVE_BASE_URL: 'https://vtpass.com/api',
       });
       expect(controller.getBillPaymentStatus()).toEqual({
         enabled: true,
