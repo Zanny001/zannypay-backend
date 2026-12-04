@@ -256,8 +256,21 @@ export class VtpassPaymentsService {
         'Bill payment security configuration is incomplete.',
       );
     }
+    // Bind the idempotency key to every value that can change the
+    // fulfilment destination or product, while keeping raw customer data
+    // out of the transaction row. The HMAC is internal-only and never
+    // returned in customer or admin receipt payloads.
+    const requestFingerprint = JSON.stringify({
+      identifier,
+      serviceID,
+      variationCode: variationCode || null,
+      billersCode,
+      amount: Number(dto.amount),
+      phone: dto.phone?.trim() || null,
+      customerType: dto.customerType?.trim().toLowerCase() || null,
+    });
     const customerIdentifierHash = createHmac('sha256', hmacSecret)
-      .update(billersCode)
+      .update(requestFingerprint)
       .digest('hex');
     const existing = await this.prisma.transaction.findFirst({
       where: { userId, idempotencyKey },
