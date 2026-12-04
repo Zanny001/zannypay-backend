@@ -20,6 +20,35 @@ import {
   ANALYTICS_EVENTS,
 } from '../analytics/analytics.service';
 import * as bcrypt from 'bcrypt';
+
+function maskTransactionIdentifier(value: string | null | undefined): string | null {
+  const raw = String(value || '').trim();
+  if (!raw) return null;
+  if (raw.includes('•')) return raw;
+  const digits = raw.replace(/\\D/g, '');
+  if (digits.length >= 7) {
+    return '•'.repeat(Math.max(4, digits.length - 4)) + digits.slice(-4);
+  }
+  if (raw.length > 4) {
+    return '•'.repeat(Math.max(4, raw.length - 4)) + raw.slice(-4);
+  }
+  return raw;
+}
+
+function sanitizeCustomerTransaction<T extends {
+  recipientAccount?: string | null;
+  customerIdentifierHash?: string | null;
+}>(transaction: T) {
+  const {
+    customerIdentifierHash: _customerIdentifierHash,
+    recipientAccount,
+    ...safe
+  } = transaction;
+  return {
+    ...safe,
+    recipientAccount: maskTransactionIdentifier(recipientAccount),
+  };
+}
 import * as crypto from 'crypto';
 
 @Injectable()
@@ -61,10 +90,14 @@ export class UserService {
       user.referralCode = await ensureReferralCode(this.prisma, user);
     }
 
+    const safeTransactions = (user.transactions || []).map((transaction) =>
+      sanitizeCustomerTransaction(transaction),
+    );
+
     return {
-      user: this.sanitizeUser(user),
+      user: this.sanitizeUser({ ...user, transactions: safeTransactions }),
       balance: user.wallet?.balance ? Number(user.wallet.balance) : 0,
-      transactions: user.transactions || [],
+      transactions: safeTransactions,
       // The mobile Home screen reads this backend-sourced rate. Production
       // returns 0 while interest accrual is paused pending a funded yield
       // source; the development/test rate is never advertised as production.
