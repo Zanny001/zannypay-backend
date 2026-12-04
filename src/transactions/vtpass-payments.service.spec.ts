@@ -749,4 +749,65 @@ describe('VtpassPaymentsService', () => {
       else process.env.JWT_SECRET = previousSecret;
     }
   });
+
+
+  it('recovers a pending bill transaction by the original idempotency key', async () => {
+    const checkedAt = new Date();
+    const pending = {
+      id: 'txn-recovered',
+      userId: 'user-1',
+      providerRequestId: 'REQ-RECOVERED',
+      providerLastCheckedAt: checkedAt,
+      status: 'pending',
+      amount: 500,
+      reference: 'VTP-REQ-RECOVERED',
+      title: 'Ikeja Electric',
+      customerIdentifier: '••••7890',
+      createdAt: new Date(),
+    };
+    prisma.transaction = {
+      findFirst: jest
+        .fn()
+        .mockResolvedValueOnce({ id: 'txn-recovered' })
+        .mockResolvedValueOnce(pending),
+      findUnique: jest.fn().mockResolvedValue(pending),
+    };
+
+    const receipt = await service.getTransactionByIdempotencyKey(
+      'user-1',
+      'electricity-attempt-000001',
+    );
+
+    expect(prisma.transaction.findFirst).toHaveBeenNthCalledWith(1, {
+      where: {
+        userId: 'user-1',
+        idempotencyKey: 'user-1:electricity-attempt-000001',
+        providerRequestId: { not: null },
+      },
+      select: { id: true },
+    });
+    expect(receipt).toMatchObject({
+      transactionId: 'txn-recovered',
+      status: 'pending',
+      providerRequestId: 'REQ-RECOVERED',
+    });
+    expect(vtpass.purchase).not.toHaveBeenCalled();
+  });
+
+  it('rejects malformed or unknown bill idempotency references', async () => {
+    prisma.transaction = {
+      findFirst: jest.fn().mockResolvedValue(null),
+    };
+
+    await expect(
+      service.getTransactionByIdempotencyKey('user-1', 'bad'),
+    ).rejects.toThrow('Invalid bill purchase reference.');
+    await expect(
+      service.getTransactionByIdempotencyKey(
+        'user-1',
+        'electricity-attempt-000001',
+      ),
+    ).rejects.toThrow('Bill transaction not found.');
+  });
+
 });
