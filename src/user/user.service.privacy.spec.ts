@@ -172,3 +172,29 @@ describe('UserService — Privacy & Account', () => {
     });
   });
 });
+
+
+describe('UserService — Transaction history privacy', () => {
+  it('masks recipient accounts and excludes internal VTpass hashes from dashboard responses', async () => {
+    const transaction = {
+      id: 'txn-private',
+      reference: 'VTP-PRIVATE',
+      recipientAccount: '0123456789',
+      customerIdentifierHash: 'internal-customer-hmac',
+    };
+    const { module } = await makeModule({
+      ...baseUser,
+      transactions: [transaction],
+    });
+    const service = module.get<UserService>(UserService);
+
+    const dashboard = await service.getUserDashboard('user-1');
+
+    expect(dashboard.transactions[0].recipientAccount).toBe('••••••6789');
+    expect(dashboard.transactions[0]).not.toHaveProperty('customerIdentifierHash');
+    expect(dashboard.user.transactions[0].recipientAccount).toBe('••••••6789');
+    expect(dashboard.user.transactions[0]).not.toHaveProperty('customerIdentifierHash');
+    expect(JSON.stringify(dashboard)).not.toContain('0123456789');
+    expect(JSON.stringify(dashboard)).not.toContain('internal-customer-hmac');
+  });
+});
