@@ -614,7 +614,9 @@ export class VtpassPaymentsService {
   @Cron(CronExpression.EVERY_MINUTE)
   async reconcilePending() {
     if (!shouldRunScheduledJobs()) {
-      this.logger.debug('VTpass pending-transaction scheduler disabled outside production.');
+      this.logger.debug(
+        'VTpass pending-transaction scheduler disabled outside production.',
+      );
       return;
     }
     const staleBefore = new Date(Date.now() - 30_000);
