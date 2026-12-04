@@ -47,6 +47,7 @@ describe('AdminService transaction data minimization', () => {
       reference: 'ZP-REF-1',
       recipientAccount: '0123456789',
       customerIdentifierHash: 'internal-hmac-secret',
+      purchasedCode: 'REDEEMABLE-ELECTRICITY-TOKEN',
       user: {
         id: 'user-1',
         name: 'Test Customer',
@@ -69,7 +70,9 @@ describe('AdminService transaction data minimization', () => {
     expect(result.transactions[0].user.accountNumber).toBe('••••••3210');
     expect(result.transactions[0].user.phone).toBe('•••••••••5678');
     expect(result.transactions[0]).not.toHaveProperty('customerIdentifierHash');
+    expect(result.transactions[0]).not.toHaveProperty('purchasedCode');
     expect(JSON.stringify(result)).not.toContain('internal-hmac-secret');
+    expect(JSON.stringify(result)).not.toContain('REDEEMABLE-ELECTRICITY-TOKEN');
     expect(JSON.stringify(result)).not.toContain('0123456789');
   });
 
@@ -79,6 +82,7 @@ describe('AdminService transaction data minimization', () => {
       reference: 'ZP-REF-2',
       recipientAccount: '123456789012',
       customerIdentifierHash: 'another-internal-hmac',
+      purchasedCode: 'ANOTHER-REDEEMABLE-TOKEN',
       user: {
         id: 'user-2',
         name: 'Another Customer',
@@ -103,7 +107,9 @@ describe('AdminService transaction data minimization', () => {
     expect(result.transaction.user.phone).toBe('•••••••5678');
     expect(result.transaction.user).not.toHaveProperty('email');
     expect(result.transaction).not.toHaveProperty('customerIdentifierHash');
+    expect(result.transaction).not.toHaveProperty('purchasedCode');
     expect(JSON.stringify(result)).not.toContain('another-internal-hmac');
+    expect(JSON.stringify(result)).not.toContain('ANOTHER-REDEEMABLE-TOKEN');
   });
 });
 
