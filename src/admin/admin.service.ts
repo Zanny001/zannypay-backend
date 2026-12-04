@@ -227,9 +227,18 @@ export class AdminService {
       ninEncrypted,
       kycRevealFailedAttempts,
       kycRevealLockedUntil,
+      transactions,
       ...safeUser
     } = user;
-    return safeUser;
+
+    return {
+      ...safeUser,
+      accountNumber: maskAdminIdentifier(user.accountNumber),
+      phone: maskAdminIdentifier(user.phone),
+      transactions: (transactions || []).map((transaction) =>
+        sanitizeAdminTransaction(transaction),
+      ),
+    };
   }
 
   async setUserFrozen(
