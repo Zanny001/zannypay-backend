@@ -106,3 +106,60 @@ describe('AdminService transaction data minimization', () => {
     expect(JSON.stringify(result)).not.toContain('another-internal-hmac');
   });
 });
+
+
+describe('AdminService transaction search filters', () => {
+  it('applies server-side search, date range and bounded pagination', async () => {
+    const prisma = {
+      transaction: {
+        findMany: jest.fn().mockResolvedValue([]),
+        count: jest.fn().mockResolvedValue(0),
+      },
+    };
+    const service = Object.create(AdminService.prototype) as AdminService;
+    Object.assign(service, { prisma });
+
+    const result = await service.searchTransactions({
+      search: 'ZP-REF',
+      dateFrom: '2026-12-01',
+      dateTo: '2026-12-02',
+      page: 2,
+      pageSize: 500,
+    });
+
+    const query = prisma.transaction.findMany.mock.calls[0][0];
+    expect(query.skip).toBe(100);
+    expect(query.take).toBe(100);
+    expect(query.where.OR).toEqual(
+      expect.arrayContaining([
+        { reference: { contains: 'ZP-REF', mode: 'insensitive' } },
+        { recipientAccount: { contains: 'ZP-REF' } },
+      ]),
+    );
+    expect(query.where.createdAt.gte).toEqual(new Date('2026-12-01'));
+    expect(query.where.createdAt.lte).toEqual(new Date('2026-12-02T23:59:59.999'));
+    expect(result).toMatchObject({ total: 0, page: 2, pageSize: 100 });
+  });
+
+  it('rejects invalid or reversed transaction date ranges', async () => {
+    const prisma = {
+      transaction: {
+        findMany: jest.fn(),
+        count: jest.fn(),
+      },
+    };
+    const service = Object.create(AdminService.prototype) as AdminService;
+    Object.assign(service, { prisma });
+
+    await expect(
+      service.searchTransactions({ dateFrom: 'not-a-date' }),
+    ).rejects.toThrow('Invalid transaction start date.');
+    await expect(
+      service.searchTransactions({
+        dateFrom: '2026-12-03',
+        dateTo: '2026-12-01',
+      }),
+    ).rejects.toThrow('Transaction start date must not be after the end date.');
+    expect(prisma.transaction.findMany).not.toHaveBeenCalled();
+  });
+});
