@@ -192,12 +192,18 @@ export class AdminController {
     @Query('type') type?: string,
     @Query('page') page?: string,
     @Query('pageSize') pageSize?: string,
+    @Query('q') search?: string,
+    @Query('dateFrom') dateFrom?: string,
+    @Query('dateTo') dateTo?: string,
   ) {
     return this.adminService.searchTransactions({
       userId,
       status,
       flagged: flagged !== undefined ? flagged === 'true' : undefined,
       type,
+      search,
+      dateFrom,
+      dateTo,
       page: Number(page) || 1,
       pageSize: Number(pageSize) || 50,
     });
@@ -243,12 +249,18 @@ export class AdminController {
     @Query('status') status?: string,
     @Query('flagged') flagged?: string,
     @Query('type') type?: string,
+    @Query('q') search?: string,
+    @Query('dateFrom') dateFrom?: string,
+    @Query('dateTo') dateTo?: string,
   ) {
     const rows = await this.adminService.exportTransactionsCsv({
       userId,
       status,
       flagged: flagged !== undefined ? flagged === 'true' : undefined,
       type,
+      search,
+      dateFrom,
+      dateTo,
     });
     const csv = toCsv(
       [
