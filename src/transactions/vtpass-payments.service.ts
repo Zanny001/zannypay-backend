@@ -12,6 +12,7 @@ import { LedgerAccountType, LedgerDirection } from '@prisma/client';
 import * as bcrypt from 'bcrypt';
 import { createHmac } from 'crypto';
 import { PrismaService } from '../prisma/prisma.service';
+import { shouldRunScheduledJobs } from '../common/scheduled-jobs.util';
 import { LedgerService } from '../ledger/ledger.service';
 import { VtpassClient } from './vtpass.client';
 import { VtpassBillPurchaseDto } from './dto/vtpass-bill-purchase.dto';
@@ -612,6 +613,10 @@ export class VtpassPaymentsService {
 
   @Cron(CronExpression.EVERY_MINUTE)
   async reconcilePending() {
+    if (!shouldRunScheduledJobs()) {
+      this.logger.debug('VTpass pending-transaction scheduler disabled outside production.');
+      return;
+    }
     const staleBefore = new Date(Date.now() - 30_000);
     const pending = await this.prisma.transaction.findMany({
       // Keep the scheduler independent of unrelated optional Transaction
