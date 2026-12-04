@@ -665,31 +665,19 @@ describe('VtpassPaymentsService', () => {
     );
   });
 
-  it('keeps wallet purchases disabled in sandbox regardless of sandbox verification', async () => {
-    const previous = process.env.VTPASS_BILL_PAYMENTS_ENABLED;
-    const previousVerified = process.env.VTPASS_LIVE_VERIFIED;
-    const previousLiveEnabled = process.env.VTPASS_LIVE_PURCHASES_ENABLED;
+  it('delegates sandbox purchase eligibility to the environment-aware VTpass client gate', async () => {
     const previousEnvironment = process.env.VTPASS_ENVIRONMENT;
-    delete process.env.VTPASS_BILL_PAYMENTS_ENABLED;
-    delete process.env.VTPASS_LIVE_VERIFIED;
-    delete process.env.VTPASS_LIVE_PURCHASES_ENABLED;
     process.env.VTPASS_ENVIRONMENT = 'sandbox';
+    vtpass.assertPurchaseConfigured.mockImplementation(() => {
+      throw new ServiceUnavailableException('VTpass purchases are disabled.');
+    });
     try {
       await expect(
         service.purchase('user-1', {} as any),
       ).rejects.toBeInstanceOf(ServiceUnavailableException);
-      expect(vtpass.assertPurchaseConfigured).not.toHaveBeenCalled();
+      expect(vtpass.assertPurchaseConfigured).toHaveBeenCalledTimes(1);
       expect(vtpass.purchase).not.toHaveBeenCalled();
     } finally {
-      if (previous === undefined)
-        delete process.env.VTPASS_BILL_PAYMENTS_ENABLED;
-      else process.env.VTPASS_BILL_PAYMENTS_ENABLED = previous;
-      if (previousVerified === undefined)
-        delete process.env.VTPASS_LIVE_VERIFIED;
-      else process.env.VTPASS_LIVE_VERIFIED = previousVerified;
-      if (previousLiveEnabled === undefined)
-        delete process.env.VTPASS_LIVE_PURCHASES_ENABLED;
-      else process.env.VTPASS_LIVE_PURCHASES_ENABLED = previousLiveEnabled;
       if (previousEnvironment === undefined)
         delete process.env.VTPASS_ENVIRONMENT;
       else process.env.VTPASS_ENVIRONMENT = previousEnvironment;
