@@ -125,11 +125,13 @@ describe('AdminService transaction search filters', () => {
       dateTo: '2026-12-02',
       page: 2,
       pageSize: 500,
+      sortOrder: 'asc',
     });
 
     const query = prisma.transaction.findMany.mock.calls[0][0];
     expect(query.skip).toBe(100);
     expect(query.take).toBe(100);
+    expect(query.orderBy).toEqual({ createdAt: 'asc' });
     expect(query.where.OR).toEqual(
       expect.arrayContaining([
         { reference: { contains: 'ZP-REF', mode: 'insensitive' } },
