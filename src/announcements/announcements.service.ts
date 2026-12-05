@@ -56,6 +56,7 @@ export class AnnouncementsService {
 
   async update(id: string, dto: Partial<CreateAnnouncementDto>) {
     const current = await this.requireAnnouncement(id);
+    this.validateContent(dto);
     const startsAt = dto.startsAt === undefined ? current.startsAt : dto.startsAt ? new Date(dto.startsAt) : null;
     const endsAt = dto.endsAt === undefined ? current.endsAt : dto.endsAt ? new Date(dto.endsAt) : null;
     this.validateSchedule(startsAt, endsAt);
@@ -111,6 +112,24 @@ export class AnnouncementsService {
         id: { notIn: dismissed.map((item) => item.announcementId) },
       },
       take: 30,
+      select: {
+        id: true,
+        title: true,
+        message: true,
+        type: true,
+        priority: true,
+        targetPlatform: true,
+        startsAt: true,
+        endsAt: true,
+        latestVersion: true,
+        minimumVersion: true,
+        forceUpdate: true,
+        actionLabel: true,
+        actionUrl: true,
+        imageUrl: true,
+        publishedAt: true,
+        createdAt: true,
+      },
     });
 
     return rows
@@ -151,6 +170,32 @@ export class AnnouncementsService {
     const item = await this.prisma.announcement.findUnique({ where: { id } });
     if (!item) throw new NotFoundException('Announcement not found.');
     return item;
+  }
+
+  private validateContent(dto: Partial<CreateAnnouncementDto>) {
+    if (dto.title !== undefined && (typeof dto.title !== 'string' || !dto.title.trim() || dto.title.length > 90)) {
+      throw new BadRequestException('Title must contain 1–90 characters.');
+    }
+    if (dto.message !== undefined && (typeof dto.message !== 'string' || !dto.message.trim() || dto.message.length > 500)) {
+      throw new BadRequestException('Message must contain 1–500 characters.');
+    }
+    if (dto.type !== undefined && !['general', 'feature', 'maintenance', 'app_update', 'promotion'].includes(dto.type)) {
+      throw new BadRequestException('Unsupported announcement type.');
+    }
+    if (dto.priority !== undefined && !['low', 'normal', 'high', 'critical'].includes(dto.priority)) {
+      throw new BadRequestException('Unsupported announcement priority.');
+    }
+    if (dto.targetPlatform !== undefined && !['all', 'android', 'ios', 'web'].includes(dto.targetPlatform)) {
+      throw new BadRequestException('Unsupported target platform.');
+    }
+    for (const value of [dto.actionUrl, dto.imageUrl]) {
+      if (value !== undefined && value !== null && (!value.startsWith('https://') || value.length > 500)) {
+        throw new BadRequestException('Announcement links must be valid HTTPS URLs.');
+      }
+    }
+    if (dto.actionLabel !== undefined && dto.actionLabel.length > 32) {
+      throw new BadRequestException('Action label must be 32 characters or fewer.');
+    }
   }
 
   private validateSchedule(startsAt?: Date | null, endsAt?: Date | null) {
