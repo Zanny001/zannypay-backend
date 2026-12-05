@@ -49,9 +49,19 @@ export class AnnouncementsService {
     this.validateSchedule(startsAt, endsAt);
     return this.prisma.announcement.create({
       data: {
-        ...dto,
+        title: dto.title,
+        message: dto.message,
+        type: dto.type,
+        priority: dto.priority,
+        targetPlatform: dto.targetPlatform,
         startsAt,
         endsAt,
+        latestVersion: dto.latestVersion,
+        minimumVersion: dto.minimumVersion,
+        forceUpdate: dto.forceUpdate,
+        actionLabel: dto.actionLabel,
+        actionUrl: dto.actionUrl,
+        imageUrl: dto.imageUrl,
         createdBy: adminId,
         status: 'draft',
       },
