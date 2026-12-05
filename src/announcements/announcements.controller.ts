@@ -35,8 +35,8 @@ export class CustomerAnnouncementsController {
   }
 
   @Post(':id/dismiss')
-  dismiss(@Req() req, @Param('id') id: string) {
-    return this.announcements.dismiss(req.user.userId, id);
+  dismiss(@Req() req, @Param('id') id: string, @Body() body: { appVersion?: string }) {
+    return this.announcements.dismiss(req.user.userId, id, body?.appVersion);
   }
 }
 
