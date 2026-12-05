@@ -161,7 +161,11 @@ export class AnnouncementsService {
     });
   }
 
-  async active(userId: string | undefined, platform: string, appVersion?: string) {
+  async active(
+    userId: string | undefined,
+    platform: string,
+    appVersion?: string,
+  ) {
     const now = new Date();
     const dismissed = userId
       ? await this.prisma.announcementDismissal.findMany({
@@ -220,7 +224,11 @@ export class AnnouncementsService {
       );
   }
 
-  async dismiss(userId: string | undefined, announcementId: string, appVersion?: string) {
+  async dismiss(
+    userId: string | undefined,
+    announcementId: string,
+    appVersion?: string,
+  ) {
     const item = await this.requireAnnouncement(announcementId);
     const isMandatoryForThisVersion =
       item.forceUpdate &&
