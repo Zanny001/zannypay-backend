@@ -130,6 +130,11 @@ export class AnnouncementsService {
         'App update announcements require a latest version and a verified HTTPS download destination.',
       );
     }
+    if (item.forceUpdate && item.type !== 'app_update') {
+      throw new BadRequestException(
+        'Mandatory update campaigns must use the app_update campaign type.',
+      );
+    }
     if (
       item.forceUpdate &&
       (!item.latestVersion || !item.minimumVersion || !item.actionUrl)
