@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ForbiddenException,
   ServiceUnavailableException,
 } from '@nestjs/common';
 import { PaystackTransfersService } from './paystack-transfers.service';
@@ -270,6 +271,74 @@ describe('PaystackTransfersService', () => {
     process.env.PAYSTACK_TRANSFERS_ENABLED = 'true';
     process.env.PAYSTACK_SECRET_KEY = 'sk_test_only';
     expect(() => (service as any).enabled()).not.toThrow();
+  });
+
+  it('treats Paystack Starter business third-party payout restrictions as definitive before debiting funds', async () => {
+    process.env.PAYSTACK_TRANSFERS_ENABLED = 'true';
+    process.env.PAYSTACK_SECRET_KEY = 'sk_test_only';
+
+    const sender = {
+      pin: 'verified-pin-hash',
+      isFrozen: false,
+      wallet: { balance: 5000 },
+    };
+    const tx = {
+      user: { findUnique: jest.fn().mockResolvedValue(sender) },
+      wallet: { updateMany: jest.fn().mockResolvedValue({ count: 1 }) },
+      transaction: { create: jest.fn() },
+    };
+    prisma.user = { findUnique: jest.fn().mockResolvedValue(sender) };
+    prisma.transaction = { findUnique: jest.fn().mockResolvedValue(null) };
+    prisma.$transaction.mockImplementation(async (callback) => callback(tx));
+    jest.mocked(bcrypt.compare).mockResolvedValue(true);
+
+    const originalFetch = global.fetch;
+    const fetchMock = jest
+      .fn()
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          status: true,
+          data: {
+            account_name: 'Test Recipient',
+            account_number: '0123456789',
+            bank_name: 'Test Bank',
+          },
+        }),
+      })
+      .mockResolvedValueOnce({
+        ok: false,
+        status: 400,
+        json: async () => ({
+          status: false,
+          message: 'You cannot initiate third party payouts as a starter business',
+        }),
+      });
+    global.fetch = fetchMock as any;
+
+    try {
+      const error = await service
+        .transfer('user-1', {
+          recipientAccount: '0123456789',
+          bank: 'Test Bank',
+          bankCode: '058',
+          amount: 1000,
+          pin: '1234',
+          idempotencyKey: 'starter-business-payout-123',
+        } as any)
+        .catch((caught) => caught);
+
+      expect(error).toBeInstanceOf(ForbiddenException);
+      expect(error.message).toContain(
+        'Your Paystack business account is on the Starter plan',
+      );
+      expect(tx.wallet.updateMany).not.toHaveBeenCalled();
+      expect(tx.transaction.create).not.toHaveBeenCalled();
+      expect(prisma.$transaction).not.toHaveBeenCalled();
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+    } finally {
+      global.fetch = originalFetch;
+    }
   });
 
   it('verifies the PIN outside the payout transaction and uses bounded transaction options', async () => {
