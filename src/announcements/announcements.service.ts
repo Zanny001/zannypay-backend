@@ -106,7 +106,10 @@ export class AnnouncementsService {
         'An announcement cannot be published with an expiry in the past.',
       );
     }
-    if (item.type === 'app_update' && (!item.latestVersion || !item.actionUrl)) {
+    if (
+      item.type === 'app_update' &&
+      (!item.latestVersion || !item.actionUrl)
+    ) {
       throw new BadRequestException(
         'App update announcements require a latest version and a verified HTTPS download destination.',
       );
@@ -246,9 +249,13 @@ export class AnnouncementsService {
     }
     if (
       dto.type !== undefined &&
-      !['general', 'feature', 'maintenance', 'app_update', 'promotion'].includes(
-        dto.type,
-      )
+      ![
+        'general',
+        'feature',
+        'maintenance',
+        'app_update',
+        'promotion',
+      ].includes(dto.type)
     ) {
       throw new BadRequestException('Unsupported announcement type.');
     }
@@ -286,18 +293,14 @@ export class AnnouncementsService {
       if (
         version !== undefined &&
         version !== null &&
-        (typeof version !== 'string' ||
-          !/^\d+(?:\.\d+){0,3}$/.test(version))
+        (typeof version !== 'string' || !/^\d+(?:\.\d+){0,3}$/.test(version))
       ) {
         throw new BadRequestException(
           'App versions must use numeric semantic version format, for example 1.2.0.',
         );
       }
     }
-    if (
-      dto.forceUpdate !== undefined &&
-      typeof dto.forceUpdate !== 'boolean'
-    ) {
+    if (dto.forceUpdate !== undefined && typeof dto.forceUpdate !== 'boolean') {
       throw new BadRequestException('forceUpdate must be a boolean.');
     }
     if (
