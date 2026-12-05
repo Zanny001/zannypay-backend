@@ -342,6 +342,7 @@ model User {
   sanctionsScreenings SanctionsScreeningResult[]
   ledgerAccounts LedgerAccount[]
   analyticsEvents AnalyticsEvent[]
+  announcementDismissals AnnouncementDismissal[]
 }
 
 // Backend-persisted saved recipients — previously device-local only
@@ -778,6 +779,7 @@ model Announcement {
   publishedAt      DateTime?
   createdAt        DateTime  @default(now())
   updatedAt        DateTime  @updatedAt
+  dismissals       AnnouncementDismissal[]
 
   @@index([status, startsAt, endsAt])
   @@index([targetPlatform, status])
@@ -789,6 +791,8 @@ model AnnouncementDismissal {
   announcementId String
   userId         String
   dismissedAt    DateTime @default(now())
+  announcement   Announcement @relation(fields: [announcementId], references: [id], onDelete: Cascade)
+  user           User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@unique([announcementId, userId])
   @@index([userId, dismissedAt])
