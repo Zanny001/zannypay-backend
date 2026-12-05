@@ -230,6 +230,24 @@ export class StorageService {
     };
   }
 
+  /** Create a short-lived, authenticated download URL for an existing private S3 object. */
+  async createPresignedDownloadUrl(key: string): Promise<string> {
+    if (this.driver !== 's3') {
+      throw new Error('Private object downloads require S3 storage.');
+    }
+    if (!/^admin-avatars\/[A-Za-z0-9_-]+\/[A-Za-z0-9_-]+\.(?:jpg|png|webp)$/i.test(key)) {
+      throw new Error('Invalid admin avatar object key.');
+    }
+    const { GetObjectCommand } = await import('@aws-sdk/client-s3');
+    const { getSignedUrl } = await import('@aws-sdk/s3-request-presigner');
+    const client = await this.getS3Client();
+    const command = new GetObjectCommand({
+      Bucket: process.env.S3_BUCKET,
+      Key: key,
+    });
+    return getSignedUrl(client, command, { expiresIn: 300 });
+  }
+
   /** Backing implementation for the /storage/local-upload/:key fallback route. */
   saveLocalUploadBody(key: string, dataUri: string): string {
     const decoded = this.decodeDataUri(dataUri);
