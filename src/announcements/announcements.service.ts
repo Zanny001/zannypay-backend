@@ -25,6 +25,13 @@ function versionParts(value?: string | null): number[] {
 function compareVersions(left?: string | null, right?: string | null): number {
   const a = versionParts(left);
   const b = versionParts(right);
+
+  // Missing or malformed client versions must fail closed for update
+  // targeting: treat the client as older rather than silently hiding
+  // an update campaign (especially a mandatory security release).
+  if (b.length > 0 && a.length === 0) return -1;
+  if (a.length > 0 && b.length === 0) return 1;
+
   for (let index = 0; index < Math.max(a.length, b.length); index += 1) {
     const difference = (a[index] || 0) - (b[index] || 0);
     if (difference !== 0) return difference;
