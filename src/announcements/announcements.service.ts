@@ -49,7 +49,7 @@ export class AnnouncementsService {
         startsAt,
         endsAt,
         createdBy: adminId,
-        status: startsAt && startsAt.getTime() > Date.now() ? 'scheduled' : 'draft',
+        status: 'draft',
       },
     });
   }
@@ -130,9 +130,13 @@ export class AnnouncementsService {
       );
   }
 
-  async dismiss(userId: string, announcementId: string) {
+  async dismiss(userId: string, announcementId: string, appVersion?: string) {
     const item = await this.requireAnnouncement(announcementId);
-    if (item.forceUpdate && item.minimumVersion) {
+    const isMandatoryForThisVersion =
+      item.forceUpdate &&
+      !!item.minimumVersion &&
+      compareVersions(appVersion, item.minimumVersion) < 0;
+    if (isMandatoryForThisVersion) {
       throw new BadRequestException('A mandatory update cannot be dismissed.');
     }
     await this.prisma.announcementDismissal.upsert({
