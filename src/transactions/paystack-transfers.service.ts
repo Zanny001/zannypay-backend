@@ -23,6 +23,21 @@ type PaystackTransferStatus =
   | 'blocked'
   | 'rejected';
 
+const PAYSTACK_STARTER_BUSINESS_PAYOUT_MESSAGE =
+  'Your Paystack business account is on the Starter plan, which does not permit third-party bank payouts. Upgrade the Paystack business account with Paystack and complete any required verification. ZannyPay cannot override this provider restriction. Any rejected attempt is treated as failed and refunded; check your transaction history and wallet balance before trying again.';
+
+function getPaystackPayoutEligibilityMessage(providerMessage: unknown) {
+  const message =
+    typeof providerMessage === 'string' ? providerMessage.trim() : '';
+  if (
+    /starter business/i.test(message) &&
+    /third[ -]?party payouts?/i.test(message)
+  ) {
+    return PAYSTACK_STARTER_BUSINESS_PAYOUT_MESSAGE;
+  }
+  return null;
+}
+
 const TERMINAL_TRANSFER_FAILURES: PaystackTransferStatus[] = [
   'failed',
   'reversed',
@@ -471,13 +486,21 @@ export class PaystackTransfersService {
       }),
     });
     const recipientCode = recipient.payload?.data?.recipient_code;
+    const recipientMessage = String(recipient.payload?.message || '');
+    const recipientEligibilityMessage =
+      getPaystackPayoutEligibilityMessage(recipientMessage);
+    if (recipientEligibilityMessage) {
+      // Paystack rejects this before ZannyPay reserves wallet funds. Return a
+      // definitive 403 so clients do not retain an ambiguous payout attempt.
+      throw new ForbiddenException(recipientEligibilityMessage);
+    }
     if (
       !recipient.response.ok ||
       !recipient.payload?.status ||
       typeof recipientCode !== 'string'
     ) {
       throw new ServiceUnavailableException(
-        recipient.payload?.message ||
+        recipientMessage ||
           'Paystack could not prepare this bank recipient.',
       );
     }
@@ -656,9 +679,14 @@ export class PaystackTransfersService {
         // accepted a transfer, so no transfer-processing fee was incurred.
         fee_charged: 0,
       });
+      const providerMessage = String(initiated.payload?.message || '');
+      const eligibilityMessage =
+        getPaystackPayoutEligibilityMessage(providerMessage);
+      if (eligibilityMessage) {
+        throw new ForbiddenException(eligibilityMessage);
+      }
       throw new BadRequestException(
-        initiated.payload?.message ||
-          'Paystack rejected this transfer instruction.',
+        providerMessage || 'Paystack rejected this transfer instruction.',
       );
     }
 
