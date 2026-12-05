@@ -20,7 +20,6 @@ import { CreateAnnouncementDto } from './dto/create-announcement.dto';
 import { AnnouncementsService } from './announcements.service';
 
 @Controller('announcements')
-@UseGuards(JwtAuthGuard)
 export class CustomerAnnouncementsController {
   constructor(private readonly announcements: AnnouncementsService) {}
 
@@ -32,7 +31,7 @@ export class CustomerAnnouncementsController {
   ) {
     const allowed = ['android', 'ios', 'web'];
     return this.announcements.active(
-      req.user.userId,
+      req.user?.userId,
       allowed.includes(platform) ? platform : 'all',
       appVersion,
     );
@@ -44,7 +43,7 @@ export class CustomerAnnouncementsController {
     @Param('id') id: string,
     @Body() body: { appVersion?: string },
   ) {
-    return this.announcements.dismiss(req.user.userId, id, body?.appVersion);
+    return this.announcements.dismiss(req.user?.userId, id, body?.appVersion);
   }
 }
 
