@@ -141,6 +141,42 @@ describe('AnnouncementsService', () => {
     expect(prisma.announcementDismissal.upsert).not.toHaveBeenCalled();
   });
 
+  it('persists a 24-hour snooze for a signed-in customer', async () => {
+    prisma.announcement.findUnique.mockResolvedValue({
+      id: 'a1',
+      forceUpdate: false,
+      minimumVersion: null,
+    });
+    prisma.announcementDismissal.upsert.mockResolvedValue({ id: 'd1' });
+
+    const result = await service.snooze('user-1', 'a1', '1.1.2', 24);
+
+    expect(result.success).toBe(true);
+    expect(result.persisted).toBe(true);
+    expect(result.snoozedUntil.getTime()).toBeGreaterThan(Date.now());
+    expect(prisma.announcementDismissal.upsert).toHaveBeenCalledWith(
+      expect.objectContaining({
+        create: expect.objectContaining({
+          isDismissed: false,
+          snoozedUntil: expect.any(Date),
+        }),
+      }),
+    );
+  });
+
+  it('does not allow a mandatory update to be snoozed', async () => {
+    prisma.announcement.findUnique.mockResolvedValue({
+      id: 'a1',
+      forceUpdate: true,
+      minimumVersion: '1.5.0',
+    });
+
+    await expect(
+      service.snooze('user-1', 'a1', '1.0.0', 24),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    expect(prisma.announcementDismissal.upsert).not.toHaveBeenCalled();
+  });
+
   it('rejects mandatory updates without version thresholds or a download URL', async () => {
     prisma.announcement.findUnique.mockResolvedValue({
       id: 'a1',
