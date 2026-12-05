@@ -169,7 +169,10 @@ export class AnnouncementsService {
     const now = new Date();
     const dismissed = userId
       ? await this.prisma.announcementDismissal.findMany({
-          where: { userId },
+          where: {
+            userId,
+            OR: [{ isDismissed: true }, { snoozedUntil: { gt: now } }],
+          },
           select: { announcementId: true },
         })
       : [];
@@ -240,10 +243,55 @@ export class AnnouncementsService {
     if (!userId) return { success: true, persisted: false };
     await this.prisma.announcementDismissal.upsert({
       where: { announcementId_userId: { announcementId, userId } },
-      create: { announcementId, userId },
-      update: { dismissedAt: new Date() },
+      create: { announcementId, userId, isDismissed: true },
+      update: {
+        dismissedAt: new Date(),
+        isDismissed: true,
+        snoozedUntil: null,
+      },
     });
     return { success: true, persisted: true };
+  }
+
+
+  async snooze(
+    userId: string | undefined,
+    announcementId: string,
+    appVersion: string | undefined,
+    hours: number,
+  ) {
+    if (!userId) {
+      throw new BadRequestException(
+        'Sign in to snooze announcements across sessions.',
+      );
+    }
+    if (![1, 6, 24].includes(hours)) {
+      throw new BadRequestException('Snooze duration must be 1, 6, or 24 hours.');
+    }
+    const item = await this.requireAnnouncement(announcementId);
+    const isMandatoryForThisVersion =
+      item.forceUpdate &&
+      !!item.minimumVersion &&
+      compareVersions(appVersion, item.minimumVersion) < 0;
+    if (isMandatoryForThisVersion) {
+      throw new BadRequestException('A mandatory update cannot be snoozed.');
+    }
+    const snoozedUntil = new Date(Date.now() + hours * 60 * 60 * 1000);
+    await this.prisma.announcementDismissal.upsert({
+      where: { announcementId_userId: { announcementId, userId } },
+      create: {
+        announcementId,
+        userId,
+        isDismissed: false,
+        snoozedUntil,
+      },
+      update: {
+        dismissedAt: new Date(),
+        isDismissed: false,
+        snoozedUntil,
+      },
+    });
+    return { success: true, persisted: true, snoozedUntil };
   }
 
   private async requireAnnouncement(id: string) {
