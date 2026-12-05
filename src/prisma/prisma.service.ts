@@ -32,9 +32,10 @@ export function configurePrismaDatabaseUrl(
 
   for (const [parameter, setting] of Object.entries(POOLER_DEFAULTS)) {
     const configured = env[setting.env];
-    const parsed = configured === undefined || configured === ''
-      ? Number.NaN
-      : Number(configured);
+    const parsed =
+      configured === undefined || configured === ''
+        ? Number.NaN
+        : Number(configured);
 
     if (Number.isSafeInteger(parsed) && parsed > 0) {
       url.searchParams.set(parameter, String(parsed));
@@ -51,11 +52,7 @@ export function configurePrismaDatabaseUrl(
 export class PrismaService extends PrismaClient implements OnModuleInit {
   constructor() {
     const databaseUrl = configurePrismaDatabaseUrl(process.env.DATABASE_URL);
-    super(
-      databaseUrl
-        ? { datasources: { db: { url: databaseUrl } } }
-        : undefined,
-    );
+    super(databaseUrl ? { datasources: { db: { url: databaseUrl } } } : undefined);
   }
 
   async onModuleInit() {
