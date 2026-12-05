@@ -253,7 +253,6 @@ export class AnnouncementsService {
     return { success: true, persisted: true };
   }
 
-
   async snooze(
     userId: string | undefined,
     announcementId: string,
@@ -266,7 +265,9 @@ export class AnnouncementsService {
       );
     }
     if (![1, 6, 24].includes(hours)) {
-      throw new BadRequestException('Snooze duration must be 1, 6, or 24 hours.');
+      throw new BadRequestException(
+        'Snooze duration must be 1, 6, or 24 hours.',
+      );
     }
     const item = await this.requireAnnouncement(announcementId);
     const isMandatoryForThisVersion =
