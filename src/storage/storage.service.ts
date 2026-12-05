@@ -235,7 +235,11 @@ export class StorageService {
     if (this.driver !== 's3') {
       throw new Error('Private object downloads require S3 storage.');
     }
-    if (!/^admin-avatars\/[A-Za-z0-9_-]+\/[A-Za-z0-9_-]+\.(?:jpg|png|webp)$/i.test(key)) {
+    if (
+      !/^admin-avatars\/[A-Za-z0-9_-]+\/[A-Za-z0-9_-]+\.(?:jpg|png|webp)$/i.test(
+        key,
+      )
+    ) {
       throw new Error('Invalid admin avatar object key.');
     }
     const { GetObjectCommand } = await import('@aws-sdk/client-s3');
