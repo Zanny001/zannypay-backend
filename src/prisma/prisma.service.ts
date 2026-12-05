@@ -32,12 +32,14 @@ export function configurePrismaDatabaseUrl(
 
   for (const [parameter, setting] of Object.entries(POOLER_DEFAULTS)) {
     const configured = env[setting.env];
-    if (configured !== undefined && configured !== '') {
-      const parsed = Number(configured);
-      if (Number.isSafeInteger(parsed) && parsed > 0) {
-        url.searchParams.set(parameter, String(parsed));
-      }
+    const parsed = configured === undefined || configured === ''
+      ? Number.NaN
+      : Number(configured);
+
+    if (Number.isSafeInteger(parsed) && parsed > 0) {
+      url.searchParams.set(parameter, String(parsed));
     } else if (!url.searchParams.has(parameter)) {
+      // Invalid or absent overrides must not suppress the safe default.
       url.searchParams.set(parameter, setting.fallback);
     }
   }
