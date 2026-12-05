@@ -39,7 +39,6 @@ describe('AdminService external bank payout reversal safety', () => {
   );
 });
 
-
 describe('AdminService transaction data minimization', () => {
   it('masks customer and recipient identifiers and omits internal hashes from search results', async () => {
     const transaction = {
@@ -74,7 +73,9 @@ describe('AdminService transaction data minimization', () => {
     expect(result.transactions[0]).not.toHaveProperty('customerIdentifierHash');
     expect(result.transactions[0]).not.toHaveProperty('purchasedCode');
     expect(JSON.stringify(result)).not.toContain('internal-hmac-secret');
-    expect(JSON.stringify(result)).not.toContain('REDEEMABLE-ELECTRICITY-TOKEN');
+    expect(JSON.stringify(result)).not.toContain(
+      'REDEEMABLE-ELECTRICITY-TOKEN',
+    );
     expect(JSON.stringify(result)).not.toContain('0123456789');
   });
 
@@ -117,7 +118,6 @@ describe('AdminService transaction data minimization', () => {
   });
 });
 
-
 describe('AdminService transaction search filters', () => {
   it('applies server-side search, date range and bounded pagination', async () => {
     const prisma = {
@@ -141,18 +141,19 @@ describe('AdminService transaction search filters', () => {
     const query = prisma.transaction.findMany.mock.calls[0][0];
     expect(query.skip).toBe(100);
     expect(query.take).toBe(100);
-    expect(query.orderBy).toEqual([
-      { createdAt: 'asc' },
-      { id: 'asc' },
-    ]);
+    expect(query.orderBy).toEqual([{ createdAt: 'asc' }, { id: 'asc' }]);
     expect(query.where.OR).toEqual(
       expect.arrayContaining([
         { reference: { contains: 'ZP-REF', mode: 'insensitive' } },
         { recipientAccount: { contains: 'ZP-REF' } },
       ]),
     );
-    expect(query.where.createdAt.gte).toEqual(new Date('2026-12-01T00:00:00.000+01:00'));
-    expect(query.where.createdAt.lte).toEqual(new Date('2026-12-02T23:59:59.999+01:00'));
+    expect(query.where.createdAt.gte).toEqual(
+      new Date('2026-12-01T00:00:00.000+01:00'),
+    );
+    expect(query.where.createdAt.lte).toEqual(
+      new Date('2026-12-02T23:59:59.999+01:00'),
+    );
     expect(result).toMatchObject({ total: 0, page: 2, pageSize: 100 });
   });
 
@@ -178,7 +179,6 @@ describe('AdminService transaction search filters', () => {
     expect(prisma.transaction.findMany).not.toHaveBeenCalled();
   });
 });
-
 
 describe('AdminService dispute data minimization', () => {
   it('masks customer identifiers in dispute listings', async () => {
@@ -206,8 +206,7 @@ describe('AdminService dispute data minimization', () => {
     expect(JSON.stringify(result)).not.toContain('1234567890');
     expect(JSON.stringify(result)).not.toContain('08012345678');
   });
-
-
+});
 describe('AdminService user detail privacy', () => {
   it('masks user identifiers and sanitizes nested transaction history', async () => {
     const prisma = {
@@ -249,8 +248,6 @@ describe('AdminService user detail privacy', () => {
   });
 });
 
-
-
 describe('AdminService user search privacy', () => {
   it('masks account numbers and phone numbers in user search results', async () => {
     const prisma = {
@@ -277,6 +274,4 @@ describe('AdminService user search privacy', () => {
     expect(JSON.stringify(result)).not.toContain('1234567890');
     expect(JSON.stringify(result)).not.toContain('08012345678');
   });
-});
-
 });

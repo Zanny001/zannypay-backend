@@ -311,7 +311,8 @@ describe('PaystackTransfersService', () => {
         status: 400,
         json: async () => ({
           status: false,
-          message: 'You cannot initiate third party payouts as a starter business',
+          message:
+            'You cannot initiate third party payouts as a starter business',
         }),
       });
     global.fetch = fetchMock as any;
@@ -1228,6 +1229,12 @@ describe('PaystackTransfersService', () => {
       expect(prisma.transaction.findFirst).toHaveBeenCalled();
       expect(prisma.$transaction).toHaveBeenCalledTimes(1);
       expect(prisma.advisoryLockQuery).toHaveBeenCalledTimes(3);
+      expect(prisma.advisoryLockQuery.mock.calls[0][0].join('')).toContain(
+        'pg_advisory_xact_lock',
+      );
+      expect(prisma.advisoryLockQuery.mock.calls[0][0].join('')).toContain(
+        'MATERIALIZED',
+      );
       expect(prisma.advisoryLockQuery.mock.calls[1][0].join('')).toContain(
         'FOR UPDATE',
       );

@@ -195,7 +195,9 @@ export class VtpassPaymentsService {
     const verified = await this.vtpass.verifyCustomer({
       serviceID: dto.serviceID,
       billersCode: dto.billersCode.trim(),
-      ...(dto.customerType ? { type: dto.customerType.trim().toLowerCase() } : {}),
+      ...(dto.customerType
+        ? { type: dto.customerType.trim().toLowerCase() }
+        : {}),
     });
     // VTpass's response-code reference documents 020 as BILLER CONFIRMED,
     // while product-specific verification guides (electricity and TV) return
