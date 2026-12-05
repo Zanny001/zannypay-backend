@@ -213,6 +213,7 @@ export class AnnouncementsService {
       }))
       .sort(
         (a, b) =>
+          Number(b.isForcedUpdate) - Number(a.isForcedUpdate) ||
           (PRIORITY[b.priority] || 0) - (PRIORITY[a.priority] || 0) ||
           new Date(b.publishedAt || b.createdAt).getTime() -
             new Date(a.publishedAt || a.createdAt).getTime(),
