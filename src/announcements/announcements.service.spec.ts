@@ -107,8 +107,11 @@ describe('AnnouncementsService', () => {
     });
     prisma.announcementDismissal.upsert.mockResolvedValue({ id: 'd1' });
 
-    await expect(service.dismiss('user-1', 'a1', '1.5.0')).resolves.toEqual({
+    await expect(
+      service.dismiss('user-1', 'a1', '1.5.0'),
+    ).resolves.toEqual({
       success: true,
+      persisted: true,
     });
     expect(prisma.announcementDismissal.upsert).toHaveBeenCalled();
   });
