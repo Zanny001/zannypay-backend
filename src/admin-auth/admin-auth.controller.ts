@@ -115,6 +115,15 @@ export class AdminAuthController {
   // so photoUrl/phone/bio/twoFactorEnabled — none of which are in the
   // token claims — are always current, e.g. right after a profile update.
   @UseGuards(AdminJwtAuthGuard)
+  @Get('profile-photo/:filename')
+  async profilePhoto(@Req() req, @Param('filename') filename: string) {
+    return this.adminAuthService.getOwnProfilePhotoDownloadUrl(
+      req.user.adminId,
+      filename,
+    );
+  }
+
+  @UseGuards(AdminJwtAuthGuard)
   @Get('me')
   async me(@Req() req) {
     return this.adminAuthService.getFullProfile(req.user.adminId);
