@@ -151,12 +151,14 @@ export class AnnouncementsService {
     });
   }
 
-  async active(userId: string, platform: string, appVersion?: string) {
+  async active(userId: string | undefined, platform: string, appVersion?: string) {
     const now = new Date();
-    const dismissed = await this.prisma.announcementDismissal.findMany({
-      where: { userId },
-      select: { announcementId: true },
-    });
+    const dismissed = userId
+      ? await this.prisma.announcementDismissal.findMany({
+          where: { userId },
+          select: { announcementId: true },
+        })
+      : [];
     const rows = await this.prisma.announcement.findMany({
       where: {
         status: { in: ['published', 'scheduled'] },
@@ -207,7 +209,7 @@ export class AnnouncementsService {
       );
   }
 
-  async dismiss(userId: string, announcementId: string, appVersion?: string) {
+  async dismiss(userId: string | undefined, announcementId: string, appVersion?: string) {
     const item = await this.requireAnnouncement(announcementId);
     const isMandatoryForThisVersion =
       item.forceUpdate &&
@@ -216,12 +218,13 @@ export class AnnouncementsService {
     if (isMandatoryForThisVersion) {
       throw new BadRequestException('A mandatory update cannot be dismissed.');
     }
+    if (!userId) return { success: true, persisted: false };
     await this.prisma.announcementDismissal.upsert({
       where: { announcementId_userId: { announcementId, userId } },
       create: { announcementId, userId },
       update: { dismissedAt: new Date() },
     });
-    return { success: true };
+    return { success: true, persisted: true };
   }
 
   private async requireAnnouncement(id: string) {
