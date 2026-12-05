@@ -52,7 +52,9 @@ export function configurePrismaDatabaseUrl(
 export class PrismaService extends PrismaClient implements OnModuleInit {
   constructor() {
     const databaseUrl = configurePrismaDatabaseUrl(process.env.DATABASE_URL);
-    super(databaseUrl ? { datasources: { db: { url: databaseUrl } } } : undefined);
+    super(
+      databaseUrl ? { datasources: { db: { url: databaseUrl } } } : undefined,
+    );
   }
 
   async onModuleInit() {
