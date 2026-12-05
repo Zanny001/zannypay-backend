@@ -10,7 +10,6 @@ import {
   Req,
   UseGuards,
 } from '@nestjs/common';
-import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { AdminJwtAuthGuard } from '../admin-auth/admin-jwt-auth.guard';
 import { Require2faGuard } from '../admin-auth/require-2fa.guard';
 import { StepUpGuard } from '../admin-auth/step-up.guard';
