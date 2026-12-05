@@ -15,11 +15,10 @@ const PRIORITY: Record<string, number> = {
 
 function versionParts(value?: string | null): number[] {
   if (!value) return [];
-  const match = value
-    .trim()
-    .replace(/^v/i, '')
-    .match(/^\d+(?:\.\d+){0,3}/);
-  return match ? match[0].split('.').map((part) => Number(part)) : [];
+  const normalized = value.trim().replace(/^v/i, '');
+  if (!/^\\d+(?:\\.\\d+){0,3}$/.test(normalized)) return [];
+  const parts = normalized.split('.').map((part) => Number(part));
+  return parts.every(Number.isSafeInteger) ? parts : [];
 }
 
 function compareVersions(left?: string | null, right?: string | null): number {
