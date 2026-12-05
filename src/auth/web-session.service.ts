@@ -33,24 +33,29 @@ export class WebSessionService {
       ipAddress: request.ip?.slice(0, 64),
     };
 
-    await this.prisma.$transaction(async (tx) => {
-      const users = await tx.$queryRaw<
-        Array<{ id: string; pin: string; deletedAt: Date | null }>
-      >`SELECT "id", "pin", "deletedAt" FROM "User" WHERE "id" = ${userId} FOR UPDATE`;
-      const user = users[0];
-      if (!user || user.deletedAt) {
-        throw new UnauthorizedException('This account is unavailable.');
-      }
-      if (
-        expectedPin !== undefined &&
-        !(await bcrypt.compare(expectedPin, user.pin))
-      ) {
-        throw new UnauthorizedException(
-          'Your PIN changed during sign-in. Please try again.',
-        );
-      }
-      await tx.webSession.create({ data });
-    });
+    await this.prisma.$transaction(
+      async (tx) => {
+        const users = await tx.$queryRaw<
+          Array<{ id: string; pin: string; deletedAt: Date | null }>
+        >`SELECT "id", "pin", "deletedAt" FROM "User" WHERE "id" = ${userId} FOR UPDATE`;
+        const user = users[0];
+        if (!user || user.deletedAt) {
+          throw new UnauthorizedException('This account is unavailable.');
+        }
+        if (
+          expectedPin !== undefined &&
+          !(await bcrypt.compare(expectedPin, user.pin))
+        ) {
+          throw new UnauthorizedException(
+            'Your PIN changed during sign-in. Please try again.',
+          );
+        }
+        await tx.webSession.create({ data });
+      },
+      // The default interactive-transaction acquisition window is too short
+      // for a busy shared pooler. Keep this bounded; it does not hide outages.
+      { maxWait: 10_000, timeout: 15_000 },
+    );
 
     return { token, expiresAt };
   }
