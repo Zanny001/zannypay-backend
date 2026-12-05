@@ -15,7 +15,10 @@ const PRIORITY: Record<string, number> = {
 
 function versionParts(value?: string | null): number[] {
   if (!value) return [];
-  const match = value.trim().replace(/^v/i, '').match(/^\d+(?:\.\d+){0,3}/);
+  const match = value
+    .trim()
+    .replace(/^v/i, '')
+    .match(/^\d+(?:\.\d+){0,3}/);
   return match ? match[0].split('.').map((part) => Number(part)) : [];
 }
 
@@ -58,8 +61,18 @@ export class AnnouncementsService {
   async update(id: string, dto: Partial<CreateAnnouncementDto>) {
     const current = await this.requireAnnouncement(id);
     this.validateContent(dto);
-    const startsAt = dto.startsAt === undefined ? current.startsAt : dto.startsAt ? new Date(dto.startsAt) : null;
-    const endsAt = dto.endsAt === undefined ? current.endsAt : dto.endsAt ? new Date(dto.endsAt) : null;
+    const startsAt =
+      dto.startsAt === undefined
+        ? current.startsAt
+        : dto.startsAt
+          ? new Date(dto.startsAt)
+          : null;
+    const endsAt =
+      dto.endsAt === undefined
+        ? current.endsAt
+        : dto.endsAt
+          ? new Date(dto.endsAt)
+          : null;
     this.validateSchedule(startsAt, endsAt);
     return this.prisma.announcement.update({
       where: { id },
@@ -70,21 +83,44 @@ export class AnnouncementsService {
   async publish(id: string) {
     const item = await this.requireAnnouncement(id);
     if (!item.title.trim() || !item.message.trim()) {
-      throw new BadRequestException('A title and message are required before publishing.');
+      throw new BadRequestException(
+        'A title and message are required before publishing.',
+      );
     }
     if (item.endsAt && item.endsAt <= new Date()) {
-      throw new BadRequestException('An announcement cannot be published with an expiry in the past.');
+      throw new BadRequestException(
+        'An announcement cannot be published with an expiry in the past.',
+      );
     }
     if (item.type === 'app_update' && (!item.latestVersion || !item.actionUrl)) {
-      throw new BadRequestException('App update announcements require a latest version and a verified HTTPS download destination.');
+      throw new BadRequestException(
+        'App update announcements require a latest version and a verified HTTPS download destination.',
+      );
     }
-    if (item.forceUpdate && (!item.latestVersion || !item.minimumVersion || !item.actionUrl)) {
-      throw new BadRequestException('Mandatory updates require latest and minimum supported versions plus a verified HTTPS download destination.');
+    if (
+      item.forceUpdate &&
+      (!item.latestVersion || !item.minimumVersion || !item.actionUrl)
+    ) {
+      throw new BadRequestException(
+        'Mandatory updates require latest and minimum supported versions plus a verified HTTPS download destination.',
+      );
+    }
+    if (
+      item.latestVersion &&
+      item.minimumVersion &&
+      compareVersions(item.latestVersion, item.minimumVersion) < 0
+    ) {
+      throw new BadRequestException(
+        'The latest app version cannot be lower than the minimum supported version.',
+      );
     }
     return this.prisma.announcement.update({
       where: { id },
       data: {
-        status: item.startsAt && item.startsAt > new Date() ? 'scheduled' : 'published',
+        status:
+          item.startsAt && item.startsAt > new Date()
+            ? 'scheduled'
+            : 'published',
         publishedAt: new Date(),
       },
     });
@@ -134,7 +170,11 @@ export class AnnouncementsService {
     });
 
     return rows
-      .filter((item) => !item.latestVersion || compareVersions(appVersion, item.latestVersion) < 0)
+      .filter(
+        (item) =>
+          !item.latestVersion ||
+          compareVersions(appVersion, item.latestVersion) < 0,
+      )
       .map((item) => ({
         ...item,
         isForcedUpdate:
@@ -174,36 +214,80 @@ export class AnnouncementsService {
   }
 
   private validateContent(dto: Partial<CreateAnnouncementDto>) {
-    if (dto.title !== undefined && (typeof dto.title !== 'string' || !dto.title.trim() || dto.title.length > 90)) {
+    if (
+      dto.title !== undefined &&
+      (typeof dto.title !== 'string' ||
+        !dto.title.trim() ||
+        dto.title.length > 90)
+    ) {
       throw new BadRequestException('Title must contain 1–90 characters.');
     }
-    if (dto.message !== undefined && (typeof dto.message !== 'string' || !dto.message.trim() || dto.message.length > 500)) {
+    if (
+      dto.message !== undefined &&
+      (typeof dto.message !== 'string' ||
+        !dto.message.trim() ||
+        dto.message.length > 500)
+    ) {
       throw new BadRequestException('Message must contain 1–500 characters.');
     }
-    if (dto.type !== undefined && !['general', 'feature', 'maintenance', 'app_update', 'promotion'].includes(dto.type)) {
+    if (
+      dto.type !== undefined &&
+      !['general', 'feature', 'maintenance', 'app_update', 'promotion'].includes(
+        dto.type,
+      )
+    ) {
       throw new BadRequestException('Unsupported announcement type.');
     }
-    if (dto.priority !== undefined && !['low', 'normal', 'high', 'critical'].includes(dto.priority)) {
+    if (
+      dto.priority !== undefined &&
+      !['low', 'normal', 'high', 'critical'].includes(dto.priority)
+    ) {
       throw new BadRequestException('Unsupported announcement priority.');
     }
-    if (dto.targetPlatform !== undefined && !['all', 'android', 'ios', 'web'].includes(dto.targetPlatform)) {
+    if (
+      dto.targetPlatform !== undefined &&
+      !['all', 'android', 'ios', 'web'].includes(dto.targetPlatform)
+    ) {
       throw new BadRequestException('Unsupported target platform.');
     }
     for (const value of [dto.actionUrl, dto.imageUrl]) {
-      if (value !== undefined && value !== null && (typeof value !== 'string' || !value.startsWith('https://') || value.length > 500)) {
-        throw new BadRequestException('Announcement links must be valid HTTPS URLs.');
+      if (
+        value !== undefined &&
+        value !== null &&
+        (typeof value !== 'string' ||
+          !value.startsWith('https://') ||
+          value.length > 500)
+      ) {
+        throw new BadRequestException(
+          'Announcement links must be valid HTTPS URLs.',
+        );
       }
     }
     for (const version of [dto.latestVersion, dto.minimumVersion]) {
-      if (version !== undefined && version !== null && (typeof version !== 'string' || !/^\d+(?:\.\d+){0,3}$/.test(version))) {
-        throw new BadRequestException('App versions must use numeric semantic version format, for example 1.2.0.');
+      if (
+        version !== undefined &&
+        version !== null &&
+        (typeof version !== 'string' ||
+          !/^\d+(?:\.\d+){0,3}$/.test(version))
+      ) {
+        throw new BadRequestException(
+          'App versions must use numeric semantic version format, for example 1.2.0.',
+        );
       }
     }
-    if (dto.forceUpdate !== undefined && typeof dto.forceUpdate !== 'boolean') {
+    if (
+      dto.forceUpdate !== undefined &&
+      typeof dto.forceUpdate !== 'boolean'
+    ) {
       throw new BadRequestException('forceUpdate must be a boolean.');
     }
-    if (dto.actionLabel !== undefined && (typeof dto.actionLabel !== 'string' || dto.actionLabel.length > 32)) {
-      throw new BadRequestException('Action label must be 32 characters or fewer.');
+    if (
+      dto.actionLabel !== undefined &&
+      (typeof dto.actionLabel !== 'string' || dto.actionLabel.length > 32)
+    ) {
+      throw new BadRequestException(
+        'Action label must be 32 characters or fewer.',
+      );
     }
   }
 
@@ -215,7 +299,9 @@ export class AnnouncementsService {
       throw new BadRequestException('Expiry date is invalid.');
     }
     if (startsAt && endsAt && endsAt <= startsAt) {
-      throw new BadRequestException('Expiry must be later than the publish date.');
+      throw new BadRequestException(
+        'Expiry must be later than the publish date.',
+      );
     }
   }
 }
