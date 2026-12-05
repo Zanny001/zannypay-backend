@@ -106,9 +106,9 @@ describe('AnnouncementsService', () => {
       minimumVersion: '1.5.0',
     });
 
-    await expect(
-      service.dismiss('user-1', 'a1', '1.0.0'),
-    ).rejects.toBeInstanceOf(BadRequestException);
+    await expect(service.dismiss('user-1', 'a1', '1.0.0')).rejects.toBeInstanceOf(
+      BadRequestException,
+    );
     expect(prisma.announcementDismissal.upsert).not.toHaveBeenCalled();
   });
 
@@ -120,15 +120,12 @@ describe('AnnouncementsService', () => {
     });
     prisma.announcementDismissal.upsert.mockResolvedValue({ id: 'd1' });
 
-    await expect(
-      service.dismiss('user-1', 'a1', '1.5.0'),
-    ).resolves.toEqual({
+    await expect(service.dismiss('user-1', 'a1', '1.5.0')).resolves.toEqual({
       success: true,
       persisted: true,
     });
     expect(prisma.announcementDismissal.upsert).toHaveBeenCalled();
   });
-
 
   it('allows public visitors to dismiss locally without writing a customer record', async () => {
     prisma.announcement.findUnique.mockResolvedValue({
@@ -137,9 +134,7 @@ describe('AnnouncementsService', () => {
       minimumVersion: null,
     });
 
-    await expect(
-      service.dismiss(undefined, 'a1', '1.1.2'),
-    ).resolves.toEqual({
+    await expect(service.dismiss(undefined, 'a1', '1.1.2')).resolves.toEqual({
       success: true,
       persisted: false,
     });
