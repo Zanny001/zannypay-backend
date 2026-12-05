@@ -40,6 +40,7 @@ export class AnnouncementsService {
   }
 
   async create(adminId: string, dto: CreateAnnouncementDto) {
+    this.validateContent(dto);
     const startsAt = dto.startsAt ? new Date(dto.startsAt) : null;
     const endsAt = dto.endsAt ? new Date(dto.endsAt) : null;
     this.validateSchedule(startsAt, endsAt);
@@ -189,16 +190,30 @@ export class AnnouncementsService {
       throw new BadRequestException('Unsupported target platform.');
     }
     for (const value of [dto.actionUrl, dto.imageUrl]) {
-      if (value !== undefined && value !== null && (!value.startsWith('https://') || value.length > 500)) {
+      if (value !== undefined && value !== null && (typeof value !== 'string' || !value.startsWith('https://') || value.length > 500)) {
         throw new BadRequestException('Announcement links must be valid HTTPS URLs.');
       }
     }
-    if (dto.actionLabel !== undefined && dto.actionLabel.length > 32) {
+    for (const version of [dto.latestVersion, dto.minimumVersion]) {
+      if (version !== undefined && version !== null && (typeof version !== 'string' || !/^\\d+(?:\\.\\d+){0,3}$/.test(version))) {
+        throw new BadRequestException('App versions must use numeric semantic version format, for example 1.2.0.');
+      }
+    }
+    if (dto.forceUpdate !== undefined && typeof dto.forceUpdate !== 'boolean') {
+      throw new BadRequestException('forceUpdate must be a boolean.');
+    }
+    if (dto.actionLabel !== undefined && (typeof dto.actionLabel !== 'string' || dto.actionLabel.length > 32)) {
       throw new BadRequestException('Action label must be 32 characters or fewer.');
     }
   }
 
   private validateSchedule(startsAt?: Date | null, endsAt?: Date | null) {
+    if (startsAt && Number.isNaN(startsAt.getTime())) {
+      throw new BadRequestException('Publish date is invalid.');
+    }
+    if (endsAt && Number.isNaN(endsAt.getTime())) {
+      throw new BadRequestException('Expiry date is invalid.');
+    }
     if (startsAt && endsAt && endsAt <= startsAt) {
       throw new BadRequestException('Expiry must be later than the publish date.');
     }
