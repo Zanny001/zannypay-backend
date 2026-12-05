@@ -1,8 +1,5 @@
 import { Test, TestingModule } from '@nestjs/testing';
-import {
-  configurePrismaDatabaseUrl,
-  PrismaService,
-} from './prisma.service';
+import { configurePrismaDatabaseUrl, PrismaService } from './prisma.service';
 
 describe('PrismaService', () => {
   let service: PrismaService;
@@ -27,7 +24,7 @@ describe('configurePrismaDatabaseUrl', () => {
       {},
     );
 
-    const parsed = new URL(result!);
+    const parsed = new URL(result);
     expect(parsed.searchParams.get('pgbouncer')).toBe('true');
     expect(parsed.searchParams.get('connection_limit')).toBe('5');
     expect(parsed.searchParams.get('pool_timeout')).toBe('20');
@@ -55,7 +52,7 @@ describe('configurePrismaDatabaseUrl', () => {
       },
     );
 
-    const parsed = new URL(result!);
+    const parsed = new URL(result);
     expect(parsed.searchParams.get('connection_limit')).toBe('3');
     expect(parsed.searchParams.get('pool_timeout')).toBe('25');
     expect(parsed.searchParams.get('connect_timeout')).toBe('40');
@@ -71,7 +68,7 @@ describe('configurePrismaDatabaseUrl', () => {
       },
     );
 
-    const parsed = new URL(result!);
+    const parsed = new URL(result);
     expect(parsed.searchParams.get('connection_limit')).toBe('5');
     expect(parsed.searchParams.get('pool_timeout')).toBe('20');
     expect(parsed.searchParams.get('connect_timeout')).toBe('30');
