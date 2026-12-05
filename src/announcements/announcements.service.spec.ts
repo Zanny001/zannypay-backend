@@ -201,6 +201,26 @@ describe('AnnouncementsService', () => {
     expect(prisma.announcementDismissal.upsert).not.toHaveBeenCalled();
   });
 
+  it('rejects mandatory campaigns that are not app updates', async () => {
+    prisma.announcement.findUnique.mockResolvedValue({
+      id: 'a1',
+      title: 'Important notice',
+      message: 'Please review this notice.',
+      type: 'general',
+      forceUpdate: true,
+      latestVersion: '2.0.0',
+      minimumVersion: '1.5.0',
+      actionUrl: 'https://example.com/update',
+      startsAt: null,
+      endsAt: null,
+    });
+
+    await expect(service.publish('a1')).rejects.toBeInstanceOf(
+      BadRequestException,
+    );
+    expect(prisma.announcement.update).not.toHaveBeenCalled();
+  });
+
   it('rejects mandatory updates without version thresholds or a download URL', async () => {
     prisma.announcement.findUnique.mockResolvedValue({
       id: 'a1',
