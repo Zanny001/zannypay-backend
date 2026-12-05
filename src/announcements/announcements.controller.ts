@@ -11,6 +11,7 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import { OptionalJwtAuthGuard } from '../auth/optional-jwt-auth.guard';
 import { AdminJwtAuthGuard } from '../admin-auth/admin-jwt-auth.guard';
 import { Require2faGuard } from '../admin-auth/require-2fa.guard';
 import { StepUpGuard } from '../admin-auth/step-up.guard';
@@ -20,6 +21,7 @@ import { CreateAnnouncementDto } from './dto/create-announcement.dto';
 import { AnnouncementsService } from './announcements.service';
 
 @Controller('announcements')
+@UseGuards(OptionalJwtAuthGuard)
 export class CustomerAnnouncementsController {
   constructor(private readonly announcements: AnnouncementsService) {}
 
