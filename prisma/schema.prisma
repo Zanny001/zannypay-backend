@@ -760,24 +760,24 @@ model PaystackBalanceLedgerEntry {
 // ==========================================
 model Announcement {
   id               String    @id @default(uuid())
-  title            String
-  message          String
-  type             String    @default("general") // general | feature | maintenance | app_update | promotion
-  priority         String    @default("normal") // low | normal | high | critical
-  status           String    @default("draft") // draft | scheduled | published | archived
-  targetPlatform   String    @default("all") // all | android | ios | web
+  title            String    @db.VarChar(90)
+  message          String    @db.VarChar(500)
+  type             String    @default("general")
+  priority         String    @default("normal")
+  status           String    @default("draft")
+  targetPlatform   String    @default("all")
   startsAt         DateTime?
   endsAt           DateTime?
-  latestVersion    String?
-  minimumVersion   String?
+  latestVersion    String?   @db.VarChar(24)
+  minimumVersion   String?   @db.VarChar(24)
   forceUpdate      Boolean   @default(false)
-  actionLabel      String?
-  actionUrl         String?
-  imageUrl          String?
-  createdBy         String?
-  publishedAt       DateTime?
-  createdAt         DateTime  @default(now())
-  updatedAt         DateTime  @updatedAt
+  actionLabel      String?   @db.VarChar(32)
+  actionUrl        String?   @db.VarChar(500)
+  imageUrl         String?   @db.VarChar(500)
+  createdBy        String?
+  publishedAt      DateTime?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
 
   @@index([status, startsAt, endsAt])
   @@index([targetPlatform, status])
