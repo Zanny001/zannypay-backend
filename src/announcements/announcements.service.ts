@@ -76,7 +76,21 @@ export class AnnouncementsService {
     this.validateSchedule(startsAt, endsAt);
     return this.prisma.announcement.update({
       where: { id },
-      data: { ...dto, startsAt, endsAt },
+      data: {
+        title: dto.title,
+        message: dto.message,
+        type: dto.type,
+        priority: dto.priority,
+        targetPlatform: dto.targetPlatform,
+        startsAt,
+        endsAt,
+        latestVersion: dto.latestVersion,
+        minimumVersion: dto.minimumVersion,
+        forceUpdate: dto.forceUpdate,
+        actionLabel: dto.actionLabel,
+        actionUrl: dto.actionUrl,
+        imageUrl: dto.imageUrl,
+      },
     });
   }
 
@@ -251,13 +265,18 @@ export class AnnouncementsService {
       throw new BadRequestException('Unsupported target platform.');
     }
     for (const value of [dto.actionUrl, dto.imageUrl]) {
-      if (
-        value !== undefined &&
-        value !== null &&
-        (typeof value !== 'string' ||
-          !value.startsWith('https://') ||
-          value.length > 500)
-      ) {
+      if (value === undefined || value === null) continue;
+      if (typeof value !== 'string' || value.length > 500) {
+        throw new BadRequestException(
+          'Announcement links must be valid HTTPS URLs.',
+        );
+      }
+      try {
+        const parsed = new URL(value);
+        if (parsed.protocol !== 'https:' || !parsed.hostname) {
+          throw new Error('Invalid URL protocol or host.');
+        }
+      } catch {
         throw new BadRequestException(
           'Announcement links must be valid HTTPS URLs.',
         );
