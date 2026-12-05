@@ -317,32 +317,25 @@ describe('PaystackTransfersService', () => {
     global.fetch = fetchMock as any;
 
     try {
-      await expect(
-        service.transfer('user-1', {
+      const error = await service
+        .transfer('user-1', {
           recipientAccount: '0123456789',
           bank: 'Test Bank',
           bankCode: '058',
           amount: 1000,
           pin: '1234',
           idempotencyKey: 'starter-business-payout-123',
-        } as any),
-      ).rejects.toThrow(
+        } as any)
+        .catch((caught) => caught);
+
+      expect(error).toBeInstanceOf(ForbiddenException);
+      expect(error.message).toContain(
         'Your Paystack business account is on the Starter plan',
       );
-      await expect(
-        service.transfer('user-1', {
-          recipientAccount: '0123456789',
-          bank: 'Test Bank',
-          bankCode: '058',
-          amount: 1000,
-          pin: '1234',
-          idempotencyKey: 'starter-business-payout-124',
-        } as any),
-      ).rejects.toBeInstanceOf(ForbiddenException);
       expect(tx.wallet.updateMany).not.toHaveBeenCalled();
       expect(tx.transaction.create).not.toHaveBeenCalled();
       expect(prisma.$transaction).not.toHaveBeenCalled();
-      expect(fetchMock).toHaveBeenCalledTimes(4);
+      expect(fetchMock).toHaveBeenCalledTimes(2);
     } finally {
       global.fetch = originalFetch;
     }
