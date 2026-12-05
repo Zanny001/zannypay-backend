@@ -342,6 +342,7 @@ model User {
   sanctionsScreenings SanctionsScreeningResult[]
   ledgerAccounts LedgerAccount[]
   analyticsEvents AnalyticsEvent[]
+  announcementDismissals AnnouncementDismissal[]
 }
 
 // Backend-persisted saved recipients — previously device-local only
@@ -750,4 +751,51 @@ model PaystackBalanceLedgerEntry {
   @@index([modelResponsible, modelRow])
   @@index([providerCreatedAt])
   @@index([reconciliationStatus, providerCreatedAt])
+}
+
+
+// ==========================================
+// CUSTOMER-FACING ANNOUNCEMENT CENTER
+// Admin-authored campaigns, release notices, and scheduled platform updates.
+// Dismissals are per customer and never mutate the announcement itself.
+// ==========================================
+model Announcement {
+  id               String    @id @default(uuid())
+  title            String    @db.VarChar(90)
+  message          String    @db.VarChar(500)
+  type             String    @default("general")
+  priority         String    @default("normal")
+  status           String    @default("draft")
+  targetPlatform   String    @default("all")
+  startsAt         DateTime?
+  endsAt           DateTime?
+  latestVersion    String?   @db.VarChar(24)
+  minimumVersion   String?   @db.VarChar(24)
+  forceUpdate      Boolean   @default(false)
+  actionLabel      String?   @db.VarChar(32)
+  actionUrl        String?   @db.VarChar(500)
+  imageUrl         String?   @db.VarChar(500)
+  createdBy        String?
+  publishedAt      DateTime?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+  dismissals       AnnouncementDismissal[]
+
+  @@index([status, startsAt, endsAt])
+  @@index([targetPlatform, status])
+  @@index([createdAt])
+}
+
+model AnnouncementDismissal {
+  id             String   @id @default(uuid())
+  announcementId String
+  userId         String
+  dismissedAt    DateTime  @default(now())
+  isDismissed    Boolean   @default(true)
+  snoozedUntil   DateTime?
+  announcement   Announcement @relation(fields: [announcementId], references: [id], onDelete: Cascade)
+  user           User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([announcementId, userId])
+  @@index([userId, dismissedAt])
 }
