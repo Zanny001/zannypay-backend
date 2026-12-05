@@ -113,6 +113,23 @@ describe('AnnouncementsService', () => {
     expect(prisma.announcementDismissal.upsert).toHaveBeenCalled();
   });
 
+
+  it('allows public visitors to dismiss locally without writing a customer record', async () => {
+    prisma.announcement.findUnique.mockResolvedValue({
+      id: 'a1',
+      forceUpdate: false,
+      minimumVersion: null,
+    });
+
+    await expect(
+      service.dismiss(undefined, 'a1', '1.1.2'),
+    ).resolves.toEqual({
+      success: true,
+      persisted: false,
+    });
+    expect(prisma.announcementDismissal.upsert).not.toHaveBeenCalled();
+  });
+
   it('rejects mandatory updates without version thresholds or a download URL', async () => {
     prisma.announcement.findUnique.mockResolvedValue({
       id: 'a1',
