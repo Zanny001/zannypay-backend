@@ -25,7 +25,11 @@ export class CustomerAnnouncementsController {
   constructor(private readonly announcements: AnnouncementsService) {}
 
   @Get('active')
-  active(@Req() req, @Query('platform') platform = 'all', @Query('appVersion') appVersion?: string) {
+  active(
+    @Req() req,
+    @Query('platform') platform = 'all',
+    @Query('appVersion') appVersion?: string,
+  ) {
     const allowed = ['android', 'ios', 'web'];
     return this.announcements.active(
       req.user.userId,
@@ -35,7 +39,11 @@ export class CustomerAnnouncementsController {
   }
 
   @Post(':id/dismiss')
-  dismiss(@Req() req, @Param('id') id: string, @Body() body: { appVersion?: string }) {
+  dismiss(
+    @Req() req,
+    @Param('id') id: string,
+    @Body() body: { appVersion?: string },
+  ) {
     return this.announcements.dismiss(req.user.userId, id, body?.appVersion);
   }
 }
@@ -50,7 +58,9 @@ export class AdminAnnouncementsController {
 
   private assertSuperAdmin(req: any) {
     if (req.user?.role !== 'SUPER_ADMIN') {
-      throw new ForbiddenException('Only Super Admins can manage platform announcements.');
+      throw new ForbiddenException(
+        'Only Super Admins can manage platform announcements.',
+      );
     }
   }
 
@@ -69,14 +79,22 @@ export class AdminAnnouncementsController {
       action: 'ANNOUNCEMENT_CREATED',
       targetType: 'ANNOUNCEMENT',
       targetId: result.id,
-      metadata: { type: result.type, priority: result.priority, status: result.status },
+      metadata: {
+        type: result.type,
+        priority: result.priority,
+        status: result.status,
+      },
       ipAddress: req.ip,
     });
     return result;
   }
 
   @Patch(':id')
-  async update(@Req() req, @Param('id') id: string, @Body() dto: Partial<CreateAnnouncementDto>) {
+  async update(
+    @Req() req,
+    @Param('id') id: string,
+    @Body() dto: Partial<CreateAnnouncementDto>,
+  ) {
     this.assertSuperAdmin(req);
     const result = await this.announcements.update(id, dto);
     await this.audit.record({
