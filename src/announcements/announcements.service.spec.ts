@@ -117,7 +117,11 @@ describe('AnnouncementsService', () => {
     ]);
 
     const missingVersion = await service.active(undefined, 'android');
-    const malformedVersion = await service.active(undefined, 'android', 'not-a-version');
+    const malformedVersion = await service.active(
+      undefined,
+      'android',
+      'not-a-version',
+    );
 
     expect(missingVersion[0].isForcedUpdate).toBe(true);
     expect(malformedVersion[0].isForcedUpdate).toBe(true);
