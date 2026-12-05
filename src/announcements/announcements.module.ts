@@ -1,7 +1,10 @@
 import { Module } from '@nestjs/common';
 import { AdminAuthModule } from '../admin-auth/admin-auth.module';
 import { AdminSecurityModule } from '../admin-security/admin-security.module';
-import { CustomerAnnouncementsController, AdminAnnouncementsController } from './announcements.controller';
+import {
+  AdminAnnouncementsController,
+  CustomerAnnouncementsController,
+} from './announcements.controller';
 import { AnnouncementsService } from './announcements.service';
 
 @Module({
