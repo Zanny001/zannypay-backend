@@ -63,10 +63,22 @@ describe('AnnouncementsService', () => {
         title: 'Update required',
         message: 'Install the current version.',
         type: 'app_update',
-        priority: 'critical',
+        priority: 'low',
         latestVersion: '2.0.0',
         minimumVersion: '1.5.0',
         forceUpdate: true,
+        publishedAt: new Date(),
+        createdAt: new Date(),
+      },
+      {
+        id: 'a2',
+        title: 'General update',
+        message: 'Discover a new feature.',
+        type: 'feature',
+        priority: 'critical',
+        latestVersion: null,
+        minimumVersion: null,
+        forceUpdate: false,
         publishedAt: new Date(),
         createdAt: new Date(),
       },
@@ -74,7 +86,8 @@ describe('AnnouncementsService', () => {
 
     const result = await service.active('user-1', 'android', '1.0.0');
 
-    expect(result).toHaveLength(1);
+    expect(result).toHaveLength(2);
+    expect(result[0].id).toBe('a1');
     expect(result[0].isForcedUpdate).toBe(true);
     expect(prisma.announcement.findMany).toHaveBeenCalledWith(
       expect.objectContaining({
