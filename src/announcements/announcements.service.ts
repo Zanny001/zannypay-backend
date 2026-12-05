@@ -55,10 +55,10 @@ export class AnnouncementsService {
   }
 
   async update(id: string, dto: Partial<CreateAnnouncementDto>) {
-    await this.requireAnnouncement(id);
-    const startsAt = dto.startsAt === undefined ? undefined : dto.startsAt ? new Date(dto.startsAt) : null;
-    const endsAt = dto.endsAt === undefined ? undefined : dto.endsAt ? new Date(dto.endsAt) : null;
-    this.validateSchedule(startsAt ?? undefined, endsAt ?? undefined);
+    const current = await this.requireAnnouncement(id);
+    const startsAt = dto.startsAt === undefined ? current.startsAt : dto.startsAt ? new Date(dto.startsAt) : null;
+    const endsAt = dto.endsAt === undefined ? current.endsAt : dto.endsAt ? new Date(dto.endsAt) : null;
+    this.validateSchedule(startsAt, endsAt);
     return this.prisma.announcement.update({
       where: { id },
       data: { ...dto, startsAt, endsAt },
@@ -72,6 +72,12 @@ export class AnnouncementsService {
     }
     if (item.endsAt && item.endsAt <= new Date()) {
       throw new BadRequestException('An announcement cannot be published with an expiry in the past.');
+    }
+    if (item.type === 'app_update' && !item.actionUrl) {
+      throw new BadRequestException('App update announcements require a verified HTTPS download destination.');
+    }
+    if (item.forceUpdate && (!item.minimumVersion || !item.actionUrl)) {
+      throw new BadRequestException('Mandatory updates require a minimum supported version and a verified HTTPS download destination.');
     }
     return this.prisma.announcement.update({
       where: { id },
