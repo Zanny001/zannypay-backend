@@ -93,9 +93,9 @@ describe('AnnouncementsService', () => {
       minimumVersion: '1.5.0',
     });
 
-    await expect(service.dismiss('user-1', 'a1', '1.0.0')).rejects.toBeInstanceOf(
-      BadRequestException,
-    );
+    await expect(
+      service.dismiss('user-1', 'a1', '1.0.0'),
+    ).rejects.toBeInstanceOf(BadRequestException);
     expect(prisma.announcementDismissal.upsert).not.toHaveBeenCalled();
   });
 
