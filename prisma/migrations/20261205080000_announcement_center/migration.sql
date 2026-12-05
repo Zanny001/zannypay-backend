@@ -39,3 +39,13 @@ CREATE INDEX "Announcement_createdAt_idx"
   ON "Announcement"("createdAt");
 CREATE INDEX "AnnouncementDismissal_userId_dismissedAt_idx"
   ON "AnnouncementDismissal"("userId", "dismissedAt");
+
+ALTER TABLE "AnnouncementDismissal"
+  ADD CONSTRAINT "AnnouncementDismissal_announcementId_fkey"
+  FOREIGN KEY ("announcementId") REFERENCES "Announcement"("id")
+  ON DELETE CASCADE ON UPDATE CASCADE;
+
+ALTER TABLE "AnnouncementDismissal"
+  ADD CONSTRAINT "AnnouncementDismissal_userId_fkey"
+  FOREIGN KEY ("userId") REFERENCES "User"("id")
+  ON DELETE CASCADE ON UPDATE CASCADE;
