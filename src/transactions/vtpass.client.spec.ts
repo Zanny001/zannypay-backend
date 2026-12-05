@@ -87,12 +87,18 @@ describe('VtpassClient', () => {
     });
     (global.fetch as jest.Mock).mockResolvedValue({
       ok: true,
-      json: async () => ({ code: '000', content: { transactions: { status: 'delivered' } } }),
+      json: async () => ({
+        code: '000',
+        content: { transactions: { status: 'delivered' } },
+      }),
     });
 
     const client = new VtpassClient();
     expect(client.isPurchaseEnabled()).toBe(true);
-    await client.purchase({ request_id: '202612041200ABCDEF1234', serviceID: 'mtn' });
+    await client.purchase({
+      request_id: '202612041200ABCDEF1234',
+      serviceID: 'mtn',
+    });
 
     expect(global.fetch).toHaveBeenCalledWith(
       'https://sandbox.vtpass.com/api/pay',

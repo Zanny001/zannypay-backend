@@ -500,8 +500,7 @@ export class PaystackTransfersService {
       typeof recipientCode !== 'string'
     ) {
       throw new ServiceUnavailableException(
-        recipientMessage ||
-          'Paystack could not prepare this bank recipient.',
+        recipientMessage || 'Paystack could not prepare this bank recipient.',
       );
     }
 
@@ -515,7 +514,7 @@ export class PaystackTransfersService {
           // commit/rollback and prevents a new payout slipping past a concurrent
           // velocity/daily-limit evaluation.
           if (typeof tx.$queryRaw === 'function') {
-            await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${userId}))`;
+            await tx.$queryRaw`WITH lock_result AS MATERIALIZED (SELECT pg_advisory_xact_lock(hashtext(${userId}))) SELECT 1 AS locked FROM lock_result`;
           }
           const freshSender = await tx.user.findUnique({
             where: { id: userId },
@@ -1121,7 +1120,7 @@ export class PaystackTransfersService {
     return this.prisma.$transaction(async (tx) => {
       // These locks are mandatory: if the database cannot acquire them,
       // the transaction throws and the callback fails closed.
-      await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${candidate.userId}))`;
+      await tx.$queryRaw`WITH lock_result AS MATERIALIZED (SELECT pg_advisory_xact_lock(hashtext(${candidate.userId}))) SELECT 1 AS locked FROM lock_result`;
       // Also lock the actual rows that carry the fraud/freeze controls.
       // The advisory lock coordinates payout reservations, but admin flag
       // and freeze actions do not take that advisory lock. FOR UPDATE makes

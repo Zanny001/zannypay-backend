@@ -739,11 +739,15 @@ describe('VtpassPaymentsService', () => {
 
       await expect(
         service.purchase('user-1', { ...dto, phone: '08022222222' }),
-      ).rejects.toThrow('This idempotency key was already used for a different bill purchase.');
+      ).rejects.toThrow(
+        'This idempotency key was already used for a different bill purchase.',
+      );
 
       await expect(
         service.purchase('user-1', { ...dto, customerType: 'postpaid' }),
-      ).rejects.toThrow('This idempotency key was already used for a different bill purchase.');
+      ).rejects.toThrow(
+        'This idempotency key was already used for a different bill purchase.',
+      );
 
       expect(vtpass.purchase).not.toHaveBeenCalled();
     } finally {
@@ -751,7 +755,6 @@ describe('VtpassPaymentsService', () => {
       else process.env.JWT_SECRET = previousSecret;
     }
   });
-
 
   it('recovers a pending bill transaction by the original idempotency key', async () => {
     const checkedAt = new Date();
