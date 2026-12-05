@@ -16,7 +16,7 @@ const PRIORITY: Record<string, number> = {
 function versionParts(value?: string | null): number[] {
   if (!value) return [];
   const normalized = value.trim().replace(/^v/i, '');
-  if (!/^\\d+(?:\\.\\d+){0,3}$/.test(normalized)) return [];
+  if (!/^\d+(?:\.\d+){0,3}$/.test(normalized)) return [];
   const parts = normalized.split('.').map((part) => Number(part));
   return parts.every(Number.isSafeInteger) ? parts : [];
 }
