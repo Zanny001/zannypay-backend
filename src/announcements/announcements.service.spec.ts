@@ -99,6 +99,30 @@ describe('AnnouncementsService', () => {
     );
   });
 
+  it('shows version-targeted announcements when the client version is missing or malformed', async () => {
+    prisma.announcementDismissal.findMany.mockResolvedValue([]);
+    prisma.announcement.findMany.mockResolvedValue([
+      {
+        id: 'a-versioned',
+        title: 'Update available',
+        message: 'Install the latest version.',
+        type: 'app_update',
+        priority: 'normal',
+        latestVersion: '2.0.0',
+        minimumVersion: '1.5.0',
+        forceUpdate: true,
+        publishedAt: new Date(),
+        createdAt: new Date(),
+      },
+    ]);
+
+    const missingVersion = await service.active(undefined, 'android');
+    const malformedVersion = await service.active(undefined, 'android', 'not-a-version');
+
+    expect(missingVersion[0].isForcedUpdate).toBe(true);
+    expect(malformedVersion[0].isForcedUpdate).toBe(true);
+  });
+
   it('does not allow a customer below the minimum version to dismiss a mandatory update', async () => {
     prisma.announcement.findUnique.mockResolvedValue({
       id: 'a1',
