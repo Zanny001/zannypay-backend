@@ -10,6 +10,7 @@ import {
   Req,
   UseGuards,
 } from '@nestjs/common';
+import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { AdminJwtAuthGuard } from '../admin-auth/admin-jwt-auth.guard';
 import { Require2faGuard } from '../admin-auth/require-2fa.guard';
 import { StepUpGuard } from '../admin-auth/step-up.guard';
@@ -43,6 +44,21 @@ export class CustomerAnnouncementsController {
     @Body() body: { appVersion?: string },
   ) {
     return this.announcements.dismiss(req.user?.userId, id, body?.appVersion);
+  }
+
+  @Post(':id/snooze')
+  @UseGuards(JwtAuthGuard)
+  snooze(
+    @Req() req,
+    @Param('id') id: string,
+    @Body() body: { appVersion?: string; hours?: number },
+  ) {
+    return this.announcements.snooze(
+      req.user.userId,
+      id,
+      body?.appVersion,
+      body?.hours ?? 24,
+    );
   }
 }
 
