@@ -790,7 +790,9 @@ model AnnouncementDismissal {
   id             String   @id @default(uuid())
   announcementId String
   userId         String
-  dismissedAt    DateTime @default(now())
+  dismissedAt    DateTime  @default(now())
+  isDismissed    Boolean   @default(true)
+  snoozedUntil   DateTime?
   announcement   Announcement @relation(fields: [announcementId], references: [id], onDelete: Cascade)
   user           User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
