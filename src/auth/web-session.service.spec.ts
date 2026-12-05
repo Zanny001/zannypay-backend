@@ -48,6 +48,10 @@ describe('WebSessionService', () => {
     expect(tx.webSession.create.mock.calls[0][0].data.tokenHash).not.toBe(
       result.token,
     );
+    expect(prisma.$transaction).toHaveBeenCalledWith(expect.any(Function), {
+      maxWait: 10_000,
+      timeout: 15_000,
+    });
   });
 
   it('rejects browser session creation if the PIN changed after initial login verification', async () => {
