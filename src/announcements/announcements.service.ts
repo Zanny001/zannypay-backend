@@ -75,11 +75,11 @@ export class AnnouncementsService {
     if (item.endsAt && item.endsAt <= new Date()) {
       throw new BadRequestException('An announcement cannot be published with an expiry in the past.');
     }
-    if (item.type === 'app_update' && !item.actionUrl) {
-      throw new BadRequestException('App update announcements require a verified HTTPS download destination.');
+    if (item.type === 'app_update' && (!item.latestVersion || !item.actionUrl)) {
+      throw new BadRequestException('App update announcements require a latest version and a verified HTTPS download destination.');
     }
-    if (item.forceUpdate && (!item.minimumVersion || !item.actionUrl)) {
-      throw new BadRequestException('Mandatory updates require a minimum supported version and a verified HTTPS download destination.');
+    if (item.forceUpdate && (!item.latestVersion || !item.minimumVersion || !item.actionUrl)) {
+      throw new BadRequestException('Mandatory updates require latest and minimum supported versions plus a verified HTTPS download destination.');
     }
     return this.prisma.announcement.update({
       where: { id },
@@ -195,7 +195,7 @@ export class AnnouncementsService {
       }
     }
     for (const version of [dto.latestVersion, dto.minimumVersion]) {
-      if (version !== undefined && version !== null && (typeof version !== 'string' || !/^\\d+(?:\\.\\d+){0,3}$/.test(version))) {
+      if (version !== undefined && version !== null && (typeof version !== 'string' || !/^\d+(?:\.\d+){0,3}$/.test(version))) {
         throw new BadRequestException('App versions must use numeric semantic version format, for example 1.2.0.');
       }
     }
