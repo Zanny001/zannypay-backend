@@ -53,3 +53,8 @@ ALTER TABLE "AnnouncementDismissal"
   ADD CONSTRAINT "AnnouncementDismissal_userId_fkey"
   FOREIGN KEY ("userId") REFERENCES "User"("id")
   ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- Keep the announcement tables closed to direct Supabase API roles.
+-- The trusted NestJS backend uses the table-owning postgres role.
+ALTER TABLE "Announcement" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "AnnouncementDismissal" ENABLE ROW LEVEL SECURITY;
