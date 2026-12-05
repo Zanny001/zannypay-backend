@@ -497,14 +497,17 @@ export class AdminAuthService {
       where: { id: adminId },
       select: { photoUrl: true },
     });
-    if (!admin?.photoUrl) throw new NotFoundException('Profile image not found.');
+    if (!admin?.photoUrl)
+      throw new NotFoundException('Profile image not found.');
 
     const key = `admin-avatars/${adminId}/${filename}`;
     let parsed: URL;
     try {
       parsed = new URL(admin.photoUrl);
     } catch {
-      throw new NotFoundException('Profile image is not stored in object storage.');
+      throw new NotFoundException(
+        'Profile image is not stored in object storage.',
+      );
     }
     if (!parsed.pathname.endsWith(`/${key}`)) {
       throw new NotFoundException('Profile image not found.');
