@@ -26,6 +26,8 @@ CREATE TABLE "AnnouncementDismissal" (
   "announcementId" TEXT NOT NULL,
   "userId" TEXT NOT NULL,
   "dismissedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  "isDismissed" BOOLEAN NOT NULL DEFAULT true,
+  "snoozedUntil" TIMESTAMP(3),
   CONSTRAINT "AnnouncementDismissal_pkey" PRIMARY KEY ("id")
 );
 
@@ -39,6 +41,8 @@ CREATE INDEX "Announcement_createdAt_idx"
   ON "Announcement"("createdAt");
 CREATE INDEX "AnnouncementDismissal_userId_dismissedAt_idx"
   ON "AnnouncementDismissal"("userId", "dismissedAt");
+CREATE INDEX "AnnouncementDismissal_snoozedUntil_idx"
+  ON "AnnouncementDismissal"("snoozedUntil");
 
 ALTER TABLE "AnnouncementDismissal"
   ADD CONSTRAINT "AnnouncementDismissal_announcementId_fkey"
