@@ -14,10 +14,14 @@ import { StorageService } from './storage.service';
 import { AdminJwtAuthGuard } from '../admin-auth/admin-jwt-auth.guard';
 import { Require2faGuard } from '../admin-auth/require-2fa.guard';
 import { AdminIpAllowlistGuard } from '../admin-security/admin-ip-allowlist.guard';
+import { AuditLogService } from '../audit-log/audit-log.service';
 
 @Controller('storage')
 export class StorageController {
-  constructor(private readonly storageService: StorageService) {}
+  constructor(
+    private readonly storageService: StorageService,
+    private readonly audit: AuditLogService,
+  ) {}
 
   @UseGuards(AdminIpAllowlistGuard, AdminJwtAuthGuard, Require2faGuard)
   @Post('admin-campaign-presigned-upload')
@@ -48,11 +52,20 @@ export class StorageController {
     if (driver !== 's3' && driver !== 'local') {
       throw new ServiceUnavailableException('Configure S3 or local object storage before uploading campaign media. HTTPS media URLs can still be used.');
     }
-    return this.storageService.createPresignedUpload(
+    const upload = await this.storageService.createPresignedUpload(
       `campaign-assets/${req.user.adminId}`,
       body.contentType,
       body.contentLength,
     );
+    await this.audit.record({
+      adminId: req.user.adminId,
+      action: 'CAMPAIGN_MEDIA_UPLOAD_AUTHORIZED',
+      targetType: 'CAMPAIGN_MEDIA',
+      targetId: upload.key,
+      metadata: { contentType: body.contentType, contentLength: body.contentLength, method: upload.method },
+      ipAddress: req.ip,
+    });
+    return upload;
   }
 
   // Any authenticated customer can request an upload slot for their own
