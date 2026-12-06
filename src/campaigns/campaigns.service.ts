@@ -262,6 +262,9 @@ export class CampaignsService {
     if (!current || current.channel !== 'APPROVED_BUSINESS' || current.merchantProfile?.ownerUserId !== userId) {
       throw new NotFoundException('Merchant campaign submission not found.');
     }
+    if (current.merchantProfile.status !== MerchantStatus.APPROVED) {
+      throw new ForbiddenException('Suspended or unapproved merchants cannot update campaign submissions.');
+    }
     if (current.status !== CampaignStatus.DRAFT && current.status !== CampaignStatus.REJECTED) {
       throw new BadRequestException('Only a campaign returned for changes can be edited and resubmitted.');
     }
