@@ -63,7 +63,7 @@ export class CampaignsService {
     const now = new Date();
     const campaigns = await this.prisma.campaign.findMany({
       where: {
-        status: { in: [CampaignStatus.PUBLISHED, CampaignStatus.SCHEDULED] },
+        status: CampaignStatus.PUBLISHED,
         targetPlatform: { in: ['all', platform] },
         OR: [{ startsAt: null }, { startsAt: { lte: now } }],
         AND: [
