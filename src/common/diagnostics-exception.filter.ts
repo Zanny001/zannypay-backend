@@ -6,9 +6,12 @@ import {
   HttpStatus,
 } from '@nestjs/common';
 import { Request, Response } from 'express';
+import { AnalyticsService, ANALYTICS_EVENTS } from '../analytics/analytics.service';
 
 @Catch()
 export class DiagnosticsExceptionFilter implements ExceptionFilter {
+  constructor(private readonly analytics?: AnalyticsService) {}
+
   catch(exception: unknown, host: ArgumentsHost): void {
     const http = host.switchToHttp();
     const request = http.getRequest<
@@ -44,6 +47,25 @@ export class DiagnosticsExceptionFilter implements ExceptionFilter {
         timestamp: new Date().toISOString(),
       }),
     );
+
+    if (this.analytics) {
+      const stackTrace =
+        exception instanceof Error && exception.stack
+          ? exception.stack.split('\\n').slice(1).join('\\n').slice(0, 4000)
+          : '';
+      void this.analytics.track(ANALYTICS_EVENTS.API_FAULT, {
+        platform: 'backend',
+        properties: {
+          requestId,
+          method: request.method,
+          path: request.path,
+          screen: request.clientScreen || 'unknown',
+          statusCode: status,
+          errorName: exception instanceof Error ? exception.name : 'UnknownError',
+          stackTrace,
+        },
+      });
+    }
 
     if (response.headersSent) return;
     response.status(status).json({
