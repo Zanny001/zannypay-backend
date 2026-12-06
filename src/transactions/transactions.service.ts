@@ -122,6 +122,33 @@ export class TransactionsService {
     });
   }
 
+  // Isolate post-commit work from the financial result. A failure here is
+  // recorded for operators, but never changes a committed transaction into
+  // an apparent client-side failure.
+  private async runPostCommitTask(
+    task: string,
+    action: () => Promise<unknown>,
+  ): Promise<void> {
+    try {
+      await action();
+    } catch (error) {
+      const errorName = error instanceof Error ? error.name : 'UnknownError';
+      const stackTrace =
+        error instanceof Error && error.stack
+          ? error.stack.split('\n').slice(1).join('\n').slice(0, 4000)
+          : '';
+      console.error(
+        JSON.stringify({
+          event: 'post_commit_task_fault',
+          task,
+          errorName,
+          stackTrace,
+          timestamp: new Date().toISOString(),
+        }),
+      );
+    }
+  }
+
   // Idempotency check: if the caller already sent this exact key before
   // (a network retry, or the mobile app's offline-sync queue replaying a
   // queued request), return the transaction that request already created
@@ -146,10 +173,25 @@ export class TransactionsService {
   private async recoverFromDuplicateIdempotencyKey(
     userId: string,
     idempotencyKey: string,
+    expected?: { amount: number; recipientAccount: string },
   ) {
     const existing = await this.prisma.transaction.findFirst({
       where: { userId, idempotencyKey },
     });
+    // Transfer replays must match their financial details. Bill and airtime
+    // purchase recovery use this helper without transfer-specific fields.
+    if (
+      existing &&
+      expected &&
+      (existing.type !== 'debit' ||
+        existing.category !== 'transfer' ||
+        Number(existing.amount) !== Number(expected.amount) ||
+        existing.recipientAccount !== expected.recipientAccount)
+    ) {
+      throw new BadRequestException(
+        'This transfer request key was already used for different details. Check your transaction history before trying again.',
+      );
+    }
     if (existing) return existing;
     throw new BadRequestException(
       'Duplicate request could not be reconciled. Please try again.',
@@ -173,8 +215,19 @@ export class TransactionsService {
       userId,
       idempotencyKey,
     );
-    if (existing)
+    if (existing) {
+      if (
+        existing.type !== 'debit' ||
+        existing.category !== 'transfer' ||
+        Number(existing.amount) !== Number(amount) ||
+        existing.recipientAccount !== recipientAccount
+      ) {
+        throw new BadRequestException(
+          'This transfer request key was already used for different details. Start a new transfer only after checking your transaction history.',
+        );
+      }
       return { success: true, transactionId: existing.id, replayed: true };
+    }
 
     let result;
     try {
@@ -305,22 +358,6 @@ export class TransactionsService {
             },
           );
 
-          this.mailerService
-            .sendMail({
-              to: sender.email,
-              subject: 'Debit Alert: ZannyPay Transfer 💸',
-              html: `<div style="font-family:sans-serif; padding: 20px;"><h2>Transfer Successful</h2><p>You sent <strong>NGN ${amount}</strong> to ${recipient.name} (${recipientAccount}).</p><p>Note: ${note || 'None'}</p><p>Reference: ${senderTx.reference}</p></div>`,
-            })
-            .catch(console.error);
-
-          this.mailerService
-            .sendMail({
-              to: recipient.email,
-              subject: 'Credit Alert: ZannyPay Transfer 🎉',
-              html: `<div style="font-family:sans-serif; padding: 20px;"><h2>Funds Received!</h2><p>You received <strong>NGN ${amount}</strong> from ${sender.name}.</p><p>Note: ${note || 'None'}</p></div>`,
-            })
-            .catch(console.error);
-
           return {
             success: true,
             transactionId: senderTx.id,
@@ -329,6 +366,9 @@ export class TransactionsService {
             recipientId: recipient.id,
             recipientName: recipient.name,
             senderName: sender.name,
+            senderEmail: sender.email,
+            recipientEmail: recipient.email,
+            senderReference: senderTx.reference,
           };
         } else {
           throw new ServiceUnavailableException(
@@ -341,48 +381,68 @@ export class TransactionsService {
         const recovered = await this.recoverFromDuplicateIdempotencyKey(
           userId,
           idempotencyKey,
+          { amount, recipientAccount },
         );
         return { success: true, transactionId: recovered.id, replayed: true };
       }
       throw error;
     }
 
-    // Fraud/velocity rules run against the sender's debit leg, after the
-    // transfer has committed — see runFraudCheck() above for why this sits
-    // outside the $transaction block.
-    await this.runFraudCheck(result.senderTx);
-
-    // Same principle as runFraudCheck: notifications/push and the
-    // beneficiary "last paid" bookkeeping are both best-effort side
-    // effects that must never hold open, or roll back, the transaction
-    // that already committed — so they run out here too, after the fact,
-    // each wrapped so a failure in one never blocks the other or the
-    // response back to the client.
-    await this.notifications.create(
-      userId,
-      'transfer_sent',
-      'Money sent',
-      `You sent ${formatNaira(amount)} to ${result.recipientName}.`,
-      { transactionId: result.transactionId, amount },
-    );
-    if (result.isInternal && result.recipientId) {
-      await this.notifications.create(
-        result.recipientId,
-        'transfer_received',
-        'Money received',
-        `You received ${formatNaira(amount)} from ${result.senderName}.`,
-        { transactionId: result.transactionId, amount },
+    // The money movement is already committed. All follow-up work is
+    // best-effort and isolated so a failed email/push/analytics call can
+    // never make the client believe the transfer failed and retry it.
+    // Email delivery is also post-commit: never hold a database transaction
+    // open while waiting on SMTP, and never let mail failure change a committed
+    // wallet transfer into a client-visible failure.
+    if (result.isInternal) {
+      await this.runPostCommitTask('transfer_sender_email', () =>
+        this.mailerService.sendMail({
+          to: result.senderEmail,
+          subject: 'Debit Alert: ZannyPay Transfer',
+          html: `<div style="font-family:sans-serif; padding: 20px;"><h2>Transfer Successful</h2><p>You sent <strong>NGN ${amount}</strong> to ${result.recipientName} (${recipientAccount}).</p><p>Note: ${note || 'None'}</p><p>Reference: ${result.senderReference}</p></div>`,
+        }),
+      );
+      await this.runPostCommitTask('transfer_recipient_email', () =>
+        this.mailerService.sendMail({
+          to: result.recipientEmail,
+          subject: 'Credit Alert: ZannyPay Transfer',
+          html: `<div style="font-family:sans-serif; padding: 20px;"><h2>Funds Received!</h2><p>You received <strong>NGN ${amount}</strong> from ${result.senderName}.</p><p>Note: ${note || 'None'}</p></div>`,
+        }),
       );
     }
-    await this.beneficiariesService.recordPaymentIfSaved(
-      userId,
-      recipientAccount,
-    );
 
-    await this.analyticsService.track(ANALYTICS_EVENTS.TRANSFER_COMPLETED, {
-      userId,
-      properties: { amount, isInternal: result.isInternal },
-    });
+    await this.runPostCommitTask('transfer_fraud_check', () =>
+      this.runFraudCheck(result.senderTx),
+    );
+    await this.runPostCommitTask('transfer_sender_notification', () =>
+      this.notifications.create(
+        userId,
+        'transfer_sent',
+        'Money sent',
+        `You sent ${formatNaira(amount)} to ${result.recipientName}.`,
+        { transactionId: result.transactionId, amount },
+      ),
+    );
+    if (result.isInternal && result.recipientId) {
+      await this.runPostCommitTask('transfer_recipient_notification', () =>
+        this.notifications.create(
+          result.recipientId,
+          'transfer_received',
+          'Money received',
+          `You received ${formatNaira(amount)} from ${result.senderName}.`,
+          { transactionId: result.transactionId, amount },
+        ),
+      );
+    }
+    await this.runPostCommitTask('transfer_beneficiary_bookkeeping', () =>
+      this.beneficiariesService.recordPaymentIfSaved(userId, recipientAccount),
+    );
+    await this.runPostCommitTask('transfer_analytics', () =>
+      this.analyticsService.track(ANALYTICS_EVENTS.TRANSFER_COMPLETED, {
+        userId,
+        properties: { amount, isInternal: result.isInternal },
+      }),
+    );
 
     return { success: true, transactionId: result.transactionId };
   }
