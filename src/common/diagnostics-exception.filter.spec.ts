@@ -25,7 +25,9 @@ describe('DiagnosticsExceptionFilter', () => {
         getResponse: () => response,
       }),
     } as any;
-    const log = jest.spyOn(console, 'error').mockImplementation(() => undefined);
+    const log = jest
+      .spyOn(console, 'error')
+      .mockImplementation(() => undefined);
 
     new DiagnosticsExceptionFilter().catch(
       new BadRequestException('Invalid transfer request'),
