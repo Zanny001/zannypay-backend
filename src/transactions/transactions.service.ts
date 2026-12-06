@@ -351,22 +351,6 @@ export class TransactionsService {
             },
           );
 
-          this.mailerService
-            .sendMail({
-              to: sender.email,
-              subject: 'Debit Alert: ZannyPay Transfer 💸',
-              html: `<div style="font-family:sans-serif; padding: 20px;"><h2>Transfer Successful</h2><p>You sent <strong>NGN ${amount}</strong> to ${recipient.name} (${recipientAccount}).</p><p>Note: ${note || 'None'}</p><p>Reference: ${senderTx.reference}</p></div>`,
-            })
-            .catch(console.error);
-
-          this.mailerService
-            .sendMail({
-              to: recipient.email,
-              subject: 'Credit Alert: ZannyPay Transfer 🎉',
-              html: `<div style="font-family:sans-serif; padding: 20px;"><h2>Funds Received!</h2><p>You received <strong>NGN ${amount}</strong> from ${sender.name}.</p><p>Note: ${note || 'None'}</p></div>`,
-            })
-            .catch(console.error);
-
           return {
             success: true,
             transactionId: senderTx.id,
@@ -375,6 +359,9 @@ export class TransactionsService {
             recipientId: recipient.id,
             recipientName: recipient.name,
             senderName: sender.name,
+            senderEmail: sender.email,
+            recipientEmail: recipient.email,
+            senderReference: senderTx.reference,
           };
         } else {
           throw new ServiceUnavailableException(
@@ -397,6 +384,26 @@ export class TransactionsService {
     // The money movement is already committed. All follow-up work is
     // best-effort and isolated so a failed email/push/analytics call can
     // never make the client believe the transfer failed and retry it.
+    // Email delivery is also post-commit: never hold a database transaction
+    // open while waiting on SMTP, and never let mail failure change a committed
+    // wallet transfer into a client-visible failure.
+    if (result.isInternal) {
+      await this.runPostCommitTask('transfer_sender_email', () =>
+        this.mailerService.sendMail({
+          to: result.senderEmail,
+          subject: 'Debit Alert: ZannyPay Transfer',
+          html: `<div style="font-family:sans-serif; padding: 20px;"><h2>Transfer Successful</h2><p>You sent <strong>NGN ${amount}</strong> to ${result.recipientName} (${recipientAccount}).</p><p>Note: ${note || 'None'}</p><p>Reference: ${result.senderReference}</p></div>`,
+        }),
+      );
+      await this.runPostCommitTask('transfer_recipient_email', () =>
+        this.mailerService.sendMail({
+          to: result.recipientEmail,
+          subject: 'Credit Alert: ZannyPay Transfer',
+          html: `<div style="font-family:sans-serif; padding: 20px;"><h2>Funds Received!</h2><p>You received <strong>NGN ${amount}</strong> from ${result.senderName}.</p><p>Note: ${note || 'None'}</p></div>`,
+        }),
+      );
+    }
+
     await this.runPostCommitTask('transfer_fraud_check', () =>
       this.runFraudCheck(result.senderTx),
     );
