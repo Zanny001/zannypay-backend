@@ -34,12 +34,12 @@ const PROTECTED_PAGE_KEYS = new Set([
 export class CampaignsService {
   constructor(private readonly prisma: PrismaService) {}
 
-  @Cron('*/5 * * * *')
+  @Cron('* * * * *')
   async refreshCampaignStatuses() {
     const now = new Date();
     await this.prisma.campaign.updateMany({
       where: {
-        status: { in: [CampaignStatus.PUBLISHED, CampaignStatus.SCHEDULED] },
+        status: CampaignStatus.PUBLISHED,
         endsAt: { lte: now },
       },
       data: { status: CampaignStatus.EXPIRED },
