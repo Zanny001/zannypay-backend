@@ -261,6 +261,32 @@ export class StorageService {
   saveLocalUploadBody(key: string, dataUri: string): string {
     const decoded = this.decodeDataUri(dataUri);
     if (!decoded) throw new Error('Body must be a base64 data URI.');
-    return this.putToLocalDisk(decodeURIComponent(key), decoded.buffer);
+    const normalizedKey = decodeURIComponent(key).replace(/\\/g, '/');
+    const allowedPrefixes = [
+      'avatars/', 'chat-attachments/', 'kyc-documents/',
+      'admin-avatars/', 'campaign-assets/',
+    ];
+    if (
+      normalizedKey.startsWith('/') ||
+      normalizedKey.split('/').some((segment) => !segment || segment === '.' || segment === '..') ||
+      !allowedPrefixes.some((prefix) => normalizedKey.startsWith(prefix))
+    ) {
+      throw new Error('Invalid local upload object key.');
+    }
+    if (normalizedKey.startsWith('campaign-assets/')) {
+      const allowedTypes = [
+        'image/jpeg', 'image/png', 'image/webp', 'image/avif',
+        'video/mp4', 'video/webm',
+      ];
+      if (!allowedTypes.includes(decoded.contentType) || decoded.buffer.length > 4 * 1024 * 1024) {
+        throw new Error('Campaign media type or local upload size is not allowed.');
+      }
+    }
+    const root = path.resolve(this.localUploadsDir);
+    const target = path.resolve(root, normalizedKey);
+    if (!target.startsWith(root + path.sep)) {
+      throw new Error('Invalid local upload destination.');
+    }
+    return this.putToLocalDisk(normalizedKey, decoded.buffer);
   }
 }
