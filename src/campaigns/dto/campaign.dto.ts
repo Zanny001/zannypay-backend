@@ -54,6 +54,14 @@ export class CampaignAssetDto {
 }
 
 export class CreateCampaignDto {
+  @IsOptional()
+  @IsIn(['ZANNYPAY', 'APPROVED_BUSINESS'])
+  channel?: string;
+
+  @IsOptional()
+  @IsUUID()
+  merchantProfileId?: string;
+
   @IsString()
   @MaxLength(100)
   title: string;
@@ -139,8 +147,9 @@ export class CreateCampaignDto {
 }
 
 export class CreateMerchantProfileDto {
+  @IsOptional()
   @IsUUID()
-  ownerUserId: string;
+  ownerUserId?: string;
 
   @IsString()
   @MaxLength(120)
