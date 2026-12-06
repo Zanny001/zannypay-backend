@@ -564,7 +564,7 @@ export class CampaignsService {
       let parsed: URL;
       try { parsed = new URL(asset.url); } catch { throw new BadRequestException('Campaign assets must use HTTPS URLs.'); }
       if (parsed.protocol !== 'https:') throw new BadRequestException('Campaign assets must use HTTPS URLs.');
-      const allowedMime = asset.kind === 'video' ? ['video/mp4', 'video/webm'] : ['image/jpeg', 'image/png', 'image/webp', 'image/avif'];
+      const allowedMime = asset.kind === 'video' ? ['video/mp4'] : ['image/jpeg', 'image/png', 'image/webp'];
       if (!allowedMime.includes(asset.mimeType)) throw new BadRequestException('Campaign asset MIME type is not allowed for its media kind.');
     }
   }
