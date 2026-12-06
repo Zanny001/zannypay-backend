@@ -47,6 +47,11 @@ export class CampaignsController {
     );
   }
 
+  @Get('merchants/approved')
+  approvedMerchants() {
+    return this.campaigns.approvedMerchants();
+  }
+
   @Post(':id/interactions')
   interaction(
     @Req() req,
@@ -96,6 +101,21 @@ export class AdminCampaignsController {
       ipAddress: req.ip,
     });
     return campaign;
+  }
+
+  @Patch(':id')
+  async update(@Req() req, @Param('id') id: string, @Body() dto: CreateCampaignDto) {
+    this.assertSuperAdmin(req);
+    const result = await this.campaigns.updateAdminCampaign(id, dto);
+    await this.audit.record({
+      adminId: req.user.adminId,
+      action: 'CAMPAIGN_UPDATED',
+      targetType: 'CAMPAIGN',
+      targetId: id,
+      metadata: { presentation: result.presentation, status: result.status },
+      ipAddress: req.ip,
+    });
+    return result;
   }
 
   @Post(':id/review')
