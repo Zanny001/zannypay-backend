@@ -252,7 +252,7 @@ export class AdminCampaignsController {
       action: 'MERCHANT_LISTING_REVIEWED',
       targetType: 'MERCHANT_LISTING',
       targetId: id,
-      metadata: { decision: dto.decision, status: result.status },
+      metadata: { decision: dto.decision, status: result.status, notes: dto.notes?.trim() || null },
       ipAddress: req.ip,
     });
     return result;
