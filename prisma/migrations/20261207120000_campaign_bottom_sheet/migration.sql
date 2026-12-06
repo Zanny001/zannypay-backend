@@ -1,0 +1,1 @@
+ALTER TYPE "CampaignPresentation" ADD VALUE IF NOT EXISTS 'BOTTOM_SHEET';
