@@ -80,4 +80,49 @@ describe('DiagnosticsExceptionFilter', () => {
     expect(response.status).not.toHaveBeenCalled();
     expect(response.json).not.toHaveBeenCalled();
   });
+  it('persists a sanitized API fault for the admin diagnostics feed', () => {
+    const analytics = { track: jest.fn().mockResolvedValue(undefined) };
+    const response = {
+      headersSent: false,
+      status: jest.fn().mockReturnThis(),
+      json: jest.fn(),
+    };
+    const host = {
+      switchToHttp: () => ({
+        getRequest: () => ({
+          requestId: 'zp-api-fault-123456',
+          clientScreen: 'TransferScreen',
+          method: 'POST',
+          path: '/api/v1/wallet/transfer',
+          body: { pin: '4321', accountNumber: '1234567890' },
+        }),
+        getResponse: () => response,
+      }),
+    } as any;
+    jest.spyOn(console, 'error').mockImplementation(() => undefined);
+
+    new DiagnosticsExceptionFilter(analytics as any).catch(
+      new BadRequestException('Transfer rejected'),
+      host,
+    );
+
+    expect(analytics.track).toHaveBeenCalledWith(
+      'api_fault',
+      expect.objectContaining({
+        platform: 'backend',
+        properties: expect.objectContaining({
+          requestId: 'zp-api-fault-123456',
+          screen: 'TransferScreen',
+          method: 'POST',
+          path: '/api/v1/wallet/transfer',
+          statusCode: 400,
+          errorName: 'BadRequestException',
+        }),
+      }),
+    );
+    const properties = analytics.track.mock.calls[0][1].properties;
+    expect(JSON.stringify(properties)).not.toContain('4321');
+    expect(JSON.stringify(properties)).not.toContain('1234567890');
+  });
+
 });
