@@ -5,7 +5,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { CampaignChannel, CampaignInteractionType, CampaignKind, MerchantListingKind, MerchantListingStatus, CampaignPresentation, CampaignStatus, CampaignStyle, MerchantStatus } from '@prisma/client';
+import { CampaignChannel, CampaignInteractionType, CampaignKind, MerchantListingKind, MerchantListingStatus, CampaignPresentation, CampaignReviewDecision, CampaignStatus, CampaignStyle, MerchantStatus } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import {
   CampaignInteractionDto,
