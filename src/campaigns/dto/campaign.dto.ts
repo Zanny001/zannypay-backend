@@ -68,6 +68,10 @@ export class CreateCampaignDto {
   body?: string;
 
   @IsOptional()
+  @IsIn(['ADVERT', 'SALE', 'PROMOTION', 'INFORMATION', 'ANNOUNCEMENT', 'EVENT', 'PRODUCT', 'SERVICE', 'VIDEO', 'TRADE', 'UPDATE'])
+  kind?: string;
+
+  @IsOptional()
   @IsIn(['CINEMATIC', 'BALANCED', 'MINIMAL'])
   style?: string;
 
