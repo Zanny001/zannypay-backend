@@ -37,6 +37,15 @@ Visual styles: Cinematic, Balanced and Minimal.
 
 Presentation formats: Inline, Banner, Carousel, Floating and Immersive. Immersive content opens only after an explicit user action. Floating content is a compact overlay with close and optional minimize controls.
 
+## Marketplace listings
+
+- Approved merchants can submit product and service listings.
+- A Super Admin can also create listings on behalf of an approved external business.
+- Every listing starts in `PENDING_REVIEW` and must be approved before appearing in marketplace discovery.
+- Reviewers can approve, reject or request changes; owners can edit and resubmit returned listings.
+- Approved listings show title, category, optional NGN price, image and an external details/enquiry link.
+- No cart, order, checkout, wallet debit, payment or settlement capability is enabled.
+
 ## Merchant lifecycle
 
 1. A Super Admin creates a merchant profile linked to an existing ZannyPay user.
@@ -63,10 +72,11 @@ Merchant approval is an internal publishing approval, not a guarantee of product
 
 - Customer delivery: `GET /campaigns/placements/:pageKey/:slotKey`
 - Customer interactions: `POST /campaigns/:id/interactions`
-- Marketplace discovery: `GET /campaigns/merchants/approved`
-- Merchant submissions: `GET|POST /campaigns/merchant-submissions` and `PATCH /campaigns/merchant-submissions/:id`
+- Marketplace discovery: `GET /campaigns/merchants/approved` and `GET /campaigns/marketplace/listings`
+- Merchant campaign submissions: `GET|POST /campaigns/merchant-submissions` and `PATCH /campaigns/merchant-submissions/:id`
+- Merchant listings: `GET|POST /campaigns/merchant-listings` and `PATCH /campaigns/merchant-listings/:id`
 - Admin campaign management: `/admin/campaigns`
-- Admin merchant review: `/admin/campaigns/merchants`
+- Admin merchant review and marketplace listings: `/admin/campaigns/merchants` and `/admin/campaigns/listings`
 - Admin media authorization: `POST /storage/admin-campaign-presigned-upload`
 
 All admin actions are audited. Campaign delivery is disabled until a Super Admin explicitly enables it in Experiences Studio.
