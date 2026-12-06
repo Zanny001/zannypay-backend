@@ -61,6 +61,18 @@ export class CampaignsController {
     return this.campaigns.recordInteraction(req.user?.userId, id, dto);
   }
 
+  @Get('merchant-submissions')
+  @UseGuards(JwtAuthGuard)
+  merchantSubmissions(@Req() req) {
+    return this.campaigns.listMerchantSubmissions(req.user.userId);
+  }
+
+  @Patch('merchant-submissions/:id')
+  @UseGuards(JwtAuthGuard)
+  updateMerchantSubmission(@Req() req, @Param('id') id: string, @Body() dto: CreateCampaignDto) {
+    return this.campaigns.updateMerchantCampaign(req.user.userId, id, dto);
+  }
+
   @Post('merchant-submissions')
   @UseGuards(JwtAuthGuard)
   submitMerchantCampaign(@Req() req, @Body() dto: CreateCampaignDto) {
