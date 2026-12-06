@@ -34,6 +34,9 @@ export class DiagnosticsExceptionFilter implements ExceptionFilter {
         ? payload
         : (payload as { message?: string | string[] }).message;
     const requestId = request.requestId || 'unavailable';
+    const route =
+      (request as Request & { route?: { path?: string } }).route?.path ||
+      'unmatched_route';
 
     // Deliberately omit request bodies, headers, query values, and exception
     // messages: they can contain financial identifiers or user-supplied data.
@@ -48,7 +51,7 @@ export class DiagnosticsExceptionFilter implements ExceptionFilter {
         event: 'api_fault',
         requestId,
         method: request.method,
-        path: request.path,
+        path: route,
         screen: request.clientScreen || 'unknown',
         statusCode: status,
         errorName,
