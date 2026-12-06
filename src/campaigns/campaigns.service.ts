@@ -173,6 +173,8 @@ export class CampaignsService {
   }
 
   async createMerchantProfile(adminId: string, dto: CreateMerchantProfileDto) {
+    const owner = await this.prisma.user.findUnique({ where: { id: dto.ownerUserId }, select: { id: true } });
+    if (!owner) throw new BadRequestException('The merchant owner must have an existing ZannyPay customer account.');
     const profile = await this.prisma.merchantProfile.create({
       data: {
         ownerUserId: dto.ownerUserId,
