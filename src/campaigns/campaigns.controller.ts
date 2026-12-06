@@ -215,6 +215,22 @@ export class AdminCampaignsController {
     return result;
   }
 
+  @Post('merchants/:id/suspend')
+  @UseGuards(StepUpGuard)
+  async suspendMerchant(@Req() req, @Param('id') id: string) {
+    this.assertSuperAdmin(req);
+    const result = await this.campaigns.suspendMerchant(id);
+    await this.audit.record({
+      adminId: req.user.adminId,
+      action: 'MERCHANT_PROFILE_SUSPENDED',
+      targetType: 'MERCHANT_PROFILE',
+      targetId: id,
+      metadata: { status: result.status },
+      ipAddress: req.ip,
+    });
+    return result;
+  }
+
   @Post('merchants/:id/reject')
   @UseGuards(StepUpGuard)
   async rejectMerchant(@Req() req, @Param('id') id: string) {
