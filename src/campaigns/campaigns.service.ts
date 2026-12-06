@@ -351,6 +351,7 @@ export class CampaignsService {
           startsAt: dto.startsAt ? new Date(dto.startsAt) : null,
           endsAt: dto.endsAt ? new Date(dto.endsAt) : null,
           actionLabel: dto.actionLabel, actionUrl: dto.actionUrl,
+          status: CampaignStatus.DRAFT,
           placements: { create: dto.placements.map((placement) => ({ pageKey: placement.pageKey, slotKey: placement.slotKey, platform: placement.platform || 'all' })) },
           assets: { create: (dto.assets || []).map((asset) => ({ kind: asset.kind, url: asset.url, mimeType: asset.mimeType, altText: asset.altText, sortOrder: asset.sortOrder ?? 0 })) },
         },
