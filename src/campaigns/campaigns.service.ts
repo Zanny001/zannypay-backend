@@ -66,7 +66,13 @@ export class CampaignsService {
         status: { in: [CampaignStatus.PUBLISHED, CampaignStatus.SCHEDULED] },
         targetPlatform: { in: ['all', platform] },
         OR: [{ startsAt: null }, { startsAt: { lte: now } }],
-        AND: [{ OR: [{ endsAt: null }, { endsAt: { gt: now } }] }],
+        AND: [
+          { OR: [{ endsAt: null }, { endsAt: { gt: now } }] },
+          { OR: [
+            { channel: 'ZANNYPAY' },
+            { channel: 'APPROVED_BUSINESS', merchantProfile: { is: { status: MerchantStatus.APPROVED } } },
+          ] },
+        ],
         placements: { some: { pageKey, slotKey, enabled: true, platform: { in: ['all', platform] } } },
       },
       select: {
@@ -189,6 +195,18 @@ export class CampaignsService {
       include: { campaigns: { select: { id: true, title: true, status: true } } },
       orderBy: [{ createdAt: 'desc' }],
       take: 200,
+    });
+  }
+
+  async suspendMerchant(id: string) {
+    const profile = await this.prisma.merchantProfile.findUnique({ where: { id } });
+    if (!profile) throw new NotFoundException('Merchant profile not found.');
+    if (profile.status !== MerchantStatus.APPROVED) {
+      throw new BadRequestException('Only an approved merchant can be suspended.');
+    }
+    return this.prisma.merchantProfile.update({
+      where: { id },
+      data: { status: MerchantStatus.SUSPENDED, reviewedAt: new Date() },
     });
   }
 
@@ -395,6 +413,7 @@ export class CampaignsService {
   async reviewCampaign(id: string, reviewerId: string, dto: ReviewCampaignDto) {
     const campaign = await this.requireCampaign(id);
     if (campaign.channel === 'ZANNYPAY') throw new BadRequestException('ZannyPay-owned campaigns do not use merchant review.');
+    if (campaign.merchantProfile?.status !== MerchantStatus.APPROVED) throw new ForbiddenException('The merchant must remain approved throughout campaign review.');
     if (campaign.status !== CampaignStatus.PENDING_REVIEW) throw new BadRequestException('Only campaigns pending review can be reviewed.');
     const decision = dto.decision as CampaignReviewDecision;
     const nextStatus = decision === CampaignReviewDecision.APPROVED
@@ -416,6 +435,9 @@ export class CampaignsService {
 
   async publish(id: string) {
     const campaign = await this.requireCampaign(id);
+    if (campaign.channel !== 'ZANNYPAY' && campaign.merchantProfile?.status !== MerchantStatus.APPROVED) {
+      throw new ForbiddenException('A suspended or unapproved merchant cannot publish campaigns.');
+    }
     if (campaign.channel !== 'ZANNYPAY' && campaign.status !== CampaignStatus.APPROVED && campaign.status !== CampaignStatus.SCHEDULED) {
       throw new ForbiddenException('External business campaigns require explicit admin approval before publishing.');
     }
@@ -502,7 +524,7 @@ export class CampaignsService {
   private async requireCampaign(id: string) {
     const campaign = await this.prisma.campaign.findUnique({
       where: { id },
-      include: { placements: true },
+      include: { placements: true, merchantProfile: true },
     });
     if (!campaign) throw new NotFoundException('Campaign not found.');
     return campaign;
