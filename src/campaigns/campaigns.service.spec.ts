@@ -1,6 +1,6 @@
 import { BadRequestException, ForbiddenException, NotFoundException } from '@nestjs/common';
 import { validate } from 'class-validator';
-import { CampaignInteractionDto } from './dto/campaign.dto';
+import { CampaignInteractionDto, CreateCampaignDto } from './dto/campaign.dto';
 import { CampaignsService } from './campaigns.service';
 import { PrismaService } from '../prisma/prisma.service';
 
@@ -27,6 +27,15 @@ describe('CampaignsService', () => {
 
   it.each(['ASSET_ERROR', 'ACTION_ERROR'])('accepts %s campaign diagnostics interactions', async (type) => {
     const dto = Object.assign(new CampaignInteractionDto(), { type });
+    await expect(validate(dto)).resolves.toHaveLength(0);
+  });
+
+  it('accepts bottom-sheet presentation in campaign payloads', async () => {
+    const dto = Object.assign(new CreateCampaignDto(), {
+      title: 'A bottom-sheet campaign',
+      presentation: 'BOTTOM_SHEET',
+      placements: [{ pageKey: 'HOME', slotKey: 'HOME_INLINE' }],
+    });
     await expect(validate(dto)).resolves.toHaveLength(0);
   });
 
