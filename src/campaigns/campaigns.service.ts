@@ -11,8 +11,10 @@ import {
   CampaignInteractionDto,
   CampaignSettingsDto,
   CreateCampaignDto,
+  CreateMerchantListingDto,
   CreateMerchantProfileDto,
   ReviewCampaignDto,
+  ReviewMerchantListingDto,
 } from './dto/campaign.dto';
 
 const ALLOWED_PLACEMENTS: Record<string, string[]> = {
