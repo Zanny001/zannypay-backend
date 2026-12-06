@@ -137,6 +137,7 @@ export class CampaignsService {
         summary: dto.summary,
         body: dto.body,
         channel: 'ZANNYPAY',
+        kind: (dto.kind || 'PROMOTION') as any,
         style: (dto.style || 'BALANCED') as any,
         presentation: (dto.presentation || 'INLINE') as any,
         targetPlatform: dto.targetPlatform || 'all',
@@ -217,6 +218,7 @@ export class CampaignsService {
         summary: dto.summary,
         body: dto.body,
         channel: 'APPROVED_BUSINESS',
+        kind: (dto.kind || 'PROMOTION') as any,
         status: CampaignStatus.PENDING_REVIEW,
         style: (dto.style || 'BALANCED') as any,
         presentation: (dto.presentation || 'INLINE') as any,
@@ -277,6 +279,7 @@ export class CampaignsService {
         where: { id },
         data: {
           title: dto.title.trim(), summary: dto.summary, body: dto.body,
+          kind: (dto.kind || 'PROMOTION') as any,
           style: (dto.style || 'BALANCED') as any,
           presentation: (dto.presentation || 'INLINE') as any,
           targetPlatform: dto.targetPlatform || 'all', priority: dto.priority ?? 0,
@@ -294,6 +297,8 @@ export class CampaignsService {
   }
 
   async approvedMerchants() {
+    const settings = await this.prisma.campaignSettings.findUnique({ where: { id: 'global' } });
+    if (!settings?.enabled) return [];
     return this.prisma.merchantProfile.findMany({
       where: {
         status: MerchantStatus.APPROVED,
@@ -309,6 +314,7 @@ export class CampaignsService {
             id: true,
             title: true,
             summary: true,
+            kind: true,
             style: true,
             presentation: true,
             actionLabel: true,
@@ -346,11 +352,11 @@ export class CampaignsService {
 
   async publish(id: string) {
     const campaign = await this.requireCampaign(id);
-    if (campaign.status !== CampaignStatus.DRAFT && campaign.status !== CampaignStatus.APPROVED && campaign.status !== CampaignStatus.SCHEDULED) {
-      throw new BadRequestException('Only draft or approved campaigns can be published.');
-    }
     if (campaign.channel !== 'ZANNYPAY' && campaign.status !== CampaignStatus.APPROVED && campaign.status !== CampaignStatus.SCHEDULED) {
       throw new ForbiddenException('External business campaigns require explicit admin approval before publishing.');
+    }
+    if (campaign.status !== CampaignStatus.DRAFT && campaign.status !== CampaignStatus.APPROVED && campaign.status !== CampaignStatus.SCHEDULED) {
+      throw new BadRequestException('Only draft or approved campaigns can be published.');
     }
     if (!campaign.title.trim() || campaign.placements.length === 0) {
       throw new BadRequestException('A campaign needs a title and at least one valid placement.');
