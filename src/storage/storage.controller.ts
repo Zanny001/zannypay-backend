@@ -1,17 +1,49 @@
 import {
   BadRequestException,
+  ForbiddenException,
+  ServiceUnavailableException,
   Body,
   Controller,
   Param,
   Post,
+  Req,
   UseGuards,
 } from '@nestjs/common';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { StorageService } from './storage.service';
+import { AdminJwtAuthGuard } from '../admin-auth/admin-jwt-auth.guard';
+import { Require2faGuard } from '../admin-auth/require-2fa.guard';
+import { AdminIpAllowlistGuard } from '../admin-security/admin-ip-allowlist.guard';
 
 @Controller('storage')
 export class StorageController {
   constructor(private readonly storageService: StorageService) {}
+
+  @UseGuards(AdminIpAllowlistGuard, AdminJwtAuthGuard, Require2faGuard)
+  @Post('admin-campaign-presigned-upload')
+  async adminCampaignPresignedUpload(
+    @Req() req,
+    @Body() body: { contentType: string },
+  ) {
+    if (req.user?.role !== 'SUPER_ADMIN') {
+      throw new ForbiddenException('Only Super Admins can upload campaign media.');
+    }
+    const allowedTypes = [
+      'image/jpeg', 'image/png', 'image/webp', 'image/avif',
+      'video/mp4', 'video/webm',
+    ];
+    if (!body?.contentType || !allowedTypes.includes(body.contentType)) {
+      throw new BadRequestException('Unsupported campaign media type.');
+    }
+    const driver = (process.env.STORAGE_DRIVER || 'none').toLowerCase();
+    if (driver !== 's3' && driver !== 'local') {
+      throw new ServiceUnavailableException('Configure S3 or local object storage before uploading campaign media. HTTPS media URLs can still be used.');
+    }
+    return this.storageService.createPresignedUpload(
+      `campaign-assets/${req.user.adminId}`,
+      body.contentType,
+    );
+  }
 
   // Any authenticated customer can request an upload slot for their own
   // profile photo / chat attachment / KYC document — the resulting key is
