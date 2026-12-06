@@ -124,5 +124,4 @@ describe('DiagnosticsExceptionFilter', () => {
     expect(JSON.stringify(properties)).not.toContain('4321');
     expect(JSON.stringify(properties)).not.toContain('1234567890');
   });
-
 });
