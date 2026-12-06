@@ -6,6 +6,8 @@ CREATE TYPE "CampaignChannel" AS ENUM ('ZANNYPAY', 'APPROVED_BUSINESS', 'MARKETP
 CREATE TYPE "CampaignStatus" AS ENUM ('DRAFT', 'PENDING_REVIEW', 'APPROVED', 'SCHEDULED', 'PUBLISHED', 'PAUSED', 'REJECTED', 'EXPIRED', 'ARCHIVED');
 CREATE TYPE "CampaignStyle" AS ENUM ('CINEMATIC', 'BALANCED', 'MINIMAL');
 CREATE TYPE "CampaignPresentation" AS ENUM ('INLINE', 'BANNER', 'CAROUSEL', 'FLOATING', 'IMMERSIVE');
+CREATE TYPE "MerchantListingKind" AS ENUM ('PRODUCT', 'SERVICE');
+CREATE TYPE "MerchantListingStatus" AS ENUM ('PENDING_REVIEW', 'APPROVED', 'REJECTED', 'ARCHIVED');
 CREATE TYPE "MerchantStatus" AS ENUM ('PENDING_REVIEW', 'APPROVED', 'SUSPENDED', 'REJECTED');
 CREATE TYPE "CampaignReviewDecision" AS ENUM ('APPROVED', 'REJECTED', 'CHANGES_REQUESTED');
 CREATE TYPE "CampaignInteractionType" AS ENUM ('IMPRESSION', 'CLICK', 'DISMISS', 'SNOOZE', 'VIDEO_START', 'VIDEO_COMPLETE', 'ENQUIRY', 'ASSET_ERROR', 'ACTION_ERROR');
@@ -28,6 +30,31 @@ CREATE INDEX "MerchantProfile_status_createdAt_idx" ON "MerchantProfile"("status
 CREATE INDEX "MerchantProfile_ownerUserId_status_idx" ON "MerchantProfile"("ownerUserId", "status");
 ALTER TABLE "MerchantProfile" ADD CONSTRAINT "MerchantProfile_ownerUserId_fkey"
   FOREIGN KEY ("ownerUserId") REFERENCES "User"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+
+CREATE TABLE "MerchantListing" (
+  "id" TEXT NOT NULL,
+  "merchantProfileId" TEXT NOT NULL,
+  "kind" "MerchantListingKind" NOT NULL,
+  "status" "MerchantListingStatus" NOT NULL DEFAULT 'PENDING_REVIEW',
+  "title" VARCHAR(120) NOT NULL,
+  "description" VARCHAR(2000),
+  "category" VARCHAR(80) NOT NULL,
+  "price" DECIMAL(12,2),
+  "currency" VARCHAR(3) NOT NULL DEFAULT 'NGN',
+  "imageUrl" VARCHAR(1000),
+  "actionLabel" VARCHAR(40),
+  "actionUrl" VARCHAR(500),
+  "createdByUserId" TEXT,
+  "createdByAdminId" TEXT,
+  "reviewedAt" TIMESTAMP(3),
+  "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  "updatedAt" TIMESTAMP(3) NOT NULL,
+  CONSTRAINT "MerchantListing_pkey" PRIMARY KEY ("id")
+);
+CREATE INDEX "MerchantListing_merchantProfileId_status_createdAt_idx" ON "MerchantListing"("merchantProfileId", "status", "createdAt");
+CREATE INDEX "MerchantListing_status_category_createdAt_idx" ON "MerchantListing"("status", "category", "createdAt");
+ALTER TABLE "MerchantListing" ADD CONSTRAINT "MerchantListing_merchantProfileId_fkey"
+  FOREIGN KEY ("merchantProfileId") REFERENCES "MerchantProfile"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
 CREATE TABLE "Campaign" (
   "id" TEXT NOT NULL,
@@ -156,6 +183,7 @@ VALUES ('global', false, false, CURRENT_TIMESTAMP)
 ON CONFLICT ("id") DO NOTHING;
 
 ALTER TABLE "MerchantProfile" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "MerchantListing" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "Campaign" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "CampaignAsset" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "CampaignPlacement" ENABLE ROW LEVEL SECURITY;
