@@ -20,6 +20,11 @@ export class ClientFaultDto {
 
   @IsOptional()
   @IsString()
+  @MaxLength(2000)
+  stackTrace?: string;
+
+  @IsOptional()
+  @IsString()
   @MaxLength(40)
   faultType?: string;
 }
