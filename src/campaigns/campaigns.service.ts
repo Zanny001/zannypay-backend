@@ -208,7 +208,7 @@ export class CampaignsService {
     return this.prisma.campaign.findMany({
       where: {
         channel: 'APPROVED_BUSINESS',
-        merchantProfile: { ownerUserId: userId },
+        merchantProfile: { is: { ownerUserId: userId } },
       },
       include: {
         assets: { orderBy: { sortOrder: 'asc' } },
