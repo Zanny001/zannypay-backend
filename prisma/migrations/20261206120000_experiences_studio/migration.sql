@@ -1,6 +1,7 @@
 -- ZannyPay Experiences Studio: campaign publishing, merchant review and delivery.
 -- Deliberately additive. No existing financial or announcement tables are changed.
 
+CREATE TYPE "CampaignKind" AS ENUM ('ADVERT', 'SALE', 'PROMOTION', 'INFORMATION', 'ANNOUNCEMENT', 'EVENT', 'PRODUCT', 'SERVICE', 'VIDEO', 'TRADE', 'UPDATE');
 CREATE TYPE "CampaignChannel" AS ENUM ('ZANNYPAY', 'APPROVED_BUSINESS', 'MARKETPLACE');
 CREATE TYPE "CampaignStatus" AS ENUM ('DRAFT', 'PENDING_REVIEW', 'APPROVED', 'SCHEDULED', 'PUBLISHED', 'PAUSED', 'REJECTED', 'EXPIRED', 'ARCHIVED');
 CREATE TYPE "CampaignStyle" AS ENUM ('CINEMATIC', 'BALANCED', 'MINIMAL');
@@ -34,6 +35,7 @@ CREATE TABLE "Campaign" (
   "summary" VARCHAR(240),
   "body" VARCHAR(4000),
   "channel" "CampaignChannel" NOT NULL DEFAULT 'ZANNYPAY',
+  "kind" "CampaignKind" NOT NULL DEFAULT 'PROMOTION',
   "status" "CampaignStatus" NOT NULL DEFAULT 'DRAFT',
   "style" "CampaignStyle" NOT NULL DEFAULT 'BALANCED',
   "presentation" "CampaignPresentation" NOT NULL DEFAULT 'INLINE',
