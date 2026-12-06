@@ -23,7 +23,7 @@ export class StorageController {
   @Post('admin-campaign-presigned-upload')
   async adminCampaignPresignedUpload(
     @Req() req,
-    @Body() body: { contentType: string },
+    @Body() body: { contentType: string; contentLength: number },
   ) {
     if (req.user?.role !== 'SUPER_ADMIN') {
       throw new ForbiddenException('Only Super Admins can upload campaign media.');
@@ -35,13 +35,20 @@ export class StorageController {
     if (!body?.contentType || !allowedTypes.includes(body.contentType)) {
       throw new BadRequestException('Unsupported campaign media type.');
     }
+    if (!Number.isInteger(body.contentLength) || body.contentLength < 1 || body.contentLength > 50 * 1024 * 1024) {
+      throw new BadRequestException('Campaign media must be between 1 byte and 50 MB.');
+    }
     const driver = (process.env.STORAGE_DRIVER || 'none').toLowerCase();
+    if (driver === 'local' && body.contentLength > 4 * 1024 * 1024) {
+      throw new BadRequestException('Local campaign media uploads are limited to 4 MB. Configure S3 for larger media.');
+    }
     if (driver !== 's3' && driver !== 'local') {
       throw new ServiceUnavailableException('Configure S3 or local object storage before uploading campaign media. HTTPS media URLs can still be used.');
     }
     return this.storageService.createPresignedUpload(
       `campaign-assets/${req.user.adminId}`,
       body.contentType,
+      body.contentLength,
     );
   }
 
