@@ -77,6 +77,27 @@ describe('CampaignsService', () => {
     expect(prisma.campaign.create).not.toHaveBeenCalled();
   });
 
+  it('creates admin-managed external campaigns in the mandatory review queue', async () => {
+    prisma.merchantProfile.findFirst.mockResolvedValue({ id: 'merchant-1' });
+    prisma.campaign.create.mockResolvedValue({ id: 'campaign-1', status: 'PENDING_REVIEW' });
+
+    await service.createAdminCampaign('admin-1', {
+      title: 'Approved merchant offer',
+      channel: 'APPROVED_BUSINESS',
+      merchantProfileId: 'merchant-1',
+      placements: [{ pageKey: 'MORE', slotKey: 'MORE_DISCOVERY' }],
+    } as any);
+
+    expect(prisma.campaign.create).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({
+        channel: 'APPROVED_BUSINESS',
+        merchantProfileId: 'merchant-1',
+        status: 'PENDING_REVIEW',
+        createdByAdminId: 'admin-1',
+      }),
+    }));
+  });
+
   it('requires approved merchant ownership before accepting external campaign submissions', async () => {
     prisma.merchantProfile.findFirst.mockResolvedValue(null);
 
