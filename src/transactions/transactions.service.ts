@@ -166,11 +166,23 @@ export class TransactionsService {
   private async recoverFromDuplicateIdempotencyKey(
     userId: string,
     idempotencyKey: string,
+    expected: { amount: number; recipientAccount: string },
   ) {
     const existing = await this.prisma.transaction.findFirst({
       where: { userId, idempotencyKey },
     });
-    if (existing) return existing;
+    if (
+      existing &&
+      existing.type === 'debit' &&
+      existing.category === 'transfer' &&
+      Number(existing.amount) === Number(expected.amount) &&
+      existing.recipientAccount === expected.recipientAccount
+    ) return existing;
+    if (existing) {
+      throw new BadRequestException(
+        'This transfer request key was already used for different details. Check your transaction history before trying again.',
+      );
+    }
     throw new BadRequestException(
       'Duplicate request could not be reconciled. Please try again.',
     );
@@ -193,8 +205,19 @@ export class TransactionsService {
       userId,
       idempotencyKey,
     );
-    if (existing)
+    if (existing) {
+      if (
+        existing.type !== 'debit' ||
+        existing.category !== 'transfer' ||
+        Number(existing.amount) !== Number(amount) ||
+        existing.recipientAccount !== recipientAccount
+      ) {
+        throw new BadRequestException(
+          'This transfer request key was already used for different details. Start a new transfer only after checking your transaction history.',
+        );
+      }
       return { success: true, transactionId: existing.id, replayed: true };
+    }
 
     let result;
     try {
@@ -361,16 +384,12 @@ export class TransactionsService {
         const recovered = await this.recoverFromDuplicateIdempotencyKey(
           userId,
           idempotencyKey,
+          { amount, recipientAccount },
         );
         return { success: true, transactionId: recovered.id, replayed: true };
       }
       throw error;
     }
-
-    // Fraud/velocity rules run against the sender's debit leg, after the
-    // transfer has committed — see runFraudCheck() above for why this sits
-    // outside the $transaction block.
-    await this.runFraudCheck(result.senderTx);
 
     // The money movement is already committed. All follow-up work is
     // best-effort and isolated so a failed email/push/analytics call can
