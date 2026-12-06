@@ -59,6 +59,7 @@ export class CampaignsService {
     const settings = await this.prisma.campaignSettings.findUnique({ where: { id: 'global' } });
     if (!settings?.enabled) return [];
     if (slotKey.endsWith('_FLOATING') && !settings.floatingEnabled) return [];
+    if (!userId) return [];
 
     const now = new Date();
     const campaigns = await this.prisma.campaign.findMany({
@@ -103,11 +104,7 @@ export class CampaignsService {
       take: 20,
     });
 
-    if (!userId || campaigns.length === 0) {
-      return campaigns.filter((campaign) =>
-        campaign.presentation !== 'FLOATING' || settings.floatingEnabled,
-      );
-    }
+    if (campaigns.length === 0) return [];
 
     const [states, recentImpressions] = await Promise.all([
       this.prisma.campaignUserState.findMany({
