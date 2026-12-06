@@ -135,12 +135,23 @@ export class CampaignsService {
 
   async createAdminCampaign(adminId: string, dto: CreateCampaignDto) {
     this.validateCampaign(dto);
+    const channel = dto.channel || 'ZANNYPAY';
+    if (channel === 'APPROVED_BUSINESS') {
+      if (!dto.merchantProfileId) throw new BadRequestException('Select an approved merchant for this campaign.');
+      const merchant = await this.prisma.merchantProfile.findFirst({
+        where: { id: dto.merchantProfileId, status: MerchantStatus.APPROVED },
+        select: { id: true },
+      });
+      if (!merchant) throw new BadRequestException('Campaigns can only be created for approved merchants.');
+    }
     return this.prisma.campaign.create({
       data: {
         title: dto.title.trim(),
         summary: dto.summary,
         body: dto.body,
-        channel: 'ZANNYPAY',
+        channel: channel as CampaignChannel,
+        status: channel === 'APPROVED_BUSINESS' ? CampaignStatus.PENDING_REVIEW : CampaignStatus.DRAFT,
+        merchantProfileId: channel === 'APPROVED_BUSINESS' ? dto.merchantProfileId : null,
         kind: (dto.kind || 'PROMOTION') as CampaignKind,
         style: (dto.style || 'BALANCED') as CampaignStyle,
         presentation: (dto.presentation || 'INLINE') as CampaignPresentation,
@@ -173,8 +184,10 @@ export class CampaignsService {
   }
 
   async createMerchantProfile(adminId: string, dto: CreateMerchantProfileDto) {
-    const owner = await this.prisma.user.findUnique({ where: { id: dto.ownerUserId }, select: { id: true } });
-    if (!owner) throw new BadRequestException('The merchant owner must have an existing ZannyPay customer account.');
+    if (dto.ownerUserId) {
+      const owner = await this.prisma.user.findUnique({ where: { id: dto.ownerUserId }, select: { id: true } });
+      if (!owner) throw new BadRequestException('The merchant owner must have an existing ZannyPay customer account.');
+    }
     const profile = await this.prisma.merchantProfile.create({
       data: {
         ownerUserId: dto.ownerUserId,
@@ -349,8 +362,12 @@ export class CampaignsService {
   async updateAdminCampaign(id: string, dto: CreateCampaignDto) {
     this.validateCampaign(dto);
     const current = await this.requireCampaign(id);
-    if (current.channel !== 'ZANNYPAY' || (current.status !== CampaignStatus.DRAFT && current.status !== CampaignStatus.PAUSED)) {
-      throw new BadRequestException('Only draft or paused ZannyPay campaigns can be edited.');
+    const adminManagedChannel = current.channel === 'ZANNYPAY' || (current.channel === 'APPROVED_BUSINESS' && !!current.createdByAdminId);
+    if (!adminManagedChannel || (current.status !== CampaignStatus.DRAFT && current.status !== CampaignStatus.PAUSED)) {
+      throw new BadRequestException('Only admin-managed draft or paused campaigns can be edited.');
+    }
+    if (current.channel === 'APPROVED_BUSINESS' && current.merchantProfile?.status !== MerchantStatus.APPROVED) {
+      throw new BadRequestException('The associated merchant must remain approved before editing this campaign.');
     }
     return this.prisma.$transaction(async (tx) => {
       await tx.campaignPlacement.deleteMany({ where: { campaignId: id } });
@@ -368,7 +385,7 @@ export class CampaignsService {
           startsAt: dto.startsAt ? new Date(dto.startsAt) : null,
           endsAt: dto.endsAt ? new Date(dto.endsAt) : null,
           actionLabel: dto.actionLabel, actionUrl: dto.actionUrl,
-          status: CampaignStatus.DRAFT,
+          status: current.channel === 'APPROVED_BUSINESS' ? CampaignStatus.PENDING_REVIEW : CampaignStatus.DRAFT,
           placements: { create: dto.placements.map((placement) => ({ pageKey: placement.pageKey, slotKey: placement.slotKey, platform: placement.platform || 'all' })) },
           assets: { create: (dto.assets || []).map((asset) => ({ kind: asset.kind, url: asset.url, mimeType: asset.mimeType, altText: asset.altText, sortOrder: asset.sortOrder ?? 0 })) },
         },
