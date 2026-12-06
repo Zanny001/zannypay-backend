@@ -162,6 +162,22 @@ export class AdminCampaignsController {
     return result;
   }
 
+  @Post(':id/archive')
+  @UseGuards(StepUpGuard)
+  async archive(@Req() req, @Param('id') id: string) {
+    this.assertSuperAdmin(req);
+    const result = await this.campaigns.archive(id);
+    await this.audit.record({
+      adminId: req.user.adminId,
+      action: 'CAMPAIGN_ARCHIVED',
+      targetType: 'CAMPAIGN',
+      targetId: id,
+      metadata: { status: result.status },
+      ipAddress: req.ip,
+    });
+    return result;
+  }
+
   @Post(':id/pause')
   @UseGuards(StepUpGuard)
   async pause(@Req() req, @Param('id') id: string) {
