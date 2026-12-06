@@ -132,13 +132,21 @@ export class TransactionsService {
     try {
       await action();
     } catch (error) {
-      console.error(JSON.stringify({
-        event: 'post_commit_task_fault',
-        task,
-        message: error instanceof Error ? error.message : 'Unknown error',
-        stack: error instanceof Error ? error.stack : undefined,
-        timestamp: new Date().toISOString(),
-      }));
+      const errorName =
+        error instanceof Error ? error.name : 'UnknownError';
+      const stackTrace =
+        error instanceof Error && error.stack
+          ? error.stack.split('\\n').slice(1).join('\\n').slice(0, 4000)
+          : '';
+      console.error(
+        JSON.stringify({
+          event: 'post_commit_task_fault',
+          task,
+          errorName,
+          stackTrace,
+          timestamp: new Date().toISOString(),
+        }),
+      );
     }
   }
 
