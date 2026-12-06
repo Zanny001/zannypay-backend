@@ -6,7 +6,7 @@ permissions:
 
 on:
   push:
-    branches: ['hotfix/**', 'feat/paystack-external-payouts', 'feat/vtpass-*', 'security/**']
+    branches: ['hotfix/**', 'feat/paystack-external-payouts', 'feat/vtpass-*', 'security/**', 'feat/experiences-campaign-backend']
   pull_request:
     branches: [main, 'feat/web-session-proxy']
 
