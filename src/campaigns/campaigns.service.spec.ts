@@ -57,7 +57,7 @@ describe('CampaignsService', () => {
       presentation: 'FLOATING',
       dismissible: false,
       placements: [{ pageKey: 'HOME', slotKey: 'HOME_FLOATING' }],
-    } as any)).rejects.toBeInstanceOf(BadRequestException);
+    })).rejects.toBeInstanceOf(BadRequestException);
     expect(prisma.campaign.create).not.toHaveBeenCalled();
   });
 
@@ -65,7 +65,7 @@ describe('CampaignsService', () => {
     await expect(service.createAdminCampaign('admin-1', {
       title: 'Unsafe overlay',
       placements: [{ pageKey: 'TRANSFER_CONFIRMATION', slotKey: 'TRANSFER_CONFIRMATION' }],
-    } as any)).rejects.toBeInstanceOf(BadRequestException);
+    })).rejects.toBeInstanceOf(BadRequestException);
     expect(prisma.campaign.create).not.toHaveBeenCalled();
   });
 
@@ -74,7 +74,7 @@ describe('CampaignsService', () => {
       title: 'Floating campaign',
       presentation: 'FLOATING',
       placements: [{ pageKey: 'HOME', slotKey: 'HOME_INLINE' }],
-    } as any)).rejects.toBeInstanceOf(BadRequestException);
+    })).rejects.toBeInstanceOf(BadRequestException);
     expect(prisma.campaign.create).not.toHaveBeenCalled();
   });
 
@@ -97,7 +97,7 @@ describe('CampaignsService', () => {
       title: 'Wireless headphones',
       category: 'Electronics',
       price: 25000,
-    } as any);
+    });
 
     expect(prisma.merchantListing.create).toHaveBeenCalledWith(expect.objectContaining({
       data: expect.objectContaining({
@@ -118,7 +118,7 @@ describe('CampaignsService', () => {
       channel: 'APPROVED_BUSINESS',
       merchantProfileId: 'merchant-1',
       placements: [{ pageKey: 'MORE', slotKey: 'MORE_DISCOVERY' }],
-    } as any);
+    });
 
     expect(prisma.campaign.create).toHaveBeenCalledWith(expect.objectContaining({
       data: expect.objectContaining({
