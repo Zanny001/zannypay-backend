@@ -35,8 +35,14 @@ export class DiagnosticsExceptionFilter implements ExceptionFilter {
         : (payload as { message?: string | string[] }).message;
     const requestId = request.requestId || 'unavailable';
 
-    // Deliberately omit request bodies, headers, query values, and user data:
-    // financial identifiers, PINs and credentials must never enter logs.
+    // Deliberately omit request bodies, headers, query values, and exception
+    // messages: they can contain financial identifiers or user-supplied data.
+    const errorName =
+      exception instanceof Error ? exception.name : 'UnknownError';
+    const stackTrace =
+      exception instanceof Error && exception.stack
+        ? exception.stack.split('\n').slice(1).join('\n').slice(0, 4000)
+        : '';
     console.error(
       JSON.stringify({
         event: 'api_fault',
@@ -45,17 +51,13 @@ export class DiagnosticsExceptionFilter implements ExceptionFilter {
         path: request.path,
         screen: request.clientScreen || 'unknown',
         statusCode: status,
-        message: Array.isArray(message) ? message.join('; ') : message,
-        stack: exception instanceof Error ? exception.stack : undefined,
+        errorName,
+        stackTrace,
         timestamp: new Date().toISOString(),
       }),
     );
 
     if (this.analytics) {
-      const stackTrace =
-        exception instanceof Error && exception.stack
-          ? exception.stack.split('\n').slice(1).join('\n').slice(0, 4000)
-          : '';
       void this.analytics.track(ANALYTICS_EVENTS.API_FAULT, {
         platform: 'backend',
         properties: {
@@ -64,8 +66,7 @@ export class DiagnosticsExceptionFilter implements ExceptionFilter {
           path: request.path,
           screen: request.clientScreen || 'unknown',
           statusCode: status,
-          errorName:
-            exception instanceof Error ? exception.name : 'UnknownError',
+          errorName,
           stackTrace,
         },
       });
