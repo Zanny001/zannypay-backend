@@ -122,6 +122,7 @@ export class CampaignsService {
   async createMerchantProfile(adminId: string, dto: CreateMerchantProfileDto) {
     const profile = await this.prisma.merchantProfile.create({
       data: {
+        ownerUserId: dto.ownerUserId,
         businessName: dto.businessName.trim(),
         legalName: dto.legalName,
         websiteUrl: dto.websiteUrl,
@@ -130,6 +131,14 @@ export class CampaignsService {
       },
     });
     return { ...profile, createdByAdminId: adminId };
+  }
+
+  async listMerchants() {
+    return this.prisma.merchantProfile.findMany({
+      include: { campaigns: { select: { id: true, title: true, status: true } } },
+      orderBy: [{ createdAt: 'desc' }],
+      take: 200,
+    });
   }
 
   async reviewMerchant(id: string, approved: boolean) {
