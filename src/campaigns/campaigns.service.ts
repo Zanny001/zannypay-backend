@@ -5,7 +5,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { CampaignInteractionType, CampaignReviewDecision, CampaignStatus, MerchantStatus } from '@prisma/client';
+import { CampaignChannel, CampaignInteractionType, CampaignKind, CampaignPresentation, CampaignReviewDecision, CampaignStatus, CampaignStyle, MerchantStatus } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import {
   CampaignInteractionDto,
@@ -144,9 +144,9 @@ export class CampaignsService {
         summary: dto.summary,
         body: dto.body,
         channel: 'ZANNYPAY',
-        kind: (dto.kind || 'PROMOTION') as any,
-        style: (dto.style || 'BALANCED') as any,
-        presentation: (dto.presentation || 'INLINE') as any,
+        kind: (dto.kind || 'PROMOTION') as CampaignKind,
+        style: (dto.style || 'BALANCED') as CampaignStyle,
+        presentation: (dto.presentation || 'INLINE') as CampaignPresentation,
         targetPlatform: dto.targetPlatform || 'all',
         priority: dto.priority ?? 0,
         dismissible: dto.dismissible ?? true,
@@ -338,8 +338,8 @@ export class CampaignsService {
     if (channel && !validChannels.includes(channel)) throw new BadRequestException('Unsupported campaign channel filter.');
     return this.prisma.campaign.findMany({
       where: {
-        ...(status ? { status: status as any } : {}),
-        ...(channel ? { channel: channel as any } : {}),
+        ...(status ? { status: status as CampaignStatus } : {}),
+        ...(channel ? { channel: channel as CampaignChannel } : {}),
       },
       include: { assets: true, placements: true, merchantProfile: true, approvals: { orderBy: { reviewedAt: 'desc' }, take: 3 } },
       orderBy: [{ updatedAt: 'desc' }],
