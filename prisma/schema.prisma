@@ -90,6 +90,8 @@ enum CampaignInteractionType {
   VIDEO_START
   VIDEO_COMPLETE
   ENQUIRY
+  ASSET_ERROR
+  ACTION_ERROR
 }
 
 model AdminUser {
