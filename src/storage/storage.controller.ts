@@ -88,6 +88,31 @@ export class StorageController {
     );
   }
 
+  @UseGuards(AdminIpAllowlistGuard, AdminJwtAuthGuard, Require2faGuard)
+  @Post('admin-campaign-local-upload/:key')
+  async adminCampaignLocalUpload(
+    @Req() req,
+    @Param('key') key: string,
+    @Body() body: { dataUri: string },
+  ) {
+    if (req.user?.role !== 'SUPER_ADMIN') {
+      throw new ForbiddenException('Only Super Admins can upload campaign media.');
+    }
+    const decodedKey = decodeURIComponent(key);
+    if (!decodedKey.startsWith(`campaign-assets/${req.user.adminId}/`)) {
+      throw new BadRequestException('Campaign media key does not belong to this administrator.');
+    }
+    if ((process.env.STORAGE_DRIVER || 'none').toLowerCase() !== 'local') {
+      throw new BadRequestException('Local campaign uploads are not enabled.');
+    }
+    try {
+      const url = this.storageService.saveLocalUploadBody(key, body?.dataUri);
+      return { success: true, url };
+    } catch (error) {
+      throw new BadRequestException(error?.message || 'Campaign media upload failed.');
+    }
+  }
+
   // Only reachable at all when STORAGE_DRIVER=local (createPresignedUpload
   // only ever hands out this URL in that mode) — the S3 path uploads
   // directly to the bucket and never touches this route. No auth guard
