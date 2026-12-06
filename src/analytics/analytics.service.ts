@@ -110,7 +110,6 @@ export class AnalyticsService {
       take: Math.min(Math.max(Number(limit) || 100, 1), 200),
       select: {
         id: true,
-        userId: true,
         properties: true,
         createdAt: true,
       },
