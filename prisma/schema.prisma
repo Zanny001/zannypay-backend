@@ -870,6 +870,7 @@ model MerchantProfile {
   legalName    String?        @db.VarChar(160)
   websiteUrl   String?        @db.VarChar(500)
   contactEmail String?        @db.VarChar(254)
+  createdByAdminId String?
   status       MerchantStatus @default(PENDING_REVIEW)
   reviewedAt   DateTime?
   createdAt    DateTime       @default(now())
