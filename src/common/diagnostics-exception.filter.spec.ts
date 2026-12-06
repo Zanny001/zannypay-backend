@@ -11,7 +11,7 @@ describe('DiagnosticsExceptionFilter', () => {
       requestId: 'zp-test-request-123',
       clientScreen: 'TransferScreen',
       method: 'POST',
-      path: '/wallet/transfer',
+      path: '/api/v1/wallet/transfer',
       route: { path: '/wallet/transfer' },
       body: { pin: '1234', accountNumber: '0123456789' },
     };
@@ -48,12 +48,12 @@ describe('DiagnosticsExceptionFilter', () => {
       requestId: 'zp-test-request-123',
       method: 'POST',
       path: '/wallet/transfer',
-      route: { path: '/wallet/transfer' },
       screen: 'TransferScreen',
       statusCode: 400,
     });
     expect(JSON.stringify(record)).not.toContain('1234');
     expect(JSON.stringify(record)).not.toContain('0123456789');
+    expect(JSON.stringify(record)).not.toContain('Invalid transfer request');
   });
 
   it('does not write a second response when headers have already been sent', () => {
@@ -82,6 +82,7 @@ describe('DiagnosticsExceptionFilter', () => {
     expect(response.status).not.toHaveBeenCalled();
     expect(response.json).not.toHaveBeenCalled();
   });
+
   it('persists a sanitized API fault for the admin diagnostics feed', () => {
     const analytics = { track: jest.fn().mockResolvedValue(undefined) };
     const response = {
@@ -95,8 +96,8 @@ describe('DiagnosticsExceptionFilter', () => {
           requestId: 'zp-api-fault-123456',
           clientScreen: 'TransferScreen',
           method: 'POST',
-          path: '/wallet/transfer',
-      route: { path: '/wallet/transfer' },
+          path: '/api/v1/wallet/transfer',
+          route: { path: '/wallet/transfer' },
           body: { pin: '4321', accountNumber: '1234567890' },
         }),
         getResponse: () => response,
@@ -118,7 +119,6 @@ describe('DiagnosticsExceptionFilter', () => {
           screen: 'TransferScreen',
           method: 'POST',
           path: '/wallet/transfer',
-      route: { path: '/wallet/transfer' },
           statusCode: 400,
           errorName: 'BadRequestException',
         }),
@@ -127,5 +127,6 @@ describe('DiagnosticsExceptionFilter', () => {
     const properties = analytics.track.mock.calls[0][1].properties;
     expect(JSON.stringify(properties)).not.toContain('4321');
     expect(JSON.stringify(properties)).not.toContain('1234567890');
+    expect(JSON.stringify(properties)).not.toContain('Transfer rejected');
   });
 });
