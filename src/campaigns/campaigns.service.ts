@@ -1,3 +1,4 @@
+import { Cron } from '@nestjs/schedule';
 import {
   BadRequestException,
   ForbiddenException,
@@ -33,6 +34,26 @@ const PROTECTED_PAGE_KEYS = new Set([
 export class CampaignsService {
   constructor(private readonly prisma: PrismaService) {}
 
+  @Cron('*/5 * * * *')
+  async refreshCampaignStatuses() {
+    const now = new Date();
+    await this.prisma.campaign.updateMany({
+      where: {
+        status: { in: [CampaignStatus.PUBLISHED, CampaignStatus.SCHEDULED] },
+        endsAt: { lte: now },
+      },
+      data: { status: CampaignStatus.EXPIRED },
+    });
+    await this.prisma.campaign.updateMany({
+      where: {
+        status: CampaignStatus.SCHEDULED,
+        startsAt: { lte: now },
+        OR: [{ endsAt: null }, { endsAt: { gt: now } }],
+      },
+      data: { status: CampaignStatus.PUBLISHED, publishedAt: now },
+    });
+  }
+
   async getPlacement(userId: string | undefined, platform: string, pageKey: string, slotKey: string) {
     if (PROTECTED_PAGE_KEYS.has(pageKey)) return [];
     const settings = await this.prisma.campaignSettings.findUnique({ where: { id: 'global' } });
@@ -48,9 +69,28 @@ export class CampaignsService {
         AND: [{ OR: [{ endsAt: null }, { endsAt: { gt: now } }] }],
         placements: { some: { pageKey, slotKey, enabled: true, platform: { in: ['all', platform] } } },
       },
-      include: {
-        assets: { orderBy: { sortOrder: 'asc' } },
-        placements: { where: { pageKey, slotKey, enabled: true } },
+      select: {
+        id: true,
+        title: true,
+        summary: true,
+        body: true,
+        channel: true,
+        style: true,
+        presentation: true,
+        dismissible: true,
+        minimizeAllowed: true,
+        frequencyCap: true,
+        cooldownHours: true,
+        actionLabel: true,
+        actionUrl: true,
+        assets: {
+          select: { kind: true, url: true, mimeType: true, altText: true, sortOrder: true },
+          orderBy: { sortOrder: 'asc' },
+        },
+        placements: {
+          where: { pageKey, slotKey, enabled: true },
+          select: { pageKey: true, slotKey: true, platform: true },
+        },
       },
       orderBy: [{ priority: 'desc' }, { publishedAt: 'desc' }],
       take: 20,
@@ -410,8 +450,8 @@ export class CampaignsService {
       if (!allowed || !allowed.includes(placement.slotKey) || PROTECTED_PAGE_KEYS.has(placement.pageKey)) {
         throw new BadRequestException('Campaign placement is not permitted on this page or slot.');
       }
-      if (dto.presentation === 'FLOATING' && !placement.slotKey.endsWith('_FLOATING')) {
-        throw new BadRequestException('Floating campaigns must use an approved floating placement.');
+      if ((dto.presentation === 'FLOATING') !== placement.slotKey.endsWith('_FLOATING')) {
+        throw new BadRequestException('Floating presentation and floating page placement must be selected together.');
       }
     }
     if (dto.actionUrl) {
