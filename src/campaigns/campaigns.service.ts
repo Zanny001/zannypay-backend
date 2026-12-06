@@ -259,7 +259,7 @@ export class CampaignsService {
       where: { id },
       include: { merchantProfile: true },
     });
-    if (!current || current.channel !== 'APPROVED_BUSINESS' || current.merchantProfile?.ownerUserId !== userId) {
+    if (!current || current.channel !== 'APPROVED_BUSINESS' || !current.merchantProfile || current.merchantProfile.ownerUserId !== userId) {
       throw new NotFoundException('Merchant campaign submission not found.');
     }
     if (current.merchantProfile.status !== MerchantStatus.APPROVED) {
