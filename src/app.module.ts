@@ -33,6 +33,7 @@ import { IntegrationStatusModule } from './integration-status/integration-status
 import { LedgerModule } from './ledger/ledger.module'; // <-- WORLD-CLASS UPGRADE: double-entry ledger + reconciliation
 import { AnalyticsModule } from './analytics/analytics.module'; // <-- WORLD-CLASS UPGRADE: event tracking
 import { AnnouncementsModule } from './announcements/announcements.module';
+import { CampaignsModule } from './campaigns/campaigns.module';
 
 @Module({
   imports: [
@@ -43,6 +44,7 @@ import { AnnouncementsModule } from './announcements/announcements.module';
     LedgerModule, // @Global — provides LedgerService/ReconciliationService to TransactionsModule, AdminModule, SavingsModule, LoansModule, RecurringTransfersModule
     AnalyticsModule, // @Global — provides AnalyticsService to AuthModule, AdminModule, TransactionsModule, SavingsModule, CardsModule, LoansModule, SupportModule
     AnnouncementsModule,
+    CampaignsModule,
     AuditLogModule, // @Global — registers AuditLogService once for admin-auth, admin, fraud, admin-security
     NotificationsModule, // @Global — registers NotificationsService once for admin, fraud, support, transactions
     ScheduleModule.forRoot(), // <-- powers RecurringTransfersService's @Cron job
