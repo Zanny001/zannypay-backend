@@ -33,8 +33,8 @@ export class StorageController {
       throw new ForbiddenException('Only Super Admins can upload campaign media.');
     }
     const allowedTypes = [
-      'image/jpeg', 'image/png', 'image/webp', 'image/avif',
-      'video/mp4', 'video/webm',
+      'image/jpeg', 'image/png', 'image/webp',
+      'video/mp4',
     ];
     if (!body?.contentType || !allowedTypes.includes(body.contentType)) {
       throw new BadRequestException('Unsupported campaign media type.');
