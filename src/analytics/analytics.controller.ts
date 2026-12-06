@@ -97,6 +97,8 @@ export class AdminAnalyticsController {
   @Roles('SUPER_ADMIN', 'FINANCE_OFFICER')
   @Get('faults')
   async faults(@Query('limit') limit?: string) {
-    return this.analyticsService.getRecentDiagnosticFaults(Number(limit) || 100);
+    return this.analyticsService.getRecentDiagnosticFaults(
+      Number(limit) || 100,
+    );
   }
 }
