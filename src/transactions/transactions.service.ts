@@ -166,23 +166,26 @@ export class TransactionsService {
   private async recoverFromDuplicateIdempotencyKey(
     userId: string,
     idempotencyKey: string,
-    expected: { amount: number; recipientAccount: string },
+    expected?: { amount: number; recipientAccount: string },
   ) {
     const existing = await this.prisma.transaction.findFirst({
       where: { userId, idempotencyKey },
     });
+    // Transfer replays must match their financial details. Bill and airtime
+    // purchase recovery use this helper without transfer-specific fields.
     if (
       existing &&
-      existing.type === 'debit' &&
-      existing.category === 'transfer' &&
-      Number(existing.amount) === Number(expected.amount) &&
-      existing.recipientAccount === expected.recipientAccount
-    ) return existing;
-    if (existing) {
+      expected &&
+      (existing.type !== 'debit' ||
+        existing.category !== 'transfer' ||
+        Number(existing.amount) !== Number(expected.amount) ||
+        existing.recipientAccount !== expected.recipientAccount)
+    ) {
       throw new BadRequestException(
         'This transfer request key was already used for different details. Check your transaction history before trying again.',
       );
     }
+    if (existing) return existing;
     throw new BadRequestException(
       'Duplicate request could not be reconciled. Please try again.',
     );
