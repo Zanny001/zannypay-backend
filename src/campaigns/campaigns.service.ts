@@ -694,8 +694,32 @@ export class CampaignsService {
   }
 
   async recordInteraction(userId: string | undefined, id: string, dto: CampaignInteractionDto) {
+    if (!userId) throw new ForbiddenException('Authentication is required to track campaign interactions.');
     const campaign = await this.requireCampaign(id);
-    if (campaign.status !== CampaignStatus.PUBLISHED || (campaign.channel !== 'ZANNYPAY' && campaign.merchantProfile?.status !== MerchantStatus.APPROVED)) throw new NotFoundException('Campaign is not available.');
+    const settings = await this.prisma.campaignSettings.findUnique({ where: { id: 'global' } });
+    if (
+      !settings?.enabled
+      || campaign.status !== CampaignStatus.PUBLISHED
+      || (campaign.channel !== 'ZANNYPAY' && campaign.merchantProfile?.status !== MerchantStatus.APPROVED)
+      || (campaign.startsAt && campaign.startsAt > new Date())
+      || (campaign.endsAt && campaign.endsAt <= new Date())
+    ) {
+      throw new NotFoundException('Campaign is not available.');
+    }
+    const [pageKey, slotKey, ...extraPlacementParts] = (dto.placement || '').split('/');
+    if (
+      extraPlacementParts.length > 0
+      || !pageKey?.trim()
+      || !slotKey?.trim()
+      || !campaign.placements.some((placement) =>
+        placement.enabled
+        && placement.pageKey === pageKey.trim().toUpperCase()
+        && placement.slotKey === slotKey.trim().toUpperCase(),
+      )
+      || (slotKey.trim().toUpperCase().endsWith('_FLOATING') && !settings.floatingEnabled)
+    ) {
+      throw new BadRequestException('Campaign interaction placement is not valid for this campaign.');
+    }
     if (dto.type === 'DISMISS' && !campaign.dismissible) throw new BadRequestException('This campaign cannot be dismissed.');
     const type = dto.type as CampaignInteractionType;
     await this.prisma.$transaction(async (tx) => {
