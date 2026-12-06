@@ -1,4 +1,4 @@
-Final CI pass for campaign categories, admin-managed merchant publishing, media storage and campaign safety; no deployment.
+# Final CI pass for campaign categories, admin-managed merchant publishing, media storage and campaign safety; no deployment.
 name: Backend hotfix CI
 
 permissions:
