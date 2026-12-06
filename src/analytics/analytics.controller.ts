@@ -51,6 +51,7 @@ export class AnalyticsController {
         screen: body.screen,
         errorName: body.errorName,
         componentStack: body.componentStack || '',
+        stackTrace: body.stackTrace || '',
         faultType: body.faultType || 'render',
       },
     });
