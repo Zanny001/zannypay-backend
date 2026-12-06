@@ -53,6 +53,7 @@ export class CampaignsController {
   }
 
   @Post(':id/interactions')
+  @UseGuards(JwtAuthGuard)
   interaction(
     @Req() req,
     @Param('id') id: string,
