@@ -6,7 +6,10 @@ import {
   HttpStatus,
 } from '@nestjs/common';
 import { Request, Response } from 'express';
-import { AnalyticsService, ANALYTICS_EVENTS } from '../analytics/analytics.service';
+import {
+  AnalyticsService,
+  ANALYTICS_EVENTS,
+} from '../analytics/analytics.service';
 
 @Catch()
 export class DiagnosticsExceptionFilter implements ExceptionFilter {
@@ -61,7 +64,8 @@ export class DiagnosticsExceptionFilter implements ExceptionFilter {
           path: request.path,
           screen: request.clientScreen || 'unknown',
           statusCode: status,
-          errorName: exception instanceof Error ? exception.name : 'UnknownError',
+          errorName:
+            exception instanceof Error ? exception.name : 'UnknownError',
           stackTrace,
         },
       });
