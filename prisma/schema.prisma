@@ -66,7 +66,6 @@ enum CampaignPresentation {
   BANNER
   CAROUSEL
   FLOATING
-  BOTTOM_SHEET
   IMMERSIVE
 }
 
