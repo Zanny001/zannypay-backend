@@ -42,6 +42,9 @@ export class StorageController {
     if (driver === 'local' && body.contentLength > 4 * 1024 * 1024) {
       throw new BadRequestException('Local campaign media uploads are limited to 4 MB. Configure S3 for larger media.');
     }
+    if (process.env.NODE_ENV === 'production' && driver !== 's3') {
+      throw new ServiceUnavailableException('Production campaign media uploads require S3-compatible object storage.');
+    }
     if (driver !== 's3' && driver !== 'local') {
       throw new ServiceUnavailableException('Configure S3 or local object storage before uploading campaign media. HTTPS media URLs can still be used.');
     }
