@@ -273,8 +273,8 @@ export class StorageService {
     }
     if (normalizedKey.startsWith('campaign-assets/')) {
       const allowedTypes = [
-        'image/jpeg', 'image/png', 'image/webp', 'image/avif',
-        'video/mp4', 'video/webm',
+        'image/jpeg', 'image/png', 'image/webp',
+        'video/mp4',
       ];
       if (!allowedTypes.includes(decoded.contentType) || decoded.buffer.length > 4 * 1024 * 1024) {
         throw new Error('Campaign media type or local upload size is not allowed.');
