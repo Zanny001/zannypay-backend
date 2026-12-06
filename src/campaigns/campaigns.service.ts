@@ -381,17 +381,23 @@ export class CampaignsService {
   async approvedMerchants() {
     const settings = await this.prisma.campaignSettings.findUnique({ where: { id: 'global' } });
     if (!settings?.enabled) return [];
+    const now = new Date();
+    const activeCampaignWhere = {
+      status: CampaignStatus.PUBLISHED,
+      OR: [{ startsAt: null }, { startsAt: { lte: now } }],
+      AND: [{ OR: [{ endsAt: null }, { endsAt: { gt: now } }] }],
+    };
     return this.prisma.merchantProfile.findMany({
       where: {
         status: MerchantStatus.APPROVED,
-        campaigns: { some: { status: CampaignStatus.PUBLISHED } },
+        campaigns: { some: activeCampaignWhere },
       },
       select: {
         id: true,
         businessName: true,
         websiteUrl: true,
         campaigns: {
-          where: { status: CampaignStatus.PUBLISHED },
+          where: activeCampaignWhere,
           select: {
             id: true,
             title: true,
