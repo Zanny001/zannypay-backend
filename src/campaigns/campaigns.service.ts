@@ -410,6 +410,7 @@ export class CampaignsService {
   }
 
   async listMarketplaceListings(category?: string, kind?: string) {
+    if (kind && kind !== 'PRODUCT' && kind !== 'SERVICE') throw new BadRequestException('Unsupported marketplace listing kind.');
     const settings = await this.prisma.campaignSettings.findUnique({ where: { id: 'global' } });
     if (!settings?.enabled) return [];
     return this.prisma.merchantListing.findMany({
@@ -428,6 +429,9 @@ export class CampaignsService {
   }
 
   async listAdminListings(status?: string) {
+    if (status && !Object.values(MerchantListingStatus).includes(status as MerchantListingStatus)) {
+      throw new BadRequestException('Unsupported merchant listing status.');
+    }
     return this.prisma.merchantListing.findMany({
       where: status ? { status: status as MerchantListingStatus } : {},
       include: { merchantProfile: true },
