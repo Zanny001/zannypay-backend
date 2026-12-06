@@ -71,7 +71,9 @@ export class TransactionsController {
     });
   }
 
-  // Wallet-backed bill purchases require the independently gated live provider path.
+  // Wallet-backed bill purchases use the client's environment-specific release gates.
+  // Sandbox is test-only and requires explicit non-production gates; live purchases
+  // require the separately verified production gates.
   @UseGuards(JwtAuthGuard)
   @Post('bill-purchase')
   async purchaseBill(@Req() req, @Body() payload: VtpassBillPurchaseDto) {
