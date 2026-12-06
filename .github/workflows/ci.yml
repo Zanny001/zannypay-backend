@@ -1,4 +1,4 @@
-# This PR workflow also validates the protected Paystack business-OTP approval path.
+# Final branch validation for Experiences Studio campaign, merchant and media APIs; no deployment job.
 name: Backend hotfix CI
 
 permissions:
