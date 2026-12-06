@@ -1,4 +1,4 @@
-# Validate latest backend lint, typecheck and tests after removing redundant assertions; no deployment.
+# Re-run full backend build, lint and test suite after enum import correction; no deployment.
 name: Backend hotfix CI
 
 permissions:
