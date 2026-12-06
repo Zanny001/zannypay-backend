@@ -1,0 +1,350 @@
+import {
+  BadRequestException,
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import { CampaignInteractionType, CampaignReviewDecision, CampaignStatus, MerchantStatus } from '@prisma/client';
+import { PrismaService } from '../prisma/prisma.service';
+import {
+  CampaignInteractionDto,
+  CampaignSettingsDto,
+  CreateCampaignDto,
+  CreateMerchantProfileDto,
+  ReviewCampaignDto,
+} from './dto/campaign.dto';
+
+const ALLOWED_PLACEMENTS: Record<string, string[]> = {
+  HOME: ['HOME_HERO', 'HOME_INLINE', 'HOME_FLOATING'],
+  AIRTIME: ['AIRTIME_INLINE'],
+  BILLS: ['BILLS_INLINE'],
+  MORE: ['MORE_DISCOVERY', 'MORE_FLOATING'],
+  NOTIFICATIONS: ['NOTIFICATIONS_INLINE'],
+  BUSINESS_DISCOVERY: ['BUSINESS_FEATURED', 'BUSINESS_INLINE'],
+};
+
+const PROTECTED_PAGE_KEYS = new Set([
+  'LOGIN', 'SIGNUP', 'ONBOARDING', 'OTP', 'PIN', 'TRANSFER',
+  'TRANSFER_CONFIRMATION', 'PAYMENT_AUTHORIZATION', 'PROCESSING',
+  'RECEIPT', 'WALLET', 'KYC', 'SECURITY',
+]);
+
+@Injectable()
+export class CampaignsService {
+  constructor(private readonly prisma: PrismaService) {}
+
+  async getPlacement(userId: string | undefined, platform: string, pageKey: string, slotKey: string) {
+    if (PROTECTED_PAGE_KEYS.has(pageKey)) return [];
+    const settings = await this.prisma.campaignSettings.findUnique({ where: { id: 'global' } });
+    if (!settings?.enabled) return [];
+    if (slotKey.endsWith('_FLOATING') && !settings.floatingEnabled) return [];
+
+    const now = new Date();
+    const campaigns = await this.prisma.campaign.findMany({
+      where: {
+        status: { in: [CampaignStatus.PUBLISHED, CampaignStatus.SCHEDULED] },
+        targetPlatform: { in: ['all', platform] },
+        OR: [{ startsAt: null }, { startsAt: { lte: now } }],
+        AND: [{ OR: [{ endsAt: null }, { endsAt: { gt: now } }] }],
+        placements: { some: { pageKey, slotKey, enabled: true, platform: { in: ['all', platform] } } },
+      },
+      include: {
+        assets: { orderBy: { sortOrder: 'asc' } },
+        placements: { where: { pageKey, slotKey, enabled: true } },
+      },
+      orderBy: [{ priority: 'desc' }, { publishedAt: 'desc' }],
+      take: 20,
+    });
+
+    if (!userId || campaigns.length === 0) {
+      return campaigns.filter((campaign) =>
+        campaign.presentation !== 'FLOATING' || settings.floatingEnabled,
+      );
+    }
+
+    const states = await this.prisma.campaignUserState.findMany({
+      where: { userId, campaignId: { in: campaigns.map((campaign) => campaign.id) } },
+    });
+    const stateByCampaign = new Map(states.map((state) => [state.campaignId, state]));
+    return campaigns.filter((campaign) => {
+      if (campaign.presentation === 'FLOATING' && !settings.floatingEnabled) return false;
+      const state = stateByCampaign.get(campaign.id);
+      if (!state) return true;
+      if (state.dismissedAt) return false;
+      if (state.snoozedUntil && state.snoozedUntil > now) return false;
+      if (state.impressions >= campaign.frequencyCap) return false;
+      if (state.lastSeenAt && campaign.cooldownHours > 0) {
+        const nextEligibleAt = new Date(state.lastSeenAt.getTime() + campaign.cooldownHours * 60 * 60 * 1000);
+        if (nextEligibleAt > now) return false;
+      }
+      return true;
+    });
+  }
+
+  async createAdminCampaign(adminId: string, dto: CreateCampaignDto) {
+    this.validateCampaign(dto);
+    return this.prisma.campaign.create({
+      data: {
+        title: dto.title.trim(),
+        summary: dto.summary,
+        body: dto.body,
+        channel: 'ZANNYPAY',
+        style: (dto.style || 'BALANCED') as any,
+        presentation: (dto.presentation || 'INLINE') as any,
+        targetPlatform: dto.targetPlatform || 'all',
+        priority: dto.priority ?? 0,
+        dismissible: dto.dismissible ?? true,
+        minimizeAllowed: dto.minimizeAllowed ?? false,
+        frequencyCap: dto.frequencyCap ?? 1,
+        cooldownHours: dto.cooldownHours ?? 24,
+        startsAt: dto.startsAt ? new Date(dto.startsAt) : null,
+        endsAt: dto.endsAt ? new Date(dto.endsAt) : null,
+        actionLabel: dto.actionLabel,
+        actionUrl: dto.actionUrl,
+        createdByAdminId: adminId,
+        placements: { create: dto.placements.map((placement) => ({
+          pageKey: placement.pageKey,
+          slotKey: placement.slotKey,
+          platform: placement.platform || 'all',
+        })) },
+        assets: { create: (dto.assets || []).map((asset) => ({
+          kind: asset.kind,
+          url: asset.url,
+          mimeType: asset.mimeType,
+          altText: asset.altText,
+          sortOrder: asset.sortOrder ?? 0,
+        })) },
+      },
+      include: { placements: true, assets: true },
+    });
+  }
+
+  async createMerchantProfile(adminId: string, dto: CreateMerchantProfileDto) {
+    const profile = await this.prisma.merchantProfile.create({
+      data: {
+        businessName: dto.businessName.trim(),
+        legalName: dto.legalName,
+        websiteUrl: dto.websiteUrl,
+        contactEmail: dto.contactEmail,
+        status: MerchantStatus.PENDING_REVIEW,
+      },
+    });
+    return { ...profile, createdByAdminId: adminId };
+  }
+
+  async reviewMerchant(id: string, approved: boolean) {
+    const profile = await this.prisma.merchantProfile.findUnique({ where: { id } });
+    if (!profile) throw new NotFoundException('Merchant profile not found.');
+    if (profile.status === MerchantStatus.SUSPENDED) {
+      throw new BadRequestException('A suspended merchant must be reinstated through a separate compliance review.');
+    }
+    return this.prisma.merchantProfile.update({
+      where: { id },
+      data: { status: approved ? MerchantStatus.APPROVED : MerchantStatus.REJECTED, reviewedAt: new Date() },
+    });
+  }
+
+  async submitMerchantCampaign(userId: string, dto: CreateCampaignDto) {
+    this.validateCampaign(dto);
+    const merchant = await this.prisma.merchantProfile.findFirst({
+      where: { ownerUserId: userId, status: MerchantStatus.APPROVED },
+    });
+    if (!merchant) throw new ForbiddenException('Only an approved merchant can submit campaign content.');
+    return this.prisma.campaign.create({
+      data: {
+        title: dto.title.trim(),
+        summary: dto.summary,
+        body: dto.body,
+        channel: 'APPROVED_BUSINESS',
+        status: CampaignStatus.PENDING_REVIEW,
+        style: (dto.style || 'BALANCED') as any,
+        presentation: (dto.presentation || 'INLINE') as any,
+        targetPlatform: dto.targetPlatform || 'all',
+        priority: 0,
+        dismissible: true,
+        minimizeAllowed: false,
+        frequencyCap: dto.frequencyCap ?? 1,
+        cooldownHours: dto.cooldownHours ?? 24,
+        startsAt: dto.startsAt ? new Date(dto.startsAt) : null,
+        endsAt: dto.endsAt ? new Date(dto.endsAt) : null,
+        actionLabel: dto.actionLabel,
+        actionUrl: dto.actionUrl,
+        merchantProfileId: merchant.id,
+        placements: { create: dto.placements.map((placement) => ({
+          pageKey: placement.pageKey,
+          slotKey: placement.slotKey,
+          platform: placement.platform || 'all',
+        })) },
+        assets: { create: (dto.assets || []).map((asset) => ({
+          kind: asset.kind,
+          url: asset.url,
+          mimeType: asset.mimeType,
+          altText: asset.altText,
+          sortOrder: asset.sortOrder ?? 0,
+        })) },
+      },
+      include: { placements: true, assets: true },
+    });
+  }
+
+  async listAdmin(status?: string, channel?: string) {
+    return this.prisma.campaign.findMany({
+      where: {
+        ...(status ? { status: status as any } : {}),
+        ...(channel ? { channel: channel as any } : {}),
+      },
+      include: { assets: true, placements: true, merchantProfile: true, approvals: { orderBy: { reviewedAt: 'desc' }, take: 3 } },
+      orderBy: [{ updatedAt: 'desc' }],
+      take: 200,
+    });
+  }
+
+  async reviewCampaign(id: string, reviewerId: string, dto: ReviewCampaignDto) {
+    const campaign = await this.requireCampaign(id);
+    if (campaign.channel === 'ZANNYPAY') throw new BadRequestException('ZannyPay-owned campaigns do not use merchant review.');
+    if (campaign.status !== CampaignStatus.PENDING_REVIEW) throw new BadRequestException('Only campaigns pending review can be reviewed.');
+    const decision = dto.decision as CampaignReviewDecision;
+    const nextStatus = decision === CampaignReviewDecision.APPROVED
+      ? CampaignStatus.APPROVED
+      : decision === CampaignReviewDecision.REJECTED
+        ? CampaignStatus.REJECTED
+        : CampaignStatus.DRAFT;
+    return this.prisma.$transaction(async (tx) => {
+      await tx.campaignApproval.create({
+        data: { campaignId: id, reviewerId, decision, notes: dto.notes },
+      });
+      return tx.campaign.update({
+        where: { id },
+        data: { status: nextStatus },
+        include: { approvals: { orderBy: { reviewedAt: 'desc' } }, placements: true, assets: true },
+      });
+    });
+  }
+
+  async publish(id: string) {
+    const campaign = await this.requireCampaign(id);
+    if (campaign.status !== CampaignStatus.DRAFT && campaign.status !== CampaignStatus.APPROVED && campaign.status !== CampaignStatus.SCHEDULED) {
+      throw new BadRequestException('Only draft or approved campaigns can be published.');
+    }
+    if (campaign.channel !== 'ZANNYPAY' && campaign.status !== CampaignStatus.APPROVED && campaign.status !== CampaignStatus.SCHEDULED) {
+      throw new ForbiddenException('External business campaigns require explicit admin approval before publishing.');
+    }
+    if (!campaign.title.trim() || campaign.placements.length === 0) {
+      throw new BadRequestException('A campaign needs a title and at least one valid placement.');
+    }
+    if (campaign.endsAt && campaign.endsAt <= new Date()) throw new BadRequestException('Campaign expiry must be in the future.');
+    return this.prisma.campaign.update({
+      where: { id },
+      data: {
+        status: campaign.startsAt && campaign.startsAt > new Date() ? CampaignStatus.SCHEDULED : CampaignStatus.PUBLISHED,
+        publishedAt: new Date(),
+      },
+    });
+  }
+
+  async pause(id: string) {
+    const campaign = await this.requireCampaign(id);
+    if (![CampaignStatus.PUBLISHED, CampaignStatus.SCHEDULED].includes(campaign.status)) {
+      throw new BadRequestException('Only published or scheduled campaigns can be paused.');
+    }
+    return this.prisma.campaign.update({ where: { id }, data: { status: CampaignStatus.PAUSED } });
+  }
+
+  async getSettings() {
+    return this.prisma.campaignSettings.upsert({
+      where: { id: 'global' },
+      create: { id: 'global', enabled: false, floatingEnabled: false },
+      update: {},
+    });
+  }
+
+  async updateSettings(adminId: string, dto: CampaignSettingsDto) {
+    return this.prisma.campaignSettings.upsert({
+      where: { id: 'global' },
+      create: { id: 'global', enabled: dto.enabled, floatingEnabled: dto.enabled && dto.floatingEnabled, updatedByAdminId: adminId },
+      update: { enabled: dto.enabled, floatingEnabled: dto.enabled && dto.floatingEnabled, updatedByAdminId: adminId },
+    });
+  }
+
+  async recordInteraction(userId: string | undefined, id: string, dto: CampaignInteractionDto) {
+    const campaign = await this.requireCampaign(id);
+    if (campaign.status !== CampaignStatus.PUBLISHED) throw new NotFoundException('Campaign is not available.');
+    if (dto.type === 'DISMISS' && !campaign.dismissible) throw new BadRequestException('This campaign cannot be dismissed.');
+    const type = dto.type as CampaignInteractionType;
+    await this.prisma.$transaction(async (tx) => {
+      await tx.campaignInteraction.create({
+        data: { campaignId: id, userId, type, placement: dto.placement, sessionKey: dto.sessionKey },
+      });
+      if (userId) {
+        await tx.campaignUserState.upsert({
+          where: { campaignId_userId: { campaignId: id, userId } },
+          create: {
+            campaignId: id,
+            userId,
+            impressions: type === CampaignInteractionType.IMPRESSION ? 1 : 0,
+            dismissedAt: type === CampaignInteractionType.DISMISS ? new Date() : null,
+            snoozedUntil: type === CampaignInteractionType.SNOOZE ? new Date(Date.now() + 24 * 60 * 60 * 1000) : null,
+            lastSeenAt: type === CampaignInteractionType.IMPRESSION ? new Date() : null,
+          },
+          update: {
+            ...(type === CampaignInteractionType.IMPRESSION ? { impressions: { increment: 1 }, lastSeenAt: new Date() } : {}),
+            ...(type === CampaignInteractionType.DISMISS ? { dismissedAt: new Date() } : {}),
+            ...(type === CampaignInteractionType.SNOOZE ? { snoozedUntil: new Date(Date.now() + 24 * 60 * 60 * 1000) } : {}),
+          },
+        });
+      }
+    });
+    return { success: true };
+  }
+
+  async analytics() {
+    const rows = await this.prisma.campaignInteraction.groupBy({
+      by: ['campaignId', 'type'],
+      _count: { _all: true },
+      orderBy: { campaignId: 'asc' },
+    });
+    return rows;
+  }
+
+  private async requireCampaign(id: string) {
+    const campaign = await this.prisma.campaign.findUnique({
+      where: { id },
+      include: { placements: true },
+    });
+    if (!campaign) throw new NotFoundException('Campaign not found.');
+    return campaign;
+  }
+
+  private validateCampaign(dto: CreateCampaignDto) {
+    const startsAt = dto.startsAt ? new Date(dto.startsAt) : null;
+    const endsAt = dto.endsAt ? new Date(dto.endsAt) : null;
+    if (startsAt && Number.isNaN(startsAt.getTime())) throw new BadRequestException('Invalid campaign start date.');
+    if (endsAt && Number.isNaN(endsAt.getTime())) throw new BadRequestException('Invalid campaign expiry date.');
+    if (startsAt && endsAt && endsAt <= startsAt) throw new BadRequestException('Campaign expiry must be after its start date.');
+    if (!Array.isArray(dto.placements) || dto.placements.length === 0) throw new BadRequestException('Select at least one approved page placement.');
+    for (const placement of dto.placements) {
+      const allowed = ALLOWED_PLACEMENTS[placement.pageKey];
+      if (!allowed || !allowed.includes(placement.slotKey) || PROTECTED_PAGE_KEYS.has(placement.pageKey)) {
+        throw new BadRequestException('Campaign placement is not permitted on this page or slot.');
+      }
+      if (dto.presentation === 'FLOATING' && !placement.slotKey.endsWith('_FLOATING')) {
+        throw new BadRequestException('Floating campaigns must use an approved floating placement.');
+      }
+    }
+    if (dto.presentation === 'FLOATING' && dto.minimizeAllowed === false) {
+      // Dismissal remains available; minimizing is optional by design.
+    }
+    if (dto.actionUrl) {
+      let parsed: URL;
+      try { parsed = new URL(dto.actionUrl); } catch { throw new BadRequestException('Campaign destination must be a valid HTTPS URL.'); }
+      if (parsed.protocol !== 'https:') throw new BadRequestException('Campaign destination must use HTTPS.');
+    }
+    for (const asset of dto.assets || []) {
+      let parsed: URL;
+      try { parsed = new URL(asset.url); } catch { throw new BadRequestException('Campaign assets must use HTTPS URLs.'); }
+      if (parsed.protocol !== 'https:') throw new BadRequestException('Campaign assets must use HTTPS URLs.');
+      const allowedMime = asset.kind === 'video' ? ['video/mp4', 'video/webm'] : ['image/jpeg', 'image/png', 'image/webp', 'image/avif'];
+      if (!allowedMime.includes(asset.mimeType)) throw new BadRequestException('Campaign asset MIME type is not allowed for its media kind.');
+    }
+  }
+}
