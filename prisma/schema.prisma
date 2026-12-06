@@ -67,6 +67,7 @@ enum CampaignPresentation {
   CAROUSEL
   FLOATING
   IMMERSIVE
+  BOTTOM_SHEET
 }
 
 enum MerchantListingKind {
