@@ -66,7 +66,7 @@ export class DiagnosticsExceptionFilter implements ExceptionFilter {
         properties: {
           requestId,
           method: request.method,
-          path: request.path,
+          path: route,
           screen: request.clientScreen || 'unknown',
           statusCode: status,
           errorName,
