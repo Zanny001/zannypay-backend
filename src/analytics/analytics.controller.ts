@@ -21,7 +21,13 @@ import {
   AnalyticsEventName,
 } from './analytics.service';
 
-const VALID_EVENT_NAMES = new Set<string>(Object.values(ANALYTICS_EVENTS));
+const VALID_EVENT_NAMES = new Set<string>(
+  Object.values(ANALYTICS_EVENTS).filter(
+    (name) =>
+      name !== ANALYTICS_EVENTS.CLIENT_FAULT &&
+      name !== ANALYTICS_EVENTS.API_FAULT,
+  ),
+);
 
 // Authenticated mobile clients may submit only the narrow, validated
 // client-fault payload below. It deliberately excludes request bodies,
