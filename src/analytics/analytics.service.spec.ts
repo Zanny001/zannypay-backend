@@ -96,6 +96,27 @@ describe('AnalyticsService', () => {
     });
   });
 
+  describe('getRecentClientFaults', () => {
+    it('returns only privacy-minimized recent client fault fields', async () => {
+      const faults = [
+        {
+          id: 'fault-1',
+          properties: { requestId: 'zp-test-123456', screen: 'TransferScreen' },
+          createdAt: new Date('2026-12-06T08:00:00.000Z'),
+        },
+      ];
+      prisma.analyticsEvent.findMany.mockResolvedValue(faults);
+
+      await expect(service.getRecentClientFaults(50)).resolves.toEqual(faults);
+      expect(prisma.analyticsEvent.findMany).toHaveBeenCalledWith({
+        where: { name: ANALYTICS_EVENTS.CLIENT_FAULT },
+        orderBy: { createdAt: 'desc' },
+        take: 50,
+        select: { id: true, properties: true, createdAt: true },
+      });
+    });
+  });
+
   describe('getUniqueUserCount', () => {
     it('counts distinct users, not total events', async () => {
       // Same user fired the event twice — should still count once.
