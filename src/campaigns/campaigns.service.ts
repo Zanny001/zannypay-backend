@@ -401,11 +401,20 @@ export class CampaignsService {
 
   private validateMerchantListing(dto: CreateMerchantListingDto) {
     if (!dto.title?.trim() || !dto.category?.trim()) throw new BadRequestException('Listing title and category are required.');
-    if (dto.imageUrl && !this.isAllowedCampaignUrl(new URL(dto.imageUrl))) {
-      throw new BadRequestException('Listing images must use HTTPS outside local development.');
-    }
-    if (dto.actionUrl && !this.isAllowedCampaignUrl(new URL(dto.actionUrl))) {
-      throw new BadRequestException('Listing destinations must use HTTPS outside local development.');
+    for (const [value, label] of [
+      [dto.imageUrl, 'Listing image'],
+      [dto.actionUrl, 'Listing destination'],
+    ] as const) {
+      if (!value) continue;
+      let parsed: URL;
+      try {
+        parsed = new URL(value);
+      } catch {
+        throw new BadRequestException(`${label} must be a valid HTTPS URL.`);
+      }
+      if (!this.isAllowedCampaignUrl(parsed)) {
+        throw new BadRequestException(`${label} must use HTTPS outside local development.`);
+      }
     }
     if (dto.price !== undefined && (!Number.isFinite(dto.price) || dto.price < 0)) {
       throw new BadRequestException('Listing price must be a non-negative number.');
