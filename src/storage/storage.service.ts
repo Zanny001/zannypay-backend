@@ -197,6 +197,7 @@ export class StorageService {
   async createPresignedUpload(
     keyPrefix: string,
     contentType: string,
+    contentLength?: number,
   ): Promise<PresignedUpload> {
     const extension = MIME_EXTENSION[contentType] || 'bin';
     const key = `${keyPrefix}/${Date.now()}-${crypto.randomBytes(8).toString('hex')}.${extension}`;
@@ -209,6 +210,7 @@ export class StorageService {
         Bucket: process.env.S3_BUCKET,
         Key: key,
         ContentType: contentType,
+        ...(contentLength ? { ContentLength: contentLength } : {}),
       });
       const uploadUrl = await getSignedUrl(client, command, { expiresIn: 300 });
       return {
