@@ -524,6 +524,9 @@ export class CampaignsService {
         throw new BadRequestException('Floating presentation and floating page placement must be selected together.');
       }
     }
+    if (dto.presentation === 'FLOATING' && dto.dismissible === false) {
+      throw new BadRequestException('Floating campaigns must always be dismissible.');
+    }
     if (dto.actionUrl) {
       let parsed: URL;
       try { parsed = new URL(dto.actionUrl); } catch { throw new BadRequestException('Campaign destination must be a valid HTTPS URL.'); }
