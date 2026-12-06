@@ -75,6 +75,7 @@ export class CampaignsService {
         summary: true,
         body: true,
         channel: true,
+        kind: true,
         style: true,
         presentation: true,
         dismissible: true,
@@ -200,6 +201,68 @@ export class CampaignsService {
     return this.prisma.merchantProfile.update({
       where: { id },
       data: { status: approved ? MerchantStatus.APPROVED : MerchantStatus.REJECTED, reviewedAt: new Date() },
+    });
+  }
+
+  async listMerchantSubmissions(userId: string) {
+    return this.prisma.campaign.findMany({
+      where: {
+        channel: 'APPROVED_BUSINESS',
+        merchantProfile: { ownerUserId: userId },
+      },
+      include: {
+        assets: { orderBy: { sortOrder: 'asc' } },
+        placements: true,
+        approvals: { orderBy: { reviewedAt: 'desc' } },
+      },
+      orderBy: { updatedAt: 'desc' },
+      take: 100,
+    });
+  }
+
+  async updateMerchantCampaign(userId: string, id: string, dto: CreateCampaignDto) {
+    this.validateCampaign(dto);
+    if (dto.presentation === 'FLOATING' || dto.placements.some((placement) => placement.slotKey.endsWith('_FLOATING'))) {
+      throw new ForbiddenException('Merchant submissions cannot request floating placements.');
+    }
+    const current = await this.prisma.campaign.findUnique({
+      where: { id },
+      include: { merchantProfile: true },
+    });
+    if (!current || current.channel !== 'APPROVED_BUSINESS' || current.merchantProfile?.ownerUserId !== userId) {
+      throw new NotFoundException('Merchant campaign submission not found.');
+    }
+    if (![CampaignStatus.DRAFT, CampaignStatus.REJECTED].includes(current.status)) {
+      throw new BadRequestException('Only a campaign returned for changes can be edited and resubmitted.');
+    }
+    return this.prisma.$transaction(async (tx) => {
+      await tx.campaignPlacement.deleteMany({ where: { campaignId: id } });
+      await tx.campaignAsset.deleteMany({ where: { campaignId: id } });
+      return tx.campaign.update({
+        where: { id },
+        data: {
+          title: dto.title.trim(),
+          summary: dto.summary,
+          body: dto.body,
+          kind: (dto.kind || 'PROMOTION') as any,
+          style: (dto.style || 'BALANCED') as any,
+          presentation: (dto.presentation || 'INLINE') as any,
+          targetPlatform: dto.targetPlatform || 'all',
+          priority: 0,
+          dismissible: true,
+          minimizeAllowed: false,
+          frequencyCap: dto.frequencyCap ?? 1,
+          cooldownHours: dto.cooldownHours ?? 24,
+          startsAt: dto.startsAt ? new Date(dto.startsAt) : null,
+          endsAt: dto.endsAt ? new Date(dto.endsAt) : null,
+          actionLabel: dto.actionLabel,
+          actionUrl: dto.actionUrl,
+          status: CampaignStatus.PENDING_REVIEW,
+          placements: { create: dto.placements.map((placement) => ({ pageKey: placement.pageKey, slotKey: placement.slotKey, platform: placement.platform || 'all' })) },
+          assets: { create: (dto.assets || []).map((asset) => ({ kind: asset.kind, url: asset.url, mimeType: asset.mimeType, altText: asset.altText, sortOrder: asset.sortOrder ?? 0 })) },
+        },
+        include: { assets: true, placements: true },
+      });
     });
   }
 
