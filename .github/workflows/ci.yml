@@ -1,4 +1,4 @@
-# Validate campaign delivery, admin-managed merchants, marketplace listings, media uploads and safety controls; no deployment.
+# Re-run backend validation after merchant listing DTO and controller import fixes; no deployment.
 name: Backend hotfix CI
 
 permissions:
