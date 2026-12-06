@@ -23,6 +23,20 @@ enum AdminRole {
 }
 
 
+enum CampaignKind {
+  ADVERT
+  SALE
+  PROMOTION
+  INFORMATION
+  ANNOUNCEMENT
+  EVENT
+  PRODUCT
+  SERVICE
+  VIDEO
+  TRADE
+  UPDATE
+}
+
 enum CampaignChannel {
   ZANNYPAY
   APPROVED_BUSINESS
@@ -887,6 +901,7 @@ model Campaign {
   summary           String?              @db.VarChar(240)
   body              String?              @db.VarChar(4000)
   channel           CampaignChannel      @default(ZANNYPAY)
+  kind              CampaignKind         @default(PROMOTION)
   status            CampaignStatus       @default(DRAFT)
   style             CampaignStyle        @default(BALANCED)
   presentation      CampaignPresentation @default(INLINE)
