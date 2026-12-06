@@ -10,6 +10,8 @@ import helmet from 'helmet';
 import compression from 'compression';
 import { json, urlencoded } from 'express';
 import { join } from 'path';
+import { randomUUID } from 'crypto';
+import { DiagnosticsExceptionFilter } from './common/diagnostics-exception.filter';
 
 async function bootstrap() {
   if (shouldEnforceProductionReadiness()) assertProductionReadiness();
@@ -17,6 +19,17 @@ async function bootstrap() {
   // 100kb Express limit rejects a base64-encoded profile picture outright.
   const app = await NestFactory.create<NestExpressApplication>(AppModule, {
     bodyParser: false,
+  });
+  // Propagate a trusted correlation ID through every API request. Never
+  // accept arbitrary long/control-character values from an incoming header.
+  app.use((req: any, res: any, next: () => void) => {
+    const supplied = req.header('x-request-id');
+    const requestId = typeof supplied === 'string' && /^[a-zA-Z0-9._:-]{8,80}$/.test(supplied)
+      ? supplied
+      : randomUUID();
+    req.requestId = requestId;
+    res.setHeader('x-request-id', requestId);
+    next();
   });
   app.use(
     json({
@@ -68,6 +81,9 @@ async function bootstrap() {
     methods: 'GET,HEAD,PUT,PATCH,POST,DELETE',
     credentials: corsOrigins.length > 0,
   });
+
+  // Central fault reporting preserves the request ID in every API error.
+  app.useGlobalFilters(new DiagnosticsExceptionFilter());
 
   // Strict Payload Validation
   app.useGlobalPipes(
