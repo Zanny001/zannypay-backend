@@ -109,6 +109,43 @@ describe('CampaignsService', () => {
     }));
   });
 
+  it('serves only approved merchant listings from approved merchants', async () => {
+    prisma.campaignSettings.findUnique.mockResolvedValue({
+      id: 'global', enabled: true, floatingEnabled: false,
+    });
+    prisma.merchantListing.findMany.mockResolvedValue([]);
+
+    await expect(service.listMarketplaceListings('Electronics', 'PRODUCT')).resolves.toEqual([]);
+
+    expect(prisma.merchantListing.findMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: {
+        status: 'APPROVED',
+        category: 'Electronics',
+        kind: 'PRODUCT',
+        merchantProfile: { is: { status: 'APPROVED' } },
+      },
+    }));
+  });
+
+  it('approves only a pending listing from an approved merchant', async () => {
+    prisma.merchantListing.findUnique.mockResolvedValue({
+      id: 'listing-1',
+      status: 'PENDING_REVIEW',
+      merchantProfile: { status: 'APPROVED' },
+    });
+    prisma.merchantListing.update.mockResolvedValue({
+      id: 'listing-1',
+      status: 'APPROVED',
+    });
+
+    await service.reviewMerchantListing('listing-1', { decision: 'APPROVED' });
+
+    expect(prisma.merchantListing.update).toHaveBeenCalledWith(expect.objectContaining({
+      where: { id: 'listing-1' },
+      data: expect.objectContaining({ status: 'APPROVED' }),
+    }));
+  });
+
   it('creates admin-managed external campaigns in the mandatory review queue', async () => {
     prisma.merchantProfile.findFirst.mockResolvedValue({ id: 'merchant-1' });
     prisma.campaign.create.mockResolvedValue({ id: 'campaign-1', status: 'PENDING_REVIEW' });
