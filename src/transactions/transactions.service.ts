@@ -136,7 +136,7 @@ export class TransactionsService {
         error instanceof Error ? error.name : 'UnknownError';
       const stackTrace =
         error instanceof Error && error.stack
-          ? error.stack.split('\\n').slice(1).join('\\n').slice(0, 4000)
+          ? error.stack.split('\n').slice(1).join('\n').slice(0, 4000)
           : '';
       console.error(
         JSON.stringify({
