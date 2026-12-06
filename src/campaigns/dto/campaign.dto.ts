@@ -159,6 +159,14 @@ export class CreateMerchantProfileDto {
 }
 
 export class ReviewCampaignDto {
+  @IsOptional()
+  @IsString()
+  stepUpCode?: string;
+
+  @IsOptional()
+  @IsString()
+  stepUpPassword?: string;
+
   @IsIn(['APPROVED', 'REJECTED', 'CHANGES_REQUESTED'])
   decision: 'APPROVED' | 'REJECTED' | 'CHANGES_REQUESTED';
 
@@ -169,6 +177,14 @@ export class ReviewCampaignDto {
 }
 
 export class CampaignSettingsDto {
+  @IsOptional()
+  @IsString()
+  stepUpCode?: string;
+
+  @IsOptional()
+  @IsString()
+  stepUpPassword?: string;
+
   @IsBoolean()
   enabled: boolean;
 
