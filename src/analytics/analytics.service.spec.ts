@@ -96,7 +96,7 @@ describe('AnalyticsService', () => {
     });
   });
 
-  describe('getRecentClientFaults', () => {
+  describe('getRecentDiagnosticFaults', () => {
     it('returns only privacy-minimized recent client fault fields', async () => {
       const faults = [
         {
@@ -107,9 +107,9 @@ describe('AnalyticsService', () => {
       ];
       prisma.analyticsEvent.findMany.mockResolvedValue(faults);
 
-      await expect(service.getRecentClientFaults(50)).resolves.toEqual(faults);
+      await expect(service.getRecentDiagnosticFaults(50)).resolves.toEqual(faults);
       expect(prisma.analyticsEvent.findMany).toHaveBeenCalledWith({
-        where: { name: ANALYTICS_EVENTS.CLIENT_FAULT },
+        where: { name: { in: [ANALYTICS_EVENTS.CLIENT_FAULT, ANALYTICS_EVENTS.API_FAULT] } },
         orderBy: { createdAt: 'desc' },
         take: 50,
         select: { id: true, properties: true, createdAt: true },
