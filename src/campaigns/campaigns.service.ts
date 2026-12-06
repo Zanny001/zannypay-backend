@@ -232,7 +232,7 @@ export class CampaignsService {
     if (!current || current.channel !== 'APPROVED_BUSINESS' || current.merchantProfile?.ownerUserId !== userId) {
       throw new NotFoundException('Merchant campaign submission not found.');
     }
-    if (![CampaignStatus.DRAFT, CampaignStatus.REJECTED].includes(current.status)) {
+    if (current.status !== CampaignStatus.DRAFT && current.status !== CampaignStatus.REJECTED) {
       throw new BadRequestException('Only a campaign returned for changes can be edited and resubmitted.');
     }
     return this.prisma.$transaction(async (tx) => {
@@ -332,7 +332,7 @@ export class CampaignsService {
   async updateAdminCampaign(id: string, dto: CreateCampaignDto) {
     this.validateCampaign(dto);
     const current = await this.requireCampaign(id);
-    if (current.channel !== 'ZANNYPAY' || ![CampaignStatus.DRAFT, CampaignStatus.PAUSED].includes(current.status)) {
+    if (current.channel !== 'ZANNYPAY' || (current.status !== CampaignStatus.DRAFT && current.status !== CampaignStatus.PAUSED)) {
       throw new BadRequestException('Only draft or paused ZannyPay campaigns can be edited.');
     }
     return this.prisma.$transaction(async (tx) => {
@@ -437,7 +437,7 @@ export class CampaignsService {
 
   async pause(id: string) {
     const campaign = await this.requireCampaign(id);
-    if (![CampaignStatus.PUBLISHED, CampaignStatus.SCHEDULED].includes(campaign.status)) {
+    if (campaign.status !== CampaignStatus.PUBLISHED && campaign.status !== CampaignStatus.SCHEDULED) {
       throw new BadRequestException('Only published or scheduled campaigns can be paused.');
     }
     return this.prisma.campaign.update({ where: { id }, data: { status: CampaignStatus.PAUSED } });
