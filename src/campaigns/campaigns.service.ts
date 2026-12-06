@@ -536,6 +536,14 @@ export class CampaignsService {
     return campaign;
   }
 
+  private isAllowedCampaignUrl(parsed: URL) {
+    if (parsed.protocol === 'https:') return true;
+    const localHosts = new Set(['localhost', '127.0.0.1', '::1', '10.0.2.2']);
+    return process.env.NODE_ENV !== 'production'
+      && parsed.protocol === 'http:'
+      && localHosts.has(parsed.hostname);
+  }
+
   private validateCampaign(dto: CreateCampaignDto) {
     const startsAt = dto.startsAt ? new Date(dto.startsAt) : null;
     const endsAt = dto.endsAt ? new Date(dto.endsAt) : null;
@@ -558,12 +566,12 @@ export class CampaignsService {
     if (dto.actionUrl) {
       let parsed: URL;
       try { parsed = new URL(dto.actionUrl); } catch { throw new BadRequestException('Campaign destination must be a valid HTTPS URL.'); }
-      if (parsed.protocol !== 'https:') throw new BadRequestException('Campaign destination must use HTTPS.');
+      if (!this.isAllowedCampaignUrl(parsed)) throw new BadRequestException('Campaign destination must use HTTPS outside local development.');
     }
     for (const asset of dto.assets || []) {
       let parsed: URL;
       try { parsed = new URL(asset.url); } catch { throw new BadRequestException('Campaign assets must use HTTPS URLs.'); }
-      if (parsed.protocol !== 'https:') throw new BadRequestException('Campaign assets must use HTTPS URLs.');
+      if (!this.isAllowedCampaignUrl(parsed)) throw new BadRequestException('Campaign assets must use HTTPS outside local development.');
       const allowedMime = asset.kind === 'video' ? ['video/mp4'] : ['image/jpeg', 'image/png', 'image/webp'];
       if (!allowedMime.includes(asset.mimeType)) throw new BadRequestException('Campaign asset MIME type is not allowed for its media kind.');
     }
