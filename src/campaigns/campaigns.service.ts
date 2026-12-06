@@ -164,6 +164,9 @@ export class CampaignsService {
 
   async submitMerchantCampaign(userId: string, dto: CreateCampaignDto) {
     this.validateCampaign(dto);
+    if (dto.presentation === 'FLOATING' || dto.placements.some((placement) => placement.slotKey.endsWith('_FLOATING'))) {
+      throw new ForbiddenException('Merchant submissions cannot request floating placements. Floating placements are controlled by ZannyPay administrators.');
+    }
     const merchant = await this.prisma.merchantProfile.findFirst({
       where: { ownerUserId: userId, status: MerchantStatus.APPROVED },
     });
@@ -206,6 +209,10 @@ export class CampaignsService {
   }
 
   async listAdmin(status?: string, channel?: string) {
+    const validStatuses = ['DRAFT', 'PENDING_REVIEW', 'APPROVED', 'SCHEDULED', 'PUBLISHED', 'PAUSED', 'REJECTED', 'EXPIRED', 'ARCHIVED'];
+    const validChannels = ['ZANNYPAY', 'APPROVED_BUSINESS', 'MARKETPLACE'];
+    if (status && !validStatuses.includes(status)) throw new BadRequestException('Unsupported campaign status filter.');
+    if (channel && !validChannels.includes(channel)) throw new BadRequestException('Unsupported campaign channel filter.');
     return this.prisma.campaign.findMany({
       where: {
         ...(status ? { status: status as any } : {}),
@@ -214,6 +221,46 @@ export class CampaignsService {
       include: { assets: true, placements: true, merchantProfile: true, approvals: { orderBy: { reviewedAt: 'desc' }, take: 3 } },
       orderBy: [{ updatedAt: 'desc' }],
       take: 200,
+    });
+  }
+
+  async updateAdminCampaign(id: string, dto: CreateCampaignDto) {
+    this.validateCampaign(dto);
+    const current = await this.requireCampaign(id);
+    if (current.channel !== 'ZANNYPAY' || ![CampaignStatus.DRAFT, CampaignStatus.PAUSED].includes(current.status)) {
+      throw new BadRequestException('Only draft or paused ZannyPay campaigns can be edited.');
+    }
+    return this.prisma.$transaction(async (tx) => {
+      await tx.campaignPlacement.deleteMany({ where: { campaignId: id } });
+      await tx.campaignAsset.deleteMany({ where: { campaignId: id } });
+      return tx.campaign.update({
+        where: { id },
+        data: {
+          title: dto.title.trim(), summary: dto.summary, body: dto.body,
+          style: (dto.style || 'BALANCED') as any,
+          presentation: (dto.presentation || 'INLINE') as any,
+          targetPlatform: dto.targetPlatform || 'all', priority: dto.priority ?? 0,
+          dismissible: dto.dismissible ?? true, minimizeAllowed: dto.minimizeAllowed ?? false,
+          frequencyCap: dto.frequencyCap ?? 1, cooldownHours: dto.cooldownHours ?? 24,
+          startsAt: dto.startsAt ? new Date(dto.startsAt) : null,
+          endsAt: dto.endsAt ? new Date(dto.endsAt) : null,
+          actionLabel: dto.actionLabel, actionUrl: dto.actionUrl,
+          placements: { create: dto.placements.map((placement) => ({ pageKey: placement.pageKey, slotKey: placement.slotKey, platform: placement.platform || 'all' })) },
+          assets: { create: (dto.assets || []).map((asset) => ({ kind: asset.kind, url: asset.url, mimeType: asset.mimeType, altText: asset.altText, sortOrder: asset.sortOrder ?? 0 })) },
+        },
+        include: { placements: true, assets: true },
+      });
+    });
+  }
+
+  async approvedMerchants() {
+    return this.prisma.merchantProfile.findMany({
+      where: { status: MerchantStatus.APPROVED, campaigns: { some: { status: CampaignStatus.PUBLISHED } } },
+      select: {
+        id: true, businessName: true, websiteUrl: true,
+        campaigns: { where: { status: CampaignStatus.PUBLISHED }, select: { id: true, title: true, summary: true, style: true, presentation: true, actionLabel: true, actionUrl: true, assets: { orderBy: { sortOrder: 'asc' } } },
+      },
+      orderBy: { businessName: 'asc' }, take: 100,
     });
   }
 
@@ -348,9 +395,6 @@ export class CampaignsService {
       if (dto.presentation === 'FLOATING' && !placement.slotKey.endsWith('_FLOATING')) {
         throw new BadRequestException('Floating campaigns must use an approved floating placement.');
       }
-    }
-    if (dto.presentation === 'FLOATING' && dto.minimizeAllowed === false) {
-      // Dismissal remains available; minimizing is optional by design.
     }
     if (dto.actionUrl) {
       let parsed: URL;
