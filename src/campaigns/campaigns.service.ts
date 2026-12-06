@@ -70,7 +70,7 @@ export class CampaignsService {
           { OR: [{ endsAt: null }, { endsAt: { gt: now } }] },
           { OR: [
             { channel: 'ZANNYPAY' },
-            { channel: 'APPROVED_BUSINESS', merchantProfile: { is: { status: MerchantStatus.APPROVED } } },
+            { channel: { in: ['APPROVED_BUSINESS', 'MARKETPLACE'] }, merchantProfile: { is: { status: MerchantStatus.APPROVED } } },
           ] },
         ],
         placements: { some: { pageKey, slotKey, enabled: true, platform: { in: ['all', platform] } } },
