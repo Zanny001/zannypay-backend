@@ -107,9 +107,15 @@ describe('AnalyticsService', () => {
       ];
       prisma.analyticsEvent.findMany.mockResolvedValue(faults);
 
-      await expect(service.getRecentDiagnosticFaults(50)).resolves.toEqual(faults);
+      await expect(
+        service.getRecentDiagnosticFaults(50),
+      ).resolves.toEqual(faults);
       expect(prisma.analyticsEvent.findMany).toHaveBeenCalledWith({
-        where: { name: { in: [ANALYTICS_EVENTS.CLIENT_FAULT, ANALYTICS_EVENTS.API_FAULT] } },
+        where: {
+          name: {
+            in: [ANALYTICS_EVENTS.CLIENT_FAULT, ANALYTICS_EVENTS.API_FAULT],
+          },
+        },
         orderBy: { createdAt: 'desc' },
         take: 50,
         select: { id: true, properties: true, createdAt: true },
