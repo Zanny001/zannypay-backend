@@ -398,6 +398,7 @@ export class CampaignsService {
   }
 
   private validateMerchantListing(dto: CreateMerchantListingDto) {
+    if (!dto.title?.trim() || !dto.category?.trim()) throw new BadRequestException('Listing title and category are required.');
     if (dto.imageUrl && !this.isAllowedCampaignUrl(new URL(dto.imageUrl))) {
       throw new BadRequestException('Listing images must use HTTPS outside local development.');
     }
