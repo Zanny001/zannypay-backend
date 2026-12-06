@@ -78,6 +78,7 @@ enum MerchantListingStatus {
   PENDING_REVIEW
   APPROVED
   REJECTED
+  CHANGES_REQUESTED
   ARCHIVED
 }
 
