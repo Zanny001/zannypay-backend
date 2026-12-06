@@ -47,6 +47,29 @@ export class CampaignsController {
     );
   }
 
+  @Get('marketplace/listings')
+  marketplaceListings(@Query('category') category?: string, @Query('kind') kind?: string) {
+    return this.campaigns.listMarketplaceListings(category, kind);
+  }
+
+  @Get('merchant-listings')
+  @UseGuards(JwtAuthGuard)
+  merchantListings(@Req() req) {
+    return this.campaigns.listMerchantListings(req.user.userId);
+  }
+
+  @Post('merchant-listings')
+  @UseGuards(JwtAuthGuard)
+  submitMerchantListing(@Req() req, @Body() dto: CreateMerchantListingDto) {
+    return this.campaigns.submitMerchantListing(req.user.userId, dto);
+  }
+
+  @Patch('merchant-listings/:id')
+  @UseGuards(JwtAuthGuard)
+  updateMerchantListing(@Req() req, @Param('id') id: string, @Body() dto: CreateMerchantListingDto) {
+    return this.campaigns.updateMerchantListing(req.user.userId, id, dto);
+  }
+
   @Get('merchants/approved')
   approvedMerchants() {
     return this.campaigns.approvedMerchants();
@@ -188,6 +211,60 @@ export class AdminCampaignsController {
       adminId: req.user.adminId,
       action: 'CAMPAIGN_PAUSED',
       targetType: 'CAMPAIGN',
+      targetId: id,
+      metadata: { status: result.status },
+      ipAddress: req.ip,
+    });
+    return result;
+  }
+
+  @Get('listings')
+  async listings(@Req() req, @Query('status') status?: string) {
+    this.assertSuperAdmin(req);
+    return this.campaigns.listAdminListings(status);
+  }
+
+  @Post('listings')
+  @UseGuards(StepUpGuard)
+  async createListing(@Req() req, @Body() dto: CreateMerchantListingDto) {
+    this.assertSuperAdmin(req);
+    const result = await this.campaigns.createAdminListing(req.user.adminId, dto);
+    await this.audit.record({
+      adminId: req.user.adminId,
+      action: 'MERCHANT_LISTING_CREATED',
+      targetType: 'MERCHANT_LISTING',
+      targetId: result.id,
+      metadata: { merchantProfileId: result.merchantProfileId, kind: result.kind },
+      ipAddress: req.ip,
+    });
+    return result;
+  }
+
+  @Post('listings/:id/review')
+  @UseGuards(StepUpGuard)
+  async reviewListing(@Req() req, @Param('id') id: string, @Body() dto: ReviewMerchantListingDto) {
+    this.assertSuperAdmin(req);
+    const result = await this.campaigns.reviewMerchantListing(id, dto);
+    await this.audit.record({
+      adminId: req.user.adminId,
+      action: 'MERCHANT_LISTING_REVIEWED',
+      targetType: 'MERCHANT_LISTING',
+      targetId: id,
+      metadata: { decision: dto.decision, status: result.status },
+      ipAddress: req.ip,
+    });
+    return result;
+  }
+
+  @Post('listings/:id/archive')
+  @UseGuards(StepUpGuard)
+  async archiveListing(@Req() req, @Param('id') id: string) {
+    this.assertSuperAdmin(req);
+    const result = await this.campaigns.archiveMerchantListing(id);
+    await this.audit.record({
+      adminId: req.user.adminId,
+      action: 'MERCHANT_LISTING_ARCHIVED',
+      targetType: 'MERCHANT_LISTING',
       targetId: id,
       metadata: { status: result.status },
       ipAddress: req.ip,
