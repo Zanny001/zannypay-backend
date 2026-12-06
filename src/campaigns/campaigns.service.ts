@@ -463,6 +463,18 @@ export class CampaignsService {
     });
   }
 
+  async archive(id: string) {
+    const campaign = await this.requireCampaign(id);
+    if (campaign.status === CampaignStatus.PUBLISHED || campaign.status === CampaignStatus.SCHEDULED) {
+      throw new BadRequestException('Pause a live or scheduled campaign before archiving it.');
+    }
+    if (campaign.status === CampaignStatus.ARCHIVED) return campaign;
+    return this.prisma.campaign.update({
+      where: { id },
+      data: { status: CampaignStatus.ARCHIVED },
+    });
+  }
+
   async pause(id: string) {
     const campaign = await this.requireCampaign(id);
     if (campaign.status !== CampaignStatus.PUBLISHED && campaign.status !== CampaignStatus.SCHEDULED) {
