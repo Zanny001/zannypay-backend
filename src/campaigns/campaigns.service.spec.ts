@@ -1,4 +1,6 @@
 import { BadRequestException, ForbiddenException } from '@nestjs/common';
+import { validate } from 'class-validator';
+import { CampaignInteractionDto } from './dto/campaign.dto';
 import { CampaignsService } from './campaigns.service';
 import { PrismaService } from '../prisma/prisma.service';
 
@@ -22,6 +24,11 @@ describe('CampaignsService', () => {
   const service = new CampaignsService(prisma as unknown as PrismaService);
 
   beforeEach(() => jest.clearAllMocks());
+
+  it.each(['ASSET_ERROR', 'ACTION_ERROR'])('accepts %s campaign diagnostics interactions', async (type) => {
+    const dto = Object.assign(new CampaignInteractionDto(), { type });
+    await expect(validate(dto)).resolves.toHaveLength(0);
+  });
 
   it('fails closed when global campaign delivery is disabled', async () => {
     prisma.campaignSettings.findUnique.mockResolvedValue({
