@@ -5,7 +5,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { CampaignChannel, CampaignInteractionType, CampaignKind, MerchantListingKind, MerchantListingStatus, CampaignPresentation, CampaignReviewDecision, CampaignStatus, CampaignStyle, MerchantStatus } from '@prisma/client';
+import { CampaignChannel, CampaignInteractionType, CampaignKind, MerchantListingKind, MerchantListingStatus, CampaignPresentation, CampaignStatus, CampaignStyle, MerchantStatus } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import {
   CampaignInteractionDto,
@@ -615,7 +615,7 @@ export class CampaignsService {
     if (campaign.channel === 'ZANNYPAY') throw new BadRequestException('ZannyPay-owned campaigns do not use merchant review.');
     if (campaign.merchantProfile?.status !== MerchantStatus.APPROVED) throw new ForbiddenException('The merchant must remain approved throughout campaign review.');
     if (campaign.status !== CampaignStatus.PENDING_REVIEW) throw new BadRequestException('Only campaigns pending review can be reviewed.');
-    const decision = dto.decision as CampaignReviewDecision;
+    const decision = dto.decision;
     const nextStatus = decision === CampaignReviewDecision.APPROVED
       ? CampaignStatus.APPROVED
       : decision === CampaignReviewDecision.REJECTED
