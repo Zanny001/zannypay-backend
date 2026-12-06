@@ -1,6 +1,8 @@
 import { Global, Module } from '@nestjs/common';
 import { StorageController } from './storage.controller';
 import { StorageService } from './storage.service';
+import { AdminAuthModule } from '../admin-auth/admin-auth.module';
+import { AdminSecurityModule } from '../admin-security/admin-security.module';
 
 // @Global, same pattern as AuditLogModule/NotificationsModule — needed by
 // UserModule (profile photos), SupportModule (chat attachments),
@@ -8,6 +10,7 @@ import { StorageService } from './storage.service';
 // module. Import once in AppModule.
 @Global()
 @Module({
+  imports: [AdminAuthModule, AdminSecurityModule],
   controllers: [StorageController],
   providers: [StorageService],
   exports: [StorageService],
