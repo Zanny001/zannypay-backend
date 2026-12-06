@@ -537,8 +537,10 @@ export class CampaignsService {
   }
 
   private isAllowedCampaignUrl(parsed: URL) {
-    if (parsed.protocol === 'https:') return true;
-    const localHosts = new Set(['localhost', '127.0.0.1', '::1', '10.0.2.2']);
+    if (parsed.protocol === 'https:') {
+      return !parsed.username && !parsed.password && (!parsed.port || parsed.port === '443');
+    }
+    const localHosts = new Set(['localhost', '127.0.0.1', '::1', '[::1]', '10.0.2.2']);
     return process.env.NODE_ENV !== 'production'
       && parsed.protocol === 'http:'
       && localHosts.has(parsed.hostname);
