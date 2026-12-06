@@ -21,8 +21,10 @@ import {
   CampaignInteractionDto,
   CampaignSettingsDto,
   CreateCampaignDto,
+  CreateMerchantListingDto,
   CreateMerchantProfileDto,
   ReviewCampaignDto,
+  ReviewMerchantListingDto,
 } from './dto/campaign.dto';
 import { CampaignsService } from './campaigns.service';
 
