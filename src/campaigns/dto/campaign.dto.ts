@@ -146,6 +146,70 @@ export class CreateCampaignDto {
   assets?: CampaignAssetDto[];
 }
 
+export class CreateMerchantListingDto {
+  @IsUUID()
+  merchantProfileId: string;
+
+  @IsIn(['PRODUCT', 'SERVICE'])
+  kind: string;
+
+  @IsString()
+  @MaxLength(120)
+  title: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(2000)
+  description?: string;
+
+  @IsString()
+  @MaxLength(80)
+  category: string;
+
+  @IsOptional()
+  @IsNumber()
+  @Min(0)
+  @Max(999999999)
+  price?: number;
+
+  @IsOptional()
+  @IsIn(['NGN'])
+  currency?: string;
+
+  @IsOptional()
+  @IsUrl({ protocols: ['http', 'https'], require_protocol: true })
+  @MaxLength(1000)
+  imageUrl?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(40)
+  actionLabel?: string;
+
+  @IsOptional()
+  @IsUrl({ protocols: ['http', 'https'], require_protocol: true })
+  @MaxLength(500)
+  actionUrl?: string;
+}
+
+export class ReviewMerchantListingDto {
+  @IsIn(['APPROVED', 'REJECTED', 'CHANGES_REQUESTED'])
+  decision: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(1000)
+  notes?: string;
+
+  @IsOptional()
+  @IsString()
+  stepUpCode?: string;
+
+  @IsOptional()
+  @IsString()
+  stepUpPassword?: string;
+}
+
 export class CreateMerchantProfileDto {
   @IsOptional()
   @IsUUID()
