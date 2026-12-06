@@ -106,7 +106,11 @@ export class AnalyticsService {
   /** A privacy-minimized incident feed; never returns user profile fields. */
   async getRecentDiagnosticFaults(limit = 100) {
     return this.prisma.analyticsEvent.findMany({
-      where: { name: { in: [ANALYTICS_EVENTS.CLIENT_FAULT, ANALYTICS_EVENTS.API_FAULT] } },
+      where: {
+        name: {
+          in: [ANALYTICS_EVENTS.CLIENT_FAULT, ANALYTICS_EVENTS.API_FAULT],
+        },
+      },
       orderBy: { createdAt: 'desc' },
       take: Math.min(Math.max(Number(limit) || 100, 1), 200),
       select: {
