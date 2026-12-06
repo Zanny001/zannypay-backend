@@ -118,8 +118,9 @@ export class StorageController {
     if ((process.env.STORAGE_DRIVER || 'none').toLowerCase() !== 'local') {
       throw new BadRequestException('Local campaign uploads are not enabled.');
     }
+    if (!body?.dataUri) throw new BadRequestException('Campaign media data is required.');
     try {
-      const url = this.storageService.saveLocalUploadBody(key, body?.dataUri);
+      const url = this.storageService.saveLocalUploadBody(key, body.dataUri);
       return { success: true, url };
     } catch (error) {
       throw new BadRequestException(error?.message || 'Campaign media upload failed.');
