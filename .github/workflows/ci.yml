@@ -1,4 +1,4 @@
-# Re-run backend validation after merchant listing DTO and controller import fixes; no deployment.
+# Validate latest backend lint, typecheck and tests after removing redundant assertions; no deployment.
 name: Backend hotfix CI
 
 permissions:
