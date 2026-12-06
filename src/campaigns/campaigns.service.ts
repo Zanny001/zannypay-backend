@@ -362,7 +362,7 @@ export class CampaignsService {
   async updateAdminCampaign(id: string, dto: CreateCampaignDto) {
     this.validateCampaign(dto);
     const current = await this.requireCampaign(id);
-    const adminManagedChannel = current.channel === 'ZANNYPAY' || (current.channel === 'APPROVED_BUSINESS' && !!current.createdByAdminId);
+    const adminManagedChannel = current.channel === 'ZANNYPAY' || current.channel === 'APPROVED_BUSINESS';
     if (!adminManagedChannel || (current.status !== CampaignStatus.DRAFT && current.status !== CampaignStatus.PAUSED)) {
       throw new BadRequestException('Only admin-managed draft or paused campaigns can be edited.');
     }
