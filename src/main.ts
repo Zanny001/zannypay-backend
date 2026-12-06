@@ -12,6 +12,7 @@ import { json, urlencoded } from 'express';
 import { join } from 'path';
 import { randomUUID } from 'crypto';
 import { DiagnosticsExceptionFilter } from './common/diagnostics-exception.filter';
+import { AnalyticsService } from './analytics/analytics.service';
 
 async function bootstrap() {
   if (shouldEnforceProductionReadiness()) assertProductionReadiness();
@@ -87,7 +88,7 @@ async function bootstrap() {
   });
 
   // Central fault reporting preserves the request ID in every API error.
-  app.useGlobalFilters(new DiagnosticsExceptionFilter());
+  app.useGlobalFilters(new DiagnosticsExceptionFilter(app.get(AnalyticsService)));
 
   // Strict Payload Validation
   app.useGlobalPipes(
