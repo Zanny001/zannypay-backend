@@ -122,6 +122,26 @@ export class TransactionsService {
     });
   }
 
+  // Isolate post-commit work from the financial result. A failure here is
+  // recorded for operators, but never changes a committed transaction into
+  // an apparent client-side failure.
+  private async runPostCommitTask(
+    task: string,
+    action: () => Promise<unknown>,
+  ): Promise<void> {
+    try {
+      await action();
+    } catch (error) {
+      console.error(JSON.stringify({
+        event: 'post_commit_task_fault',
+        task,
+        message: error instanceof Error ? error.message : 'Unknown error',
+        stack: error instanceof Error ? error.stack : undefined,
+        timestamp: new Date().toISOString(),
+      }));
+    }
+  }
+
   // Idempotency check: if the caller already sent this exact key before
   // (a network retry, or the mobile app's offline-sync queue replaying a
   // queued request), return the transaction that request already created
@@ -352,37 +372,41 @@ export class TransactionsService {
     // outside the $transaction block.
     await this.runFraudCheck(result.senderTx);
 
-    // Same principle as runFraudCheck: notifications/push and the
-    // beneficiary "last paid" bookkeeping are both best-effort side
-    // effects that must never hold open, or roll back, the transaction
-    // that already committed — so they run out here too, after the fact,
-    // each wrapped so a failure in one never blocks the other or the
-    // response back to the client.
-    await this.notifications.create(
-      userId,
-      'transfer_sent',
-      'Money sent',
-      `You sent ${formatNaira(amount)} to ${result.recipientName}.`,
-      { transactionId: result.transactionId, amount },
+    // The money movement is already committed. All follow-up work is
+    // best-effort and isolated so a failed email/push/analytics call can
+    // never make the client believe the transfer failed and retry it.
+    await this.runPostCommitTask('transfer_fraud_check', () =>
+      this.runFraudCheck(result.senderTx),
+    );
+    await this.runPostCommitTask('transfer_sender_notification', () =>
+      this.notifications.create(
+        userId,
+        'transfer_sent',
+        'Money sent',
+        `You sent ${formatNaira(amount)} to ${result.recipientName}.`,
+        { transactionId: result.transactionId, amount },
+      ),
     );
     if (result.isInternal && result.recipientId) {
-      await this.notifications.create(
-        result.recipientId,
-        'transfer_received',
-        'Money received',
-        `You received ${formatNaira(amount)} from ${result.senderName}.`,
-        { transactionId: result.transactionId, amount },
+      await this.runPostCommitTask('transfer_recipient_notification', () =>
+        this.notifications.create(
+          result.recipientId,
+          'transfer_received',
+          'Money received',
+          `You received ${formatNaira(amount)} from ${result.senderName}.`,
+          { transactionId: result.transactionId, amount },
+        ),
       );
     }
-    await this.beneficiariesService.recordPaymentIfSaved(
-      userId,
-      recipientAccount,
+    await this.runPostCommitTask('transfer_beneficiary_bookkeeping', () =>
+      this.beneficiariesService.recordPaymentIfSaved(userId, recipientAccount),
     );
-
-    await this.analyticsService.track(ANALYTICS_EVENTS.TRANSFER_COMPLETED, {
-      userId,
-      properties: { amount, isInternal: result.isInternal },
-    });
+    await this.runPostCommitTask('transfer_analytics', () =>
+      this.analyticsService.track(ANALYTICS_EVENTS.TRANSFER_COMPLETED, {
+        userId,
+        properties: { amount, isInternal: result.isInternal },
+      }),
+    );
 
     return { success: true, transactionId: result.transactionId };
   }
