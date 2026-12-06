@@ -5,7 +5,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { CampaignChannel, CampaignInteractionType, CampaignKind, CampaignPresentation, CampaignReviewDecision, CampaignStatus, CampaignStyle, MerchantStatus } from '@prisma/client';
+import { CampaignChannel, CampaignInteractionType, CampaignKind, CampaignListingKind, CampaignListingStatus, CampaignPresentation, CampaignReviewDecision, CampaignStatus, CampaignStyle, MerchantStatus } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import {
   CampaignInteractionDto,
@@ -394,6 +394,174 @@ export class CampaignsService {
         },
         include: { placements: true, assets: true },
       });
+    });
+  }
+
+  private validateMerchantListing(dto: CreateMerchantListingDto) {
+    if (dto.imageUrl && !this.isAllowedCampaignUrl(new URL(dto.imageUrl))) {
+      throw new BadRequestException('Listing images must use HTTPS outside local development.');
+    }
+    if (dto.actionUrl && !this.isAllowedCampaignUrl(new URL(dto.actionUrl))) {
+      throw new BadRequestException('Listing destinations must use HTTPS outside local development.');
+    }
+    if (dto.price !== undefined && (!Number.isFinite(dto.price) || dto.price < 0)) {
+      throw new BadRequestException('Listing price must be a non-negative number.');
+    }
+  }
+
+  async listMarketplaceListings(category?: string, kind?: string) {
+    const settings = await this.prisma.campaignSettings.findUnique({ where: { id: 'global' } });
+    if (!settings?.enabled) return [];
+    return this.prisma.merchantListing.findMany({
+      where: {
+        status: MerchantListingStatus.APPROVED,
+        ...(category ? { category } : {}),
+        ...(kind ? { kind: kind as MerchantListingKind } : {}),
+        merchantProfile: { is: { status: MerchantStatus.APPROVED } },
+      },
+      include: {
+        merchantProfile: { select: { id: true, businessName: true, websiteUrl: true } },
+      },
+      orderBy: { createdAt: 'desc' },
+      take: 100,
+    });
+  }
+
+  async listAdminListings(status?: string) {
+    return this.prisma.merchantListing.findMany({
+      where: status ? { status: status as MerchantListingStatus } : {},
+      include: { merchantProfile: true },
+      orderBy: { updatedAt: 'desc' },
+      take: 200,
+    });
+  }
+
+  async createAdminListing(adminId: string, dto: CreateMerchantListingDto) {
+    this.validateMerchantListing(dto);
+    const merchant = await this.prisma.merchantProfile.findFirst({
+      where: { id: dto.merchantProfileId, status: MerchantStatus.APPROVED },
+      select: { id: true },
+    });
+    if (!merchant) throw new BadRequestException('Listings can only be created for approved merchants.');
+    return this.prisma.merchantListing.create({
+      data: {
+        merchantProfileId: dto.merchantProfileId,
+        kind: dto.kind as MerchantListingKind,
+        status: MerchantListingStatus.PENDING_REVIEW,
+        title: dto.title.trim(),
+        description: dto.description,
+        category: dto.category.trim(),
+        price: dto.price,
+        currency: dto.currency || 'NGN',
+        imageUrl: dto.imageUrl,
+        actionLabel: dto.actionLabel,
+        actionUrl: dto.actionUrl,
+        createdByAdminId: adminId,
+      },
+      include: { merchantProfile: true },
+    });
+  }
+
+  async submitMerchantListing(userId: string, dto: CreateMerchantListingDto) {
+    this.validateMerchantListing(dto);
+    const merchant = await this.prisma.merchantProfile.findFirst({
+      where: { id: dto.merchantProfileId, ownerUserId: userId, status: MerchantStatus.APPROVED },
+      select: { id: true },
+    });
+    if (!merchant) throw new ForbiddenException('Only an approved merchant owner can submit listings.');
+    return this.prisma.merchantListing.create({
+      data: {
+        merchantProfileId: merchant.id,
+        kind: dto.kind as MerchantListingKind,
+        status: MerchantListingStatus.PENDING_REVIEW,
+        title: dto.title.trim(),
+        description: dto.description,
+        category: dto.category.trim(),
+        price: dto.price,
+        currency: dto.currency || 'NGN',
+        imageUrl: dto.imageUrl,
+        actionLabel: dto.actionLabel,
+        actionUrl: dto.actionUrl,
+        createdByUserId: userId,
+      },
+      include: { merchantProfile: true },
+    });
+  }
+
+  async listMerchantListings(userId: string) {
+    return this.prisma.merchantListing.findMany({
+      where: { merchantProfile: { is: { ownerUserId: userId } } },
+      include: { merchantProfile: true },
+      orderBy: { updatedAt: 'desc' },
+      take: 100,
+    });
+  }
+
+  async updateMerchantListing(userId: string, id: string, dto: CreateMerchantListingDto) {
+    this.validateMerchantListing(dto);
+    const current = await this.prisma.merchantListing.findUnique({
+      where: { id },
+      include: { merchantProfile: true },
+    });
+    if (!current || current.merchantProfile.ownerUserId !== userId) {
+      throw new NotFoundException('Merchant listing not found.');
+    }
+    if (current.merchantProfile.status !== MerchantStatus.APPROVED) {
+      throw new ForbiddenException('Suspended or unapproved merchants cannot update listings.');
+    }
+    if (current.status !== MerchantListingStatus.CHANGES_REQUESTED && current.status !== MerchantListingStatus.REJECTED) {
+      throw new BadRequestException('Only listings returned for changes can be edited and resubmitted.');
+    }
+    if (dto.merchantProfileId !== current.merchantProfileId) {
+      throw new BadRequestException('A listing cannot be reassigned to another merchant.');
+    }
+    return this.prisma.merchantListing.update({
+      where: { id },
+      data: {
+        kind: dto.kind as MerchantListingKind,
+        title: dto.title.trim(),
+        description: dto.description,
+        category: dto.category.trim(),
+        price: dto.price,
+        currency: dto.currency || 'NGN',
+        imageUrl: dto.imageUrl,
+        actionLabel: dto.actionLabel,
+        actionUrl: dto.actionUrl,
+        status: MerchantListingStatus.PENDING_REVIEW,
+        reviewedAt: null,
+      },
+      include: { merchantProfile: true },
+    });
+  }
+
+  async reviewMerchantListing(id: string, dto: ReviewMerchantListingDto) {
+    const listing = await this.prisma.merchantListing.findUnique({
+      where: { id },
+      include: { merchantProfile: true },
+    });
+    if (!listing) throw new NotFoundException('Merchant listing not found.');
+    if (listing.merchantProfile.status !== MerchantStatus.APPROVED) {
+      throw new ForbiddenException('Only listings from approved merchants can be approved.');
+    }
+    if (listing.status !== MerchantListingStatus.PENDING_REVIEW) {
+      throw new BadRequestException('Only pending merchant listings can be reviewed.');
+    }
+    return this.prisma.merchantListing.update({
+      where: { id },
+      data: {
+        status: dto.decision as MerchantListingStatus,
+        reviewedAt: new Date(),
+      },
+      include: { merchantProfile: true },
+    });
+  }
+
+  async archiveMerchantListing(id: string) {
+    const listing = await this.prisma.merchantListing.findUnique({ where: { id } });
+    if (!listing) throw new NotFoundException('Merchant listing not found.');
+    return this.prisma.merchantListing.update({
+      where: { id },
+      data: { status: MerchantListingStatus.ARCHIVED },
     });
   }
 
