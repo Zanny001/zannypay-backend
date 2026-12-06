@@ -30,6 +30,7 @@ export const ANALYTICS_EVENTS = {
   LOAN_REPAID: 'loan_repaid',
   REFERRAL_SIGNUP: 'referral_signup',
   SUPPORT_CONVERSATION_STARTED: 'support_conversation_started',
+  CLIENT_FAULT: 'client_fault',
 } as const;
 
 export type AnalyticsEventName =
@@ -98,6 +99,21 @@ export class AnalyticsService {
       orderBy: { createdAt: 'desc' },
       take: limit,
       include: { user: { select: { name: true, email: true } } },
+    });
+  }
+
+  /** A privacy-minimized incident feed; never returns user profile fields. */
+  async getRecentClientFaults(limit = 100) {
+    return this.prisma.analyticsEvent.findMany({
+      where: { name: ANALYTICS_EVENTS.CLIENT_FAULT },
+      orderBy: { createdAt: 'desc' },
+      take: Math.min(Math.max(Number(limit) || 100, 1), 200),
+      select: {
+        id: true,
+        userId: true,
+        properties: true,
+        createdAt: true,
+      },
     });
   }
 
