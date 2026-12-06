@@ -1,0 +1,170 @@
+import { BadRequestException, ForbiddenException } from '@nestjs/common';
+import { CampaignsService } from './campaigns.service';
+import { PrismaService } from '../prisma/prisma.service';
+
+describe('CampaignsService', () => {
+  const prisma = {
+    campaign: {
+      findMany: jest.fn(),
+      findUnique: jest.fn(),
+      create: jest.fn(),
+      update: jest.fn(),
+      updateMany: jest.fn(),
+    },
+    campaignSettings: { findUnique: jest.fn(), upsert: jest.fn() },
+    campaignUserState: { findMany: jest.fn(), upsert: jest.fn() },
+    campaignInteraction: { findMany: jest.fn(), create: jest.fn(), groupBy: jest.fn() },
+    merchantProfile: { findFirst: jest.fn(), findUnique: jest.fn(), findMany: jest.fn(), create: jest.fn(), update: jest.fn() },
+    campaignApproval: { create: jest.fn() },
+    merchantListing: { findMany: jest.fn(), findUnique: jest.fn(), create: jest.fn(), update: jest.fn() },
+    $transaction: jest.fn(),
+  };
+  const service = new CampaignsService(prisma as unknown as PrismaService);
+
+  beforeEach(() => jest.clearAllMocks());
+
+  it('fails closed when global campaign delivery is disabled', async () => {
+    prisma.campaignSettings.findUnique.mockResolvedValue({
+      id: 'global', enabled: false, floatingEnabled: false,
+    });
+
+    await expect(service.getPlacement('user-1', 'android', 'HOME', 'HOME_INLINE')).resolves.toEqual([]);
+    expect(prisma.campaign.findMany).not.toHaveBeenCalled();
+  });
+
+  it('never returns floating campaigns while the floating kill switch is off', async () => {
+    prisma.campaignSettings.findUnique.mockResolvedValue({
+      id: 'global', enabled: true, floatingEnabled: false,
+    });
+    prisma.campaign.findMany.mockResolvedValue([]);
+
+    await expect(service.getPlacement('user-1', 'android', 'HOME', 'HOME_FLOATING')).resolves.toEqual([]);
+    expect(prisma.campaign.findMany).not.toHaveBeenCalled();
+  });
+
+  it('keeps marketplace discovery disabled while the global campaign switch is off', async () => {
+    prisma.campaignSettings.findUnique.mockResolvedValue({
+      id: 'global', enabled: false, floatingEnabled: false,
+    });
+
+    await expect(service.approvedMerchants()).resolves.toEqual([]);
+    expect(prisma.merchantProfile.findMany).not.toHaveBeenCalled();
+  });
+
+  it('requires every floating campaign to be dismissible', async () => {
+    await expect(service.createAdminCampaign('admin-1', {
+      title: 'Undismissible floating campaign',
+      presentation: 'FLOATING',
+      dismissible: false,
+      placements: [{ pageKey: 'HOME', slotKey: 'HOME_FLOATING' }],
+    })).rejects.toBeInstanceOf(BadRequestException);
+    expect(prisma.campaign.create).not.toHaveBeenCalled();
+  });
+
+  it('rejects campaign placements on protected transaction and authentication pages', async () => {
+    await expect(service.createAdminCampaign('admin-1', {
+      title: 'Unsafe overlay',
+      placements: [{ pageKey: 'TRANSFER_CONFIRMATION', slotKey: 'TRANSFER_CONFIRMATION' }],
+    })).rejects.toBeInstanceOf(BadRequestException);
+    expect(prisma.campaign.create).not.toHaveBeenCalled();
+  });
+
+  it('requires a matching floating presentation and floating placement', async () => {
+    await expect(service.createAdminCampaign('admin-1', {
+      title: 'Floating campaign',
+      presentation: 'FLOATING',
+      placements: [{ pageKey: 'HOME', slotKey: 'HOME_INLINE' }],
+    })).rejects.toBeInstanceOf(BadRequestException);
+    expect(prisma.campaign.create).not.toHaveBeenCalled();
+  });
+
+  it('keeps marketplace listings hidden while global campaign delivery is disabled', async () => {
+    prisma.campaignSettings.findUnique.mockResolvedValue({
+      id: 'global', enabled: false, floatingEnabled: false,
+    });
+
+    await expect(service.listMarketplaceListings()).resolves.toEqual([]);
+    expect(prisma.merchantListing.findMany).not.toHaveBeenCalled();
+  });
+
+  it('creates external product listings in the mandatory review queue', async () => {
+    prisma.merchantProfile.findFirst.mockResolvedValue({ id: 'merchant-1' });
+    prisma.merchantListing.create.mockResolvedValue({ id: 'listing-1', status: 'PENDING_REVIEW' });
+
+    await service.createAdminListing('admin-1', {
+      merchantProfileId: 'merchant-1',
+      kind: 'PRODUCT',
+      title: 'Wireless headphones',
+      category: 'Electronics',
+      price: 25000,
+    });
+
+    expect(prisma.merchantListing.create).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({
+        merchantProfileId: 'merchant-1',
+        kind: 'PRODUCT',
+        status: 'PENDING_REVIEW',
+        createdByAdminId: 'admin-1',
+      }),
+    }));
+  });
+
+  it('creates admin-managed external campaigns in the mandatory review queue', async () => {
+    prisma.merchantProfile.findFirst.mockResolvedValue({ id: 'merchant-1' });
+    prisma.campaign.create.mockResolvedValue({ id: 'campaign-1', status: 'PENDING_REVIEW' });
+
+    await service.createAdminCampaign('admin-1', {
+      title: 'Approved merchant offer',
+      channel: 'APPROVED_BUSINESS',
+      merchantProfileId: 'merchant-1',
+      placements: [{ pageKey: 'MORE', slotKey: 'MORE_DISCOVERY' }],
+    });
+
+    expect(prisma.campaign.create).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({
+        channel: 'APPROVED_BUSINESS',
+        merchantProfileId: 'merchant-1',
+        status: 'PENDING_REVIEW',
+        createdByAdminId: 'admin-1',
+      }),
+    }));
+  });
+
+  it('requires approved merchant ownership before accepting external campaign submissions', async () => {
+    prisma.merchantProfile.findFirst.mockResolvedValue(null);
+
+    await expect(service.submitMerchantCampaign('user-1', {
+      title: 'External offer',
+      placements: [{ pageKey: 'MORE', slotKey: 'MORE_DISCOVERY' }],
+    })).rejects.toBeInstanceOf(ForbiddenException);
+    expect(prisma.campaign.create).not.toHaveBeenCalled();
+  });
+
+  it('does not allow merchant submissions to request floating placements', async () => {
+    prisma.merchantProfile.findFirst.mockResolvedValue({
+      id: 'merchant-1', status: 'APPROVED',
+    });
+
+    await expect(service.submitMerchantCampaign('user-1', {
+      title: 'External floating offer',
+      presentation: 'FLOATING',
+      placements: [{ pageKey: 'HOME', slotKey: 'HOME_FLOATING' }],
+    })).rejects.toBeInstanceOf(ForbiddenException);
+    expect(prisma.campaign.create).not.toHaveBeenCalled();
+  });
+
+  it('keeps external campaigns in review until an administrator approves them', async () => {
+    prisma.campaign.findUnique.mockResolvedValue({
+      id: 'campaign-1',
+      channel: 'APPROVED_BUSINESS',
+      status: 'PENDING_REVIEW',
+      title: 'Merchant offer',
+      placements: [{ pageKey: 'MORE', slotKey: 'MORE_DISCOVERY' }],
+      endsAt: null,
+      startsAt: null,
+    });
+
+    await expect(service.publish('campaign-1')).rejects.toBeInstanceOf(ForbiddenException);
+    expect(prisma.campaign.update).not.toHaveBeenCalled();
+  });
+});

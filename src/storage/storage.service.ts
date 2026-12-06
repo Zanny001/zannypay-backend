@@ -53,6 +53,7 @@ const MIME_EXTENSION: Record<string, string> = {
   'image/jpg': 'jpg',
   'image/png': 'png',
   'image/webp': 'webp',
+  'video/mp4': 'mp4',
 };
 
 @Injectable()
@@ -194,6 +195,7 @@ export class StorageService {
   async createPresignedUpload(
     keyPrefix: string,
     contentType: string,
+    contentLength?: number,
   ): Promise<PresignedUpload> {
     const extension = MIME_EXTENSION[contentType] || 'bin';
     const key = `${keyPrefix}/${Date.now()}-${crypto.randomBytes(8).toString('hex')}.${extension}`;
@@ -206,6 +208,7 @@ export class StorageService {
         Bucket: process.env.S3_BUCKET,
         Key: key,
         ContentType: contentType,
+        ...(contentLength ? { ContentLength: contentLength } : {}),
       });
       const uploadUrl = await getSignedUrl(client, command, { expiresIn: 300 });
       return {
@@ -256,6 +259,32 @@ export class StorageService {
   saveLocalUploadBody(key: string, dataUri: string): string {
     const decoded = this.decodeDataUri(dataUri);
     if (!decoded) throw new Error('Body must be a base64 data URI.');
-    return this.putToLocalDisk(decodeURIComponent(key), decoded.buffer);
+    const normalizedKey = decodeURIComponent(key).replace(/\\/g, '/');
+    const allowedPrefixes = [
+      'avatars/', 'chat-attachments/', 'kyc-documents/',
+      'admin-avatars/', 'campaign-assets/',
+    ];
+    if (
+      normalizedKey.startsWith('/') ||
+      normalizedKey.split('/').some((segment) => !segment || segment === '.' || segment === '..') ||
+      !allowedPrefixes.some((prefix) => normalizedKey.startsWith(prefix))
+    ) {
+      throw new Error('Invalid local upload object key.');
+    }
+    if (normalizedKey.startsWith('campaign-assets/')) {
+      const allowedTypes = [
+        'image/jpeg', 'image/png', 'image/webp',
+        'video/mp4',
+      ];
+      if (!allowedTypes.includes(decoded.contentType) || decoded.buffer.length > 4 * 1024 * 1024) {
+        throw new Error('Campaign media type or local upload size is not allowed.');
+      }
+    }
+    const root = path.resolve(this.localUploadsDir);
+    const target = path.resolve(root, normalizedKey);
+    if (!target.startsWith(root + path.sep)) {
+      throw new Error('Invalid local upload destination.');
+    }
+    return this.putToLocalDisk(normalizedKey, decoded.buffer);
   }
 }

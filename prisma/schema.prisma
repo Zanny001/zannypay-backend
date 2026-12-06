@@ -22,6 +22,91 @@ enum AdminRole {
   SUPPORT_AGENT       // read-only user lookup, dispute notes — no money-moving actions
 }
 
+
+enum CampaignKind {
+  ADVERT
+  SALE
+  PROMOTION
+  INFORMATION
+  ANNOUNCEMENT
+  EVENT
+  PRODUCT
+  SERVICE
+  VIDEO
+  TRADE
+  UPDATE
+}
+
+enum CampaignChannel {
+  ZANNYPAY
+  APPROVED_BUSINESS
+  MARKETPLACE
+}
+
+enum CampaignStatus {
+  DRAFT
+  PENDING_REVIEW
+  APPROVED
+  SCHEDULED
+  PUBLISHED
+  PAUSED
+  REJECTED
+  EXPIRED
+  ARCHIVED
+}
+
+enum CampaignStyle {
+  CINEMATIC
+  BALANCED
+  MINIMAL
+}
+
+enum CampaignPresentation {
+  INLINE
+  BANNER
+  CAROUSEL
+  FLOATING
+  IMMERSIVE
+}
+
+enum MerchantListingKind {
+  PRODUCT
+  SERVICE
+}
+
+enum MerchantListingStatus {
+  PENDING_REVIEW
+  APPROVED
+  REJECTED
+  CHANGES_REQUESTED
+  ARCHIVED
+}
+
+enum MerchantStatus {
+  PENDING_REVIEW
+  APPROVED
+  SUSPENDED
+  REJECTED
+}
+
+enum CampaignReviewDecision {
+  APPROVED
+  REJECTED
+  CHANGES_REQUESTED
+}
+
+enum CampaignInteractionType {
+  IMPRESSION
+  CLICK
+  DISMISS
+  SNOOZE
+  VIDEO_START
+  VIDEO_COMPLETE
+  ENQUIRY
+  ASSET_ERROR
+  ACTION_ERROR
+}
+
 model AdminUser {
   id          String    @id @default(uuid())
   name        String
@@ -51,6 +136,7 @@ model AdminUser {
 
   sessions      AdminSession[]
   internalNotes InternalNote[]
+  campaignReviews CampaignApproval[]
 }
 
 // One row per issued admin JWT. Lets a session be revoked (logout, "log out
@@ -343,6 +429,9 @@ model User {
   ledgerAccounts LedgerAccount[]
   analyticsEvents AnalyticsEvent[]
   announcementDismissals AnnouncementDismissal[]
+  merchantProfiles MerchantProfile[]
+  campaignStates CampaignUserState[]
+  campaignInteractions CampaignInteraction[]
 }
 
 // Backend-persisted saved recipients — previously device-local only
@@ -799,3 +888,168 @@ model AnnouncementDismissal {
   @@unique([announcementId, userId])
   @@index([userId, dismissedAt])
 }
+
+
+model MerchantProfile {
+  id           String         @id @default(uuid())
+  ownerUserId  String?
+  ownerUser    User?          @relation(fields: [ownerUserId], references: [id], onDelete: SetNull)
+  businessName String         @db.VarChar(120)
+  legalName    String?        @db.VarChar(160)
+  websiteUrl   String?        @db.VarChar(500)
+  contactEmail String?        @db.VarChar(254)
+  createdByAdminId String?
+  status       MerchantStatus @default(PENDING_REVIEW)
+  reviewedAt   DateTime?
+  createdAt    DateTime       @default(now())
+  updatedAt    DateTime       @updatedAt
+  campaigns    Campaign[]
+  listings     MerchantListing[]
+
+  @@index([status, createdAt])
+  @@index([ownerUserId, status])
+}
+
+
+model MerchantListing {
+  id               String               @id @default(uuid())
+  merchantProfileId String
+  merchantProfile  MerchantProfile      @relation(fields: [merchantProfileId], references: [id], onDelete: Cascade)
+  kind             MerchantListingKind
+  status           MerchantListingStatus @default(PENDING_REVIEW)
+  title            String               @db.VarChar(120)
+  description      String?              @db.VarChar(2000)
+  category         String               @db.VarChar(80)
+  price            Decimal?             @db.Decimal(12, 2)
+  currency         String               @default("NGN") @db.VarChar(3)
+  imageUrl         String?              @db.VarChar(1000)
+  actionLabel      String?              @db.VarChar(40)
+  actionUrl        String?              @db.VarChar(500)
+  createdByUserId  String?
+  createdByAdminId String?
+  reviewedAt       DateTime?
+  createdAt        DateTime             @default(now())
+  updatedAt        DateTime             @updatedAt
+
+  @@index([merchantProfileId, status, createdAt])
+  @@index([status, category, createdAt])
+}
+
+model Campaign {
+  id                String               @id @default(uuid())
+  title             String               @db.VarChar(100)
+  summary           String?              @db.VarChar(240)
+  body              String?              @db.VarChar(4000)
+  channel           CampaignChannel      @default(ZANNYPAY)
+  kind              CampaignKind         @default(PROMOTION)
+  status            CampaignStatus       @default(DRAFT)
+  style             CampaignStyle        @default(BALANCED)
+  presentation      CampaignPresentation @default(INLINE)
+  targetPlatform    String               @default("all")
+  priority          Int                  @default(0)
+  dismissible       Boolean              @default(true)
+  minimizeAllowed   Boolean              @default(false)
+  frequencyCap      Int                  @default(1)
+  cooldownHours     Int                  @default(24)
+  startsAt          DateTime?
+  endsAt            DateTime?
+  actionLabel       String?              @db.VarChar(40)
+  actionUrl         String?              @db.VarChar(500)
+  createdByAdminId  String?
+  merchantProfileId String?
+  merchantProfile   MerchantProfile?     @relation(fields: [merchantProfileId], references: [id], onDelete: SetNull)
+  publishedAt       DateTime?
+  createdAt         DateTime             @default(now())
+  updatedAt         DateTime             @updatedAt
+  assets            CampaignAsset[]
+  placements        CampaignPlacement[]
+  approvals         CampaignApproval[]
+  interactions      CampaignInteraction[]
+  userStates        CampaignUserState[]
+
+  @@index([status, startsAt, endsAt, priority])
+  @@index([channel, status])
+  @@index([merchantProfileId, status])
+}
+
+model CampaignAsset {
+  id         String   @id @default(uuid())
+  campaignId String
+  campaign   Campaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  kind       String   @db.VarChar(20)
+  url        String   @db.VarChar(1000)
+  mimeType   String   @db.VarChar(100)
+  altText    String?  @db.VarChar(240)
+  sortOrder  Int      @default(0)
+  createdAt  DateTime @default(now())
+
+  @@index([campaignId, sortOrder])
+}
+
+model CampaignPlacement {
+  id         String               @id @default(uuid())
+  campaignId String
+  campaign   Campaign             @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  pageKey    String               @db.VarChar(60)
+  slotKey    String               @db.VarChar(60)
+  platform   String               @default("all")
+  enabled    Boolean              @default(true)
+  createdAt  DateTime             @default(now())
+
+  @@unique([campaignId, pageKey, slotKey])
+  @@index([pageKey, slotKey, enabled])
+}
+
+model CampaignApproval {
+  id          String                 @id @default(uuid())
+  campaignId  String
+  campaign    Campaign               @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  reviewerId  String
+  reviewer    AdminUser              @relation(fields: [reviewerId], references: [id], onDelete: Restrict)
+  decision    CampaignReviewDecision
+  notes       String?                @db.VarChar(1000)
+  reviewedAt  DateTime               @default(now())
+
+  @@index([campaignId, reviewedAt])
+  @@index([reviewerId, reviewedAt])
+}
+
+model CampaignInteraction {
+  id         String                  @id @default(uuid())
+  campaignId String
+  campaign   Campaign                @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  userId     String?
+  user       User?                   @relation(fields: [userId], references: [id], onDelete: SetNull)
+  type       CampaignInteractionType
+  placement  String?                 @db.VarChar(120)
+  sessionKey String?                 @db.VarChar(80)
+  createdAt  DateTime                @default(now())
+
+  @@index([campaignId, type, createdAt])
+  @@index([userId, createdAt])
+}
+
+model CampaignUserState {
+  id             String   @id @default(uuid())
+  campaignId     String
+  campaign       Campaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  userId         String
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  impressions    Int      @default(0)
+  dismissedAt    DateTime?
+  snoozedUntil   DateTime?
+  lastSeenAt     DateTime?
+  updatedAt      DateTime @updatedAt
+
+  @@unique([campaignId, userId])
+  @@index([userId, updatedAt])
+}
+
+model CampaignSettings {
+  id               String   @id @default("global")
+  enabled          Boolean  @default(false)
+  floatingEnabled  Boolean  @default(false)
+  updatedByAdminId String?
+  updatedAt        DateTime @updatedAt
+}
+
