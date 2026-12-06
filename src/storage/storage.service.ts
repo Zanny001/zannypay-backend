@@ -261,23 +261,35 @@ export class StorageService {
     if (!decoded) throw new Error('Body must be a base64 data URI.');
     const normalizedKey = decodeURIComponent(key).replace(/\\/g, '/');
     const allowedPrefixes = [
-      'avatars/', 'chat-attachments/', 'kyc-documents/',
-      'admin-avatars/', 'campaign-assets/',
+      'avatars/',
+      'chat-attachments/',
+      'kyc-documents/',
+      'admin-avatars/',
+      'campaign-assets/',
     ];
     if (
       normalizedKey.startsWith('/') ||
-      normalizedKey.split('/').some((segment) => !segment || segment === '.' || segment === '..') ||
+      normalizedKey
+        .split('/')
+        .some((segment) => !segment || segment === '.' || segment === '..') ||
       !allowedPrefixes.some((prefix) => normalizedKey.startsWith(prefix))
     ) {
       throw new Error('Invalid local upload object key.');
     }
     if (normalizedKey.startsWith('campaign-assets/')) {
       const allowedTypes = [
-        'image/jpeg', 'image/png', 'image/webp',
+        'image/jpeg',
+        'image/png',
+        'image/webp',
         'video/mp4',
       ];
-      if (!allowedTypes.includes(decoded.contentType) || decoded.buffer.length > 4 * 1024 * 1024) {
-        throw new Error('Campaign media type or local upload size is not allowed.');
+      if (
+        !allowedTypes.includes(decoded.contentType) ||
+        decoded.buffer.length > 4 * 1024 * 1024
+      ) {
+        throw new Error(
+          'Campaign media type or local upload size is not allowed.',
+        );
       }
     }
     const root = path.resolve(this.localUploadsDir);
