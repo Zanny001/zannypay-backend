@@ -168,7 +168,7 @@ export class CreateMerchantListingDto {
   category: string;
 
   @IsOptional()
-  @IsNumber()
+  @IsNumber({ maxDecimalPlaces: 2 })
   @Min(0)
   @Max(999999999)
   price?: number;
