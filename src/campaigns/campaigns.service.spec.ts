@@ -136,7 +136,7 @@ describe('CampaignsService', () => {
     await expect(service.submitMerchantCampaign('user-1', {
       title: 'External offer',
       placements: [{ pageKey: 'MORE', slotKey: 'MORE_DISCOVERY' }],
-    } as any)).rejects.toBeInstanceOf(ForbiddenException);
+    })).rejects.toBeInstanceOf(ForbiddenException);
     expect(prisma.campaign.create).not.toHaveBeenCalled();
   });
 
@@ -149,7 +149,7 @@ describe('CampaignsService', () => {
       title: 'External floating offer',
       presentation: 'FLOATING',
       placements: [{ pageKey: 'HOME', slotKey: 'HOME_FLOATING' }],
-    } as any)).rejects.toBeInstanceOf(ForbiddenException);
+    })).rejects.toBeInstanceOf(ForbiddenException);
     expect(prisma.campaign.create).not.toHaveBeenCalled();
   });
 
