@@ -271,7 +271,7 @@ export class CampaignSettingsDto {
 }
 
 export class CampaignInteractionDto {
-  @IsIn(['IMPRESSION', 'CLICK', 'DISMISS', 'SNOOZE', 'VIDEO_START', 'VIDEO_COMPLETE', 'ENQUIRY'])
+  @IsIn(['IMPRESSION', 'CLICK', 'DISMISS', 'SNOOZE', 'VIDEO_START', 'VIDEO_COMPLETE', 'ENQUIRY', 'ASSET_ERROR', 'ACTION_ERROR'])
   type: string;
 
   @IsOptional()
