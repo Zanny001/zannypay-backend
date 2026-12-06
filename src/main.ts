@@ -27,7 +27,11 @@ async function bootstrap() {
     const requestId = typeof supplied === 'string' && /^[a-zA-Z0-9._:-]{8,80}$/.test(supplied)
       ? supplied
       : randomUUID();
+    const suppliedScreen = req.header('x-client-screen');
     req.requestId = requestId;
+    req.clientScreen = typeof suppliedScreen === 'string' && /^[a-zA-Z0-9 _.-]{1,80}$/.test(suppliedScreen)
+      ? suppliedScreen
+      : 'unknown';
     res.setHeader('x-request-id', requestId);
     next();
   });
