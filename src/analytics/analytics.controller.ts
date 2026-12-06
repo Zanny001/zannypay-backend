@@ -23,19 +23,12 @@ import {
 
 const VALID_EVENT_NAMES = new Set<string>(Object.values(ANALYTICS_EVENTS));
 
-// Authenticated mobile clients only — see the class-level comment on
-// AnalyticsService.track for why a client-side event is always allowed
-// to fail silently from the caller's perspective. This endpoint exists
-// for a genuinely client-only event should one join the curated list —
-// none currently does. Every event in ANALYTICS_EVENTS today corresponds
-// to a backend mutation (a transfer, a KYC decision, a loan) and is fired
-// server-side instead, at the point the operation actually succeeds,
-// which can't be missed by an app crash or a dropped network request the
-// way a client-fired event could be. Don't add a screen-view-style event
-// here just to give this endpoint a caller — that's exactly the
-// track-everything instinct the curated list exists to resist; add one
-// only when a real client-only signal is worth the same curation bar as
-// everything else in the list.
+// Authenticated mobile clients may submit only the narrow, validated
+// client-fault payload below. It deliberately excludes request bodies,
+// credentials, PINs, account identifiers, and arbitrary event properties.
+// Business events such as completed transfers continue to be recorded by
+// the backend at the point the operation succeeds; this endpoint is not a
+// general-purpose client event ingestion API.
 @UseGuards(JwtAuthGuard)
 @Controller('analytics')
 export class AnalyticsController {
