@@ -134,6 +134,10 @@ export class CreateCampaignDto {
 }
 
 export class CreateMerchantProfileDto {
+  @IsOptional()
+  @IsUUID()
+  ownerUserId?: string;
+
   @IsString()
   @MaxLength(120)
   businessName: string;
