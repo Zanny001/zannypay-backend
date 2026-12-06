@@ -132,8 +132,7 @@ export class TransactionsService {
     try {
       await action();
     } catch (error) {
-      const errorName =
-        error instanceof Error ? error.name : 'UnknownError';
+      const errorName = error instanceof Error ? error.name : 'UnknownError';
       const stackTrace =
         error instanceof Error && error.stack
           ? error.stack.split('\n').slice(1).join('\n').slice(0, 4000)

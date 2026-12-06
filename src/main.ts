@@ -25,14 +25,17 @@ async function bootstrap() {
   // accept arbitrary long/control-character values from an incoming header.
   app.use((req: any, res: any, next: () => void) => {
     const supplied = req.header('x-request-id');
-    const requestId = typeof supplied === 'string' && /^[a-zA-Z0-9._:-]{8,80}$/.test(supplied)
-      ? supplied
-      : randomUUID();
+    const requestId =
+      typeof supplied === 'string' && /^[a-zA-Z0-9._:-]{8,80}$/.test(supplied)
+        ? supplied
+        : randomUUID();
     const suppliedScreen = req.header('x-client-screen');
     req.requestId = requestId;
-    req.clientScreen = typeof suppliedScreen === 'string' && /^[a-zA-Z0-9 _.-]{1,80}$/.test(suppliedScreen)
-      ? suppliedScreen
-      : 'unknown';
+    req.clientScreen =
+      typeof suppliedScreen === 'string' &&
+      /^[a-zA-Z0-9 _.-]{1,80}$/.test(suppliedScreen)
+        ? suppliedScreen
+        : 'unknown';
     res.setHeader('x-request-id', requestId);
     next();
   });
@@ -88,7 +91,9 @@ async function bootstrap() {
   });
 
   // Central fault reporting preserves the request ID in every API error.
-  app.useGlobalFilters(new DiagnosticsExceptionFilter(app.get(AnalyticsService)));
+  app.useGlobalFilters(
+    new DiagnosticsExceptionFilter(app.get(AnalyticsService)),
+  );
 
   // Strict Payload Validation
   app.useGlobalPipes(
