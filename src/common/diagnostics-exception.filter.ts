@@ -11,7 +11,7 @@ import { Request, Response } from 'express';
 export class DiagnosticsExceptionFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
     const http = host.switchToHttp();
-    const request = http.getRequest<Request & { requestId?: string }>();
+    const request = http.getRequest<Request & { requestId?: string; clientScreen?: string }>();
     const response = http.getResponse<Response>();
     const status = exception instanceof HttpException
       ? exception.getStatus()
@@ -31,6 +31,7 @@ export class DiagnosticsExceptionFilter implements ExceptionFilter {
       requestId,
       method: request.method,
       path: request.path,
+      screen: request.clientScreen || 'unknown',
       statusCode: status,
       message: Array.isArray(message) ? message.join('; ') : message,
       stack: exception instanceof Error ? exception.stack : undefined,
