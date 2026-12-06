@@ -16,6 +16,7 @@ describe('CampaignsService', () => {
     campaignInteraction: { findMany: jest.fn(), create: jest.fn(), groupBy: jest.fn() },
     merchantProfile: { findFirst: jest.fn(), findUnique: jest.fn(), findMany: jest.fn(), create: jest.fn(), update: jest.fn() },
     campaignApproval: { create: jest.fn() },
+    merchantListing: { findMany: jest.fn(), findUnique: jest.fn(), create: jest.fn(), update: jest.fn() },
     $transaction: jest.fn(),
   };
   const service = new CampaignsService(prisma as unknown as PrismaService);
@@ -75,6 +76,37 @@ describe('CampaignsService', () => {
       placements: [{ pageKey: 'HOME', slotKey: 'HOME_INLINE' }],
     } as any)).rejects.toBeInstanceOf(BadRequestException);
     expect(prisma.campaign.create).not.toHaveBeenCalled();
+  });
+
+  it('keeps marketplace listings hidden while global campaign delivery is disabled', async () => {
+    prisma.campaignSettings.findUnique.mockResolvedValue({
+      id: 'global', enabled: false, floatingEnabled: false,
+    });
+
+    await expect(service.listMarketplaceListings()).resolves.toEqual([]);
+    expect(prisma.merchantListing.findMany).not.toHaveBeenCalled();
+  });
+
+  it('creates external product listings in the mandatory review queue', async () => {
+    prisma.merchantProfile.findFirst.mockResolvedValue({ id: 'merchant-1' });
+    prisma.merchantListing.create.mockResolvedValue({ id: 'listing-1', status: 'PENDING_REVIEW' });
+
+    await service.createAdminListing('admin-1', {
+      merchantProfileId: 'merchant-1',
+      kind: 'PRODUCT',
+      title: 'Wireless headphones',
+      category: 'Electronics',
+      price: 25000,
+    } as any);
+
+    expect(prisma.merchantListing.create).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({
+        merchantProfileId: 'merchant-1',
+        kind: 'PRODUCT',
+        status: 'PENDING_REVIEW',
+        createdByAdminId: 'admin-1',
+      }),
+    }));
   });
 
   it('creates admin-managed external campaigns in the mandatory review queue', async () => {
