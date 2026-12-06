@@ -62,17 +62,25 @@ export class CampaignsService {
       );
     }
 
-    const states = await this.prisma.campaignUserState.findMany({
-      where: { userId, campaignId: { in: campaigns.map((campaign) => campaign.id) } },
-    });
+    const [states, recentImpressions] = await Promise.all([
+      this.prisma.campaignUserState.findMany({
+        where: { userId, campaignId: { in: campaigns.map((campaign) => campaign.id) } },
+      }),
+      this.prisma.campaignInteraction.findMany({
+        where: { userId, campaignId: { in: campaigns.map((campaign) => campaign.id) }, type: CampaignInteractionType.IMPRESSION, createdAt: { gte: new Date(now.getTime() - 24 * 60 * 60 * 1000) } },
+        select: { campaignId: true },
+      }),
+    ]);
     const stateByCampaign = new Map(states.map((state) => [state.campaignId, state]));
+    const impressionsByCampaign = new Map<string, number>();
+    for (const impression of recentImpressions) impressionsByCampaign.set(impression.campaignId, (impressionsByCampaign.get(impression.campaignId) || 0) + 1);
     return campaigns.filter((campaign) => {
       if (campaign.presentation === 'FLOATING' && !settings.floatingEnabled) return false;
       const state = stateByCampaign.get(campaign.id);
       if (!state) return true;
       if (state.dismissedAt) return false;
       if (state.snoozedUntil && state.snoozedUntil > now) return false;
-      if (state.impressions >= campaign.frequencyCap) return false;
+      if ((impressionsByCampaign.get(campaign.id) || 0) >= campaign.frequencyCap) return false;
       if (state.lastSeenAt && campaign.cooldownHours > 0) {
         const nextEligibleAt = new Date(state.lastSeenAt.getTime() + campaign.cooldownHours * 60 * 60 * 1000);
         if (nextEligibleAt > now) return false;
@@ -123,6 +131,7 @@ export class CampaignsService {
     const profile = await this.prisma.merchantProfile.create({
       data: {
         ownerUserId: dto.ownerUserId,
+        createdByAdminId: adminId,
         businessName: dto.businessName.trim(),
         legalName: dto.legalName,
         websiteUrl: dto.websiteUrl,
@@ -130,7 +139,7 @@ export class CampaignsService {
         status: MerchantStatus.PENDING_REVIEW,
       },
     });
-    return { ...profile, createdByAdminId: adminId };
+    return profile;
   }
 
   async listMerchants() {
