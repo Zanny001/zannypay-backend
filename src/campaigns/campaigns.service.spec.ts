@@ -191,6 +191,28 @@ describe('CampaignsService', () => {
     }));
   });
 
+  it('returns a client validation error for malformed merchant image URLs', async () => {
+    await expect(service.createAdminListing('admin-1', {
+      merchantProfileId: 'merchant-1',
+      kind: 'PRODUCT',
+      title: 'Invalid image URL',
+      category: 'Electronics',
+      imageUrl: 'not-a-valid-url',
+    })).rejects.toBeInstanceOf(BadRequestException);
+    expect(prisma.merchantProfile.findFirst).not.toHaveBeenCalled();
+  });
+
+  it('returns a client validation error for malformed merchant action URLs', async () => {
+    await expect(service.createAdminListing('admin-1', {
+      merchantProfileId: 'merchant-1',
+      kind: 'SERVICE',
+      title: 'Invalid destination URL',
+      category: 'Services',
+      actionUrl: 'not-a-valid-url',
+    })).rejects.toBeInstanceOf(BadRequestException);
+    expect(prisma.merchantProfile.findFirst).not.toHaveBeenCalled();
+  });
+
   it('serves only approved merchant listings from approved merchants', async () => {
     prisma.campaignSettings.findUnique.mockResolvedValue({
       id: 'global', enabled: true, floatingEnabled: false,
