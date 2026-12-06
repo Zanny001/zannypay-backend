@@ -41,6 +41,25 @@ describe('CampaignsService', () => {
     expect(prisma.campaign.findMany).not.toHaveBeenCalled();
   });
 
+  it('keeps marketplace discovery disabled while the global campaign switch is off', async () => {
+    prisma.campaignSettings.findUnique.mockResolvedValue({
+      id: 'global', enabled: false, floatingEnabled: false,
+    });
+
+    await expect(service.approvedMerchants()).resolves.toEqual([]);
+    expect(prisma.merchantProfile.findMany).not.toHaveBeenCalled();
+  });
+
+  it('requires every floating campaign to be dismissible', async () => {
+    await expect(service.createAdminCampaign('admin-1', {
+      title: 'Undismissible floating campaign',
+      presentation: 'FLOATING',
+      dismissible: false,
+      placements: [{ pageKey: 'HOME', slotKey: 'HOME_FLOATING' }],
+    } as any)).rejects.toBeInstanceOf(BadRequestException);
+    expect(prisma.campaign.create).not.toHaveBeenCalled();
+  });
+
   it('rejects campaign placements on protected transaction and authentication pages', async () => {
     await expect(service.createAdminCampaign('admin-1', {
       title: 'Unsafe overlay',
