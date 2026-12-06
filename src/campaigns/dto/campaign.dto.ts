@@ -33,7 +33,7 @@ export class CampaignAssetDto {
   @IsIn(['image', 'video', 'thumbnail'])
   kind: string;
 
-  @IsUrl({ protocols: ['https'], require_protocol: true })
+  @IsUrl({ protocols: ['http', 'https'], require_protocol: true })
   @MaxLength(1000)
   url: string;
 
