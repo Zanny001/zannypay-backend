@@ -543,6 +543,7 @@ export class CampaignsService {
     const localHosts = new Set(['localhost', '127.0.0.1', '::1', '[::1]', '10.0.2.2']);
     return process.env.NODE_ENV !== 'production'
       && parsed.protocol === 'http:'
+      && !parsed.username && !parsed.password
       && localHosts.has(parsed.hostname);
   }
 
