@@ -255,12 +255,30 @@ export class CampaignsService {
 
   async approvedMerchants() {
     return this.prisma.merchantProfile.findMany({
-      where: { status: MerchantStatus.APPROVED, campaigns: { some: { status: CampaignStatus.PUBLISHED } } },
-      select: {
-        id: true, businessName: true, websiteUrl: true,
-        campaigns: { where: { status: CampaignStatus.PUBLISHED }, select: { id: true, title: true, summary: true, style: true, presentation: true, actionLabel: true, actionUrl: true, assets: { orderBy: { sortOrder: 'asc' } } },
+      where: {
+        status: MerchantStatus.APPROVED,
+        campaigns: { some: { status: CampaignStatus.PUBLISHED } },
       },
-      orderBy: { businessName: 'asc' }, take: 100,
+      select: {
+        id: true,
+        businessName: true,
+        websiteUrl: true,
+        campaigns: {
+          where: { status: CampaignStatus.PUBLISHED },
+          select: {
+            id: true,
+            title: true,
+            summary: true,
+            style: true,
+            presentation: true,
+            actionLabel: true,
+            actionUrl: true,
+            assets: { orderBy: { sortOrder: 'asc' } },
+          },
+        },
+      },
+      orderBy: { businessName: 'asc' },
+      take: 100,
     });
   }
 
