@@ -16,6 +16,7 @@ CREATE TABLE "MerchantProfile" (
   "legalName" VARCHAR(160),
   "websiteUrl" VARCHAR(500),
   "contactEmail" VARCHAR(254),
+  "createdByAdminId" TEXT,
   "status" "MerchantStatus" NOT NULL DEFAULT 'PENDING_REVIEW',
   "reviewedAt" TIMESTAMP(3),
   "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
