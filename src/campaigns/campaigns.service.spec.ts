@@ -1,4 +1,4 @@
-import { BadRequestException, ForbiddenException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, NotFoundException } from '@nestjs/common';
 import { validate } from 'class-validator';
 import { CampaignInteractionDto } from './dto/campaign.dto';
 import { CampaignsService } from './campaigns.service';
@@ -83,6 +83,81 @@ describe('CampaignsService', () => {
       placements: [{ pageKey: 'HOME', slotKey: 'HOME_INLINE' }],
     })).rejects.toBeInstanceOf(BadRequestException);
     expect(prisma.campaign.create).not.toHaveBeenCalled();
+  });
+
+  it('records interactions only for enabled campaigns and configured placements', async () => {
+    prisma.campaign.findUnique.mockResolvedValue({
+      id: 'campaign-1',
+      status: 'PUBLISHED',
+      channel: 'ZANNYPAY',
+      merchantProfile: null,
+      startsAt: null,
+      endsAt: null,
+      dismissible: true,
+      placements: [{ enabled: true, pageKey: 'HOME', slotKey: 'HOME_INLINE' }],
+    });
+    prisma.campaignSettings.findUnique.mockResolvedValue({
+      id: 'global', enabled: true, floatingEnabled: false,
+    });
+    prisma.$transaction.mockImplementation(async (callback) => callback(prisma));
+
+    await expect(service.recordInteraction('user-1', 'campaign-1', {
+      type: 'CLICK',
+      placement: 'HOME/HOME_INLINE',
+    })).resolves.toEqual({ success: true });
+
+    expect(prisma.campaignInteraction.create).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({
+        campaignId: 'campaign-1',
+        userId: 'user-1',
+        type: 'CLICK',
+        placement: 'HOME/HOME_INLINE',
+      }),
+    }));
+  });
+
+  it('rejects campaign interactions when global delivery has been disabled', async () => {
+    prisma.campaign.findUnique.mockResolvedValue({
+      id: 'campaign-1',
+      status: 'PUBLISHED',
+      channel: 'ZANNYPAY',
+      merchantProfile: null,
+      startsAt: null,
+      endsAt: null,
+      dismissible: true,
+      placements: [{ enabled: true, pageKey: 'HOME', slotKey: 'HOME_INLINE' }],
+    });
+    prisma.campaignSettings.findUnique.mockResolvedValue({
+      id: 'global', enabled: false, floatingEnabled: false,
+    });
+
+    await expect(service.recordInteraction('user-1', 'campaign-1', {
+      type: 'IMPRESSION',
+      placement: 'HOME/HOME_INLINE',
+    })).rejects.toBeInstanceOf(NotFoundException);
+    expect(prisma.campaignInteraction.create).not.toHaveBeenCalled();
+  });
+
+  it('rejects campaign interactions for placements not assigned to the campaign', async () => {
+    prisma.campaign.findUnique.mockResolvedValue({
+      id: 'campaign-1',
+      status: 'PUBLISHED',
+      channel: 'ZANNYPAY',
+      merchantProfile: null,
+      startsAt: null,
+      endsAt: null,
+      dismissible: true,
+      placements: [{ enabled: true, pageKey: 'HOME', slotKey: 'HOME_INLINE' }],
+    });
+    prisma.campaignSettings.findUnique.mockResolvedValue({
+      id: 'global', enabled: true, floatingEnabled: false,
+    });
+
+    await expect(service.recordInteraction('user-1', 'campaign-1', {
+      type: 'CLICK',
+      placement: 'BILLS/BILLS_INLINE',
+    })).rejects.toBeInstanceOf(BadRequestException);
+    expect(prisma.campaignInteraction.create).not.toHaveBeenCalled();
   });
 
   it('keeps marketplace listings hidden while global campaign delivery is disabled', async () => {
