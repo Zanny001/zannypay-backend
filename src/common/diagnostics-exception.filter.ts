@@ -51,7 +51,7 @@ export class DiagnosticsExceptionFilter implements ExceptionFilter {
     if (this.analytics) {
       const stackTrace =
         exception instanceof Error && exception.stack
-          ? exception.stack.split('\\n').slice(1).join('\\n').slice(0, 4000)
+          ? exception.stack.split('\n').slice(1).join('\n').slice(0, 4000)
           : '';
       void this.analytics.track(ANALYTICS_EVENTS.API_FAULT, {
         platform: 'backend',
