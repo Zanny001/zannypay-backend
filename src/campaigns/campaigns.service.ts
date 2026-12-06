@@ -483,7 +483,7 @@ export class CampaignsService {
 
   async recordInteraction(userId: string | undefined, id: string, dto: CampaignInteractionDto) {
     const campaign = await this.requireCampaign(id);
-    if (campaign.status !== CampaignStatus.PUBLISHED) throw new NotFoundException('Campaign is not available.');
+    if (campaign.status !== CampaignStatus.PUBLISHED || (campaign.channel !== 'ZANNYPAY' && campaign.merchantProfile?.status !== MerchantStatus.APPROVED)) throw new NotFoundException('Campaign is not available.');
     if (dto.type === 'DISMISS' && !campaign.dismissible) throw new BadRequestException('This campaign cannot be dismissed.');
     const type = dto.type as CampaignInteractionType;
     await this.prisma.$transaction(async (tx) => {
