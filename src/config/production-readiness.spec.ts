@@ -64,8 +64,12 @@ describe('production readiness gate', () => {
       /Card issuing is wired to a mock provider/,
     );
     expect(errors.join(' ')).not.toMatch(/Paystack live bank payouts require/);
-    expect(errors.join(' ')).not.toMatch(/VTpass live airtime\/data and bill purchases require/);
-    expect(errors.join(' ')).not.toMatch(/VTpass live catalogue and purchase credentials/);
+    expect(errors.join(' ')).not.toMatch(
+      /VTpass live airtime\/data and bill purchases require/,
+    );
+    expect(errors.join(' ')).not.toMatch(
+      /VTpass live catalogue and purchase credentials/,
+    );
     expect(() => assertProductionReadiness(productionEnv())).toThrow(
       /Refusing production release/,
     );

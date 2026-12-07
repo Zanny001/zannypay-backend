@@ -60,8 +60,8 @@ export function productionReadinessErrors(env: Env = process.env): string[] {
   }
   const vtpassLiveCredentialsPresent = Boolean(
     env.VTPASS_LIVE_API_KEY &&
-      env.VTPASS_LIVE_PUBLIC_KEY &&
-      env.VTPASS_LIVE_SECRET_KEY,
+    env.VTPASS_LIVE_PUBLIC_KEY &&
+    env.VTPASS_LIVE_SECRET_KEY,
   );
   if (
     env.VTPASS_ENVIRONMENT?.trim().toLowerCase() !== 'live' ||
