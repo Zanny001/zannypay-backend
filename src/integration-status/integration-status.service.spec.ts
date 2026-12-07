@@ -4,6 +4,8 @@ describe('IntegrationStatusService', () => {
   const original = { ...process.env };
 
   beforeEach(() => {
+    if (original.NODE_ENV === undefined) delete process.env.NODE_ENV;
+    else process.env.NODE_ENV = original.NODE_ENV;
     for (const key of [
       'TERMII_API_KEY',
       'TERMII_SENDER_ID',
