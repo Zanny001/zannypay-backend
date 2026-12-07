@@ -38,7 +38,10 @@ describe('VtpassClient', () => {
   });
 
   it('caches successful catalogue responses briefly and returns independent copies', async () => {
-    const response = { response_description: '000', content: [{ serviceID: 'mtn' }] };
+    const response = {
+      response_description: '000',
+      content: [{ serviceID: 'mtn' }],
+    };
     (global.fetch as jest.Mock).mockResolvedValue({
       ok: true,
       json: async () => response,
