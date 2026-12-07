@@ -28,6 +28,18 @@ import { phoneLookupCandidates } from '../common/phone-number.util';
 
 @Injectable()
 export class TransactionsService {
+  private bankDirectoryCache: {
+    banks: Array<{ name: string; code: string }>;
+    refreshedAt: string;
+    expiresAt: number;
+  } | null = null;
+  private bankNetworkProbeCache: {
+    status: 'operational' | 'degraded' | 'unavailable';
+    latencyMs: number | null;
+    checkedAt: string;
+    expiresAt: number;
+    message: string;
+  } | null = null;
   // No production biller or airtime/data adapter is wired in this release.
   // Keep these paths disabled until a provider can confirm fulfilment.
   private hasBillerProvider(): boolean {
@@ -488,34 +500,122 @@ export class TransactionsService {
   }
 
   async listPaystackBanks() {
-    let response: Response;
-    let payload: any;
+    const now = Date.now();
+    const cached = this.bankDirectoryCache;
+    if (cached && cached.expiresAt > now) {
+      return {
+        banks: cached.banks,
+        source: 'paystack',
+        stale: false,
+        refreshedAt: cached.refreshedAt,
+      };
+    }
+
     try {
-      response = await fetch(
-        'https://api.paystack.co/bank?currency=NGN&perPage=100',
+      const response = await fetch(
+        'https://api.paystack.co/bank?currency=NGN&perPage=100&page=1',
         {
           headers: this.paystackAuthHeaders(),
+          signal: AbortSignal.timeout(5000),
         },
       );
-      payload = await response.json();
-    } catch {
-      throw new ServiceUnavailableException(
-        'Could not reach the bank directory. Please try again.',
-      );
-    }
-    if (!response.ok || !payload?.status || !Array.isArray(payload.data)) {
-      throw new ServiceUnavailableException(
-        'The bank directory is temporarily unavailable.',
-      );
-    }
-    return {
-      banks: payload.data
+      const payload = await response.json();
+      if (!response.ok || !payload?.status || !Array.isArray(payload.data)) {
+        throw new Error('Bank directory response was invalid.');
+      }
+      const banks = payload.data
         .filter((bank: any) => bank?.active && bank?.code && bank?.name)
         .map((bank: any) => ({
-          name: String(bank.name),
-          code: String(bank.code),
-        })),
+          name: String(bank.name).trim(),
+          code: String(bank.code).trim(),
+        }))
+        .filter((bank: { name: string; code: string }) => bank.name && bank.code);
+      if (!banks.length) throw new Error('Bank directory returned no active banks.');
+
+      const refreshedAt = new Date().toISOString();
+      this.bankDirectoryCache = {
+        banks,
+        refreshedAt,
+        expiresAt: now + 5 * 60 * 1000,
+      };
+      return { banks, source: 'paystack', stale: false, refreshedAt };
+    } catch {
+      // A short stale-if-error window keeps the picker usable during a brief
+      // provider outage. The separate network-health endpoint still reports
+      // the live probe result, so cached directory data is never shown as
+      // proof that the provider is currently online.
+      if (cached && now - Date.parse(cached.refreshedAt) <= 30 * 60 * 1000) {
+        return {
+          banks: cached.banks,
+          source: 'paystack',
+          stale: true,
+          refreshedAt: cached.refreshedAt,
+        };
+      }
+      throw new ServiceUnavailableException(
+        'The bank directory is temporarily unavailable. Please try again.',
+      );
+    }
+  }
+
+  async getPaystackBankNetworkStatus() {
+    const now = Date.now();
+    if (this.bankNetworkProbeCache && this.bankNetworkProbeCache.expiresAt > now) {
+      const { expiresAt: _expiresAt, ...cached } = this.bankNetworkProbeCache;
+      return cached;
+    }
+
+    const checkedAt = new Date().toISOString();
+    const startedAt = Date.now();
+    let result: {
+      status: 'operational' | 'degraded' | 'unavailable';
+      latencyMs: number | null;
+      checkedAt: string;
+      expiresAt: number;
+      message: string;
     };
+    if (!process.env.PAYSTACK_SECRET_KEY) {
+      result = {
+        status: 'unavailable',
+        latencyMs: null,
+        checkedAt,
+        expiresAt: now + 30_000,
+        message: 'Bank provider credentials are not configured.',
+      };
+    } else {
+      try {
+        const response = await fetch(
+          'https://api.paystack.co/bank?currency=NGN&perPage=1&page=1',
+          {
+            headers: this.paystackAuthHeaders(),
+            signal: AbortSignal.timeout(5000),
+          },
+        );
+        const payload = await response.json();
+        const latencyMs = Date.now() - startedAt;
+        const healthy = response.ok && payload?.status === true && Array.isArray(payload.data);
+        result = {
+          status: healthy ? (latencyMs > 2000 ? 'degraded' : 'operational') : 'unavailable',
+          latencyMs,
+          checkedAt,
+          expiresAt: now + 30_000,
+          message: healthy
+            ? 'Paystack bank directory endpoint responded successfully. This checks provider connectivity, not each bank’s core network.'
+            : 'Paystack bank directory endpoint did not return a healthy response.',
+        };
+      } catch {
+        result = {
+          status: 'unavailable',
+          latencyMs: Date.now() - startedAt,
+          checkedAt,
+          expiresAt: now + 30_000,
+          message: 'Paystack bank directory endpoint could not be reached.',
+        };
+      }
+    }
+    this.bankNetworkProbeCache = result;
+    const { expiresAt: _expiresAt, ...publicResult } = result;
+    return publicResult;
   }
 
   async resolvePaystackBankAccount(accountNumber: string, bankCode: string) {
