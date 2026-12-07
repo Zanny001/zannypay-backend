@@ -21,6 +21,7 @@ import {
 } from '../analytics/analytics.service';
 import * as bcrypt from 'bcrypt';
 import * as crypto from 'crypto';
+import { phoneLookupCandidates } from '../common/phone-number.util';
 
 function maskTransactionIdentifier(
   value: string | null | undefined,
@@ -577,11 +578,11 @@ export class UserService {
         'Provide an account number or phone number.',
       );
 
-    const recipient = await this.prisma.user.findFirst({
+    const recipients = await this.prisma.user.findMany({
       where: {
         OR: [
           { accountNumber: cleanIdentifier },
-          { phone: cleanIdentifier },
+          { phone: { in: phoneLookupCandidates(cleanIdentifier) } },
           { businessAccountNumber: cleanIdentifier },
         ],
       },
@@ -594,14 +595,26 @@ export class UserService {
         businessName: true,
         businessAccountNumber: true,
       },
+      take: 2,
     });
 
-    if (!recipient) {
+    if (recipients.length === 0) {
       throw new NotFoundException(
         'No Zannypay user found with that account number or phone number.',
       );
     }
 
+    // Older signup records may store the same Nigerian phone in different
+    // formats. Never choose an arbitrary account if legacy data makes a
+    // normalized phone ambiguous; ask the sender to use the unique account
+    // number instead.
+    if (recipients.length > 1) {
+      throw new BadRequestException(
+        'That phone number matches multiple ZannyPay accounts. Use the recipient account number instead.',
+      );
+    }
+
+    const recipient = recipients[0];
     if (recipient.id === requestingUserId) {
       throw new BadRequestException(
         'That identifier belongs to your own account.',
