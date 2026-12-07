@@ -34,24 +34,21 @@ describe('StorageController admin campaign uploads', () => {
     }
   });
 
-  it(
-    'uses the same presigning inputs as avatar uploads, without signing Content-Length',
-    async () => {
-      const result = await controller.adminCampaignPresignedUpload(req, body);
+  it('uses the same presigning inputs as avatar uploads, without signing Content-Length', async () => {
+    const result = await controller.adminCampaignPresignedUpload(req, body);
 
-      expect(createPresignedUpload).toHaveBeenCalledWith(
-        'campaign-assets/admin-123',
-        'image/png',
-      );
-      expect(result.method).toBe('PUT');
-      expect(record).toHaveBeenCalledWith(
-        expect.objectContaining({
-          adminId: 'admin-123',
-          action: 'CAMPAIGN_MEDIA_UPLOAD_AUTHORIZED',
-        }),
-      );
-    },
-  );
+    expect(createPresignedUpload).toHaveBeenCalledWith(
+      'campaign-assets/admin-123',
+      'image/png',
+    );
+    expect(result.method).toBe('PUT');
+    expect(record).toHaveBeenCalledWith(
+      expect.objectContaining({
+        adminId: 'admin-123',
+        action: 'CAMPAIGN_MEDIA_UPLOAD_AUTHORIZED',
+      }),
+    );
+  });
 
   it('keeps the 50 MB request-size validation', async () => {
     await expect(
