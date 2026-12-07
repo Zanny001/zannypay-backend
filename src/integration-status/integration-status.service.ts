@@ -21,9 +21,29 @@ export class IntegrationStatusService {
       isConfiguredValue(env.SMTP_USER) &&
       isConfiguredValue(env.SMTP_PASS) &&
       isConfiguredValue(env.SMTP_FROM || env.SMTP_USER);
+    const paystackSecret = env.PAYSTACK_SECRET_KEY || '';
     const paystackConfigured =
-      isConfiguredValue(env.PAYSTACK_SECRET_KEY) &&
-      /^sk_(?:test|live)_/i.test(env.PAYSTACK_SECRET_KEY || '');
+      isConfiguredValue(paystackSecret) &&
+      /^sk_(?:test|live)_/i.test(paystackSecret);
+    const paystackLiveGatesSatisfied =
+      env.NODE_ENV === 'production' &&
+      paystackSecret.startsWith('sk_live_') &&
+      env.PAYSTACK_TRANSFERS_ENABLED === 'true' &&
+      env.PAYSTACK_LIVE_TRANSFERS_ENABLED === 'true' &&
+      env.PAYSTACK_LIVE_VERIFIED === 'true';
+    const vtpassEnvironment = (env.VTPASS_ENVIRONMENT || 'sandbox')
+      .trim()
+      .toLowerCase();
+    const vtpassLive = vtpassEnvironment === 'live';
+    const vtpassConfigured =
+      vtpassEnvironment === 'sandbox'
+        ? isConfiguredValue(env.VTPASS_API_KEY) &&
+          isConfiguredValue(env.VTPASS_PUBLIC_KEY) &&
+          isConfiguredValue(env.VTPASS_SECRET_KEY)
+        : vtpassLive &&
+          isConfiguredValue(env.VTPASS_LIVE_API_KEY) &&
+          isConfiguredValue(env.VTPASS_LIVE_PUBLIC_KEY) &&
+          isConfiguredValue(env.VTPASS_LIVE_SECRET_KEY);
     const status = (
       configured: boolean,
       note: string,
@@ -37,6 +57,24 @@ export class IntegrationStatusService {
           : 'missing_credentials',
       note,
     });
+
+    const paystackPayoutNote = !paystackConfigured
+      ? 'The Paystack payout adapter, recipient verification, idempotency, status recovery and reconciliation are integrated. Configure a valid PAYSTACK_SECRET_KEY. Live payouts additionally require production mode, PAYSTACK_TRANSFERS_ENABLED, PAYSTACK_LIVE_TRANSFERS_ENABLED and PAYSTACK_LIVE_VERIFIED, plus Paystack business eligibility and production verification.'
+      : paystackSecret.startsWith('sk_test_')
+        ? 'The Paystack payout adapter, recipient verification, idempotency, status recovery and reconciliation are integrated and a test key is configured. Test-key presence does not confirm payout eligibility or enable live payouts. Live payouts require a live key, production mode, all explicit release gates, Paystack business eligibility and production verification.'
+        : paystackLiveGatesSatisfied
+          ? 'A live Paystack key and the software release gates are configured. This does not prove Paystack business eligibility, provider approval, successful account resolution or settlement readiness; complete controlled verification and reconciliation before customer release.'
+          : 'A live Paystack key is present, but the production-only software release gates are not all satisfied. Confirm Paystack business eligibility and production verification before enabling live payouts.';
+
+    const vtpassNote = vtpassLive
+      ? vtpassConfigured
+        ? 'The VTpass client, catalogue, customer verification, idempotent wallet reservation, settlement/reversal and scheduled requery are integrated with live credentials present. Live purchases additionally require production mode and VTPASS_BILL_PAYMENTS_ENABLED, VTPASS_LIVE_PURCHASES_ENABLED and VTPASS_LIVE_VERIFIED. Credential presence does not prove provider approval or successful settlement; complete controlled production verification first.'
+        : 'Configure VTPASS_LIVE_API_KEY, VTPASS_LIVE_PUBLIC_KEY and VTPASS_LIVE_SECRET_KEY for the live VTpass client. Live purchases also require production mode and all three explicit release gates; provider approval and reconciliation must be verified separately.'
+      : vtpassEnvironment === 'sandbox'
+        ? vtpassConfigured
+          ? 'VTpass sandbox client, authenticated catalogue and customer-verification endpoints, catalogue-backed fixed/flexible amount validation, idempotent transaction reservation, atomic wallet/ledger posting, provider settlement/reversal and scheduled requery are implemented. However, wallet-funded purchases are deliberately blocked in sandbox mode unless the explicit non-production gates VTPASS_BILL_PAYMENTS_ENABLED, VTPASS_SANDBOX_PURCHASES_ENABLED and VTPASS_SANDBOX_VERIFIED are all true. Live purchases require the live environment, production mode and all live verification gates.'
+          : 'Configure VTPASS_API_KEY, VTPASS_PUBLIC_KEY and VTPASS_SECRET_KEY for sandbox integration. Purchases remain disabled until the explicit non-production sandbox gates and end-to-end sandbox verification are complete.'
+        : 'VTPASS_ENVIRONMENT must be set to sandbox or live.';
 
     return {
       generatedAt: new Date().toISOString(),
@@ -61,11 +99,7 @@ export class IntegrationStatusService {
             ? 'Paystack secret is present; perform a live/test account-resolution check.'
             : 'Configure PAYSTACK_SECRET_KEY.',
         ),
-        externalBankPayouts: status(
-          false,
-          'The backend currently blocks external payouts; no live payout adapter is integrated. Provider credentials alone do not enable transfers.',
-          true,
-        ),
+        externalBankPayouts: status(paystackConfigured, paystackPayoutNote),
         bvnNinAndLiveness: status(
           false,
           'No production identity-verification adapter is integrated. Select and contract an approved Nigerian identity provider.',
@@ -76,13 +110,7 @@ export class IntegrationStatusService {
           'No genuine card-issuing adapter is integrated. The development mock is not a payment card.',
           true,
         ),
-        airtimeDataAndBills: status(
-          false,
-          env.VTPASS_API_KEY && env.VTPASS_PUBLIC_KEY && env.VTPASS_SECRET_KEY
-            ? 'VTpass sandbox client, authenticated catalogue and customer-verification endpoints, catalogue-backed fixed/flexible amount validation, idempotent transaction reservation, atomic wallet/ledger posting, provider settlement/reversal and scheduled requery are implemented. However, wallet-funded purchases are deliberately blocked in sandbox mode; sandbox is limited to catalogue, validation and verification checks. Live purchases remain disabled unless the environment is explicitly set to live and all three production gates (VTPASS_BILL_PAYMENTS_ENABLED, VTPASS_LIVE_PURCHASES_ENABLED and VTPASS_LIVE_VERIFIED) are true. Do not enable those gates until controlled sandbox tests, provider reconciliation and production approval are complete.'
-            : 'Configure VTPASS_API_KEY, VTPASS_PUBLIC_KEY and VTPASS_SECRET_KEY for sandbox integration. Purchases remain disabled pending credential and end-to-end sandbox verification.',
-          true,
-        ),
+        airtimeDataAndBills: status(vtpassConfigured, vtpassNote),
         loans: status(
           false,
           'No approved lender, funded facility, underwriting rules or disbursement adapter is integrated.',
