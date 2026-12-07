@@ -6,6 +6,7 @@ import {
 import { PaystackTransfersService } from './paystack-transfers.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { LedgerService } from '../ledger/ledger.service';
+import { clearPaystackRecipientCacheForTests } from './paystack-recipient-cache';
 jest.mock('bcrypt', () => ({ compare: jest.fn() }));
 import * as bcrypt from 'bcrypt';
 
@@ -20,6 +21,7 @@ describe('PaystackTransfersService', () => {
   let service: PaystackTransfersService;
 
   beforeEach(() => {
+    clearPaystackRecipientCacheForTests();
     jest.mocked(bcrypt.compare).mockReset();
     prisma = {
       $transaction: jest.fn(async (callback) =>
