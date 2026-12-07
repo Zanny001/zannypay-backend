@@ -67,6 +67,20 @@ describe('CampaignsService', () => {
     expect(prisma.merchantProfile.findMany).not.toHaveBeenCalled();
   });
 
+  it('allows bottom-sheet campaigns on approved non-floating placements', async () => {
+    prisma.campaign.create.mockResolvedValue({ id: 'campaign-bottom-sheet', presentation: 'BOTTOM_SHEET' });
+
+    await expect(service.createAdminCampaign('admin-1', {
+      title: 'A bottom-sheet campaign',
+      presentation: 'BOTTOM_SHEET',
+      placements: [{ pageKey: 'HOME', slotKey: 'HOME_INLINE' }],
+    })).resolves.toEqual(expect.objectContaining({ id: 'campaign-bottom-sheet' }));
+
+    expect(prisma.campaign.create).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({ presentation: 'BOTTOM_SHEET' }),
+    }));
+  });
+
   it('requires every floating campaign to be dismissible', async () => {
     await expect(service.createAdminCampaign('admin-1', {
       title: 'Undismissible floating campaign',
