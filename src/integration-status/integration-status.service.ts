@@ -11,6 +11,68 @@ type IntegrationReadiness = {
 
 @Injectable()
 export class IntegrationStatusService {
+
+  private bankNetworkCache: {
+    status: 'operational' | 'degraded' | 'unavailable';
+    latencyMs: number | null;
+    checkedAt: string;
+    expiresAt: number;
+    message: string;
+  } | null = null;
+
+  async getBankNetworkStatus() {
+    const now = Date.now();
+    if (this.bankNetworkCache && this.bankNetworkCache.expiresAt > now) {
+      const { expiresAt: _expiresAt, ...cached } = this.bankNetworkCache;
+      return cached;
+    }
+    const checkedAt = new Date().toISOString();
+    const startedAt = Date.now();
+    let result: NonNullable<typeof this.bankNetworkCache>;
+    if (!isConfiguredValue(process.env.PAYSTACK_SECRET_KEY)) {
+      result = {
+        status: 'unavailable',
+        latencyMs: null,
+        checkedAt,
+        expiresAt: now + 30_000,
+        message: 'Paystack credentials are not configured.',
+      };
+    } else {
+      try {
+        const response = await fetch(
+          'https://api.paystack.co/bank?currency=NGN&perPage=1&page=1',
+          {
+            headers: { Authorization: `Bearer ${process.env.PAYSTACK_SECRET_KEY}` },
+            signal: AbortSignal.timeout(5000),
+          },
+        );
+        const payload = await response.json();
+        const latencyMs = Date.now() - startedAt;
+        const healthy = response.ok && payload?.status === true && Array.isArray(payload.data);
+        result = {
+          status: healthy ? (latencyMs > 2000 ? 'degraded' : 'operational') : 'unavailable',
+          latencyMs,
+          checkedAt,
+          expiresAt: now + 30_000,
+          message: healthy
+            ? 'Paystack bank-directory API responded. Individual bank core networks are not directly probed by this check.'
+            : 'Paystack bank-directory API returned an unhealthy response.',
+        };
+      } catch {
+        result = {
+          status: 'unavailable',
+          latencyMs: Date.now() - startedAt,
+          checkedAt,
+          expiresAt: now + 30_000,
+          message: 'Paystack bank-directory API could not be reached.',
+        };
+      }
+    }
+    this.bankNetworkCache = result;
+    const { expiresAt: _expiresAt, ...publicResult } = result;
+    return publicResult;
+  }
+
   getStatus() {
     const env = process.env;
     const smsConfigured =
