@@ -102,6 +102,12 @@ export class TransactionsController {
   }
 
   @UseGuards(JwtAuthGuard)
+  @Get('bank-network-status')
+  async getBankNetworkStatus() {
+    return this.transactionsService.getPaystackBankNetworkStatus();
+  }
+
+  @UseGuards(JwtAuthGuard)
   @Get('resolve-bank-account')
   async resolveBankAccount(
     @Query('accountNumber') accountNumber: string,

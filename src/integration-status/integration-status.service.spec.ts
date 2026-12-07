@@ -38,6 +38,18 @@ describe('IntegrationStatusService', () => {
     process.env = original;
   });
 
+  it('reports bank provider network unavailable when Paystack credentials are missing', async () => {
+    const fetchSpy = jest.spyOn(globalThis, 'fetch');
+    try {
+      const result = await new IntegrationStatusService().getBankNetworkStatus();
+      expect(result.status).toBe('unavailable');
+      expect(result.latencyMs).toBeNull();
+      expect(fetchSpy).not.toHaveBeenCalled();
+    } finally {
+      fetchSpy.mockRestore();
+    }
+  });
+
   it('reports missing credentials without claiming provider adapters are absent', () => {
     const result = new IntegrationStatusService().getStatus();
     expect(result.integrations.phoneOtp.configured).toBe(false);

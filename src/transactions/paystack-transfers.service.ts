@@ -12,6 +12,7 @@ import { randomUUID } from 'crypto';
 import { PrismaService } from '../prisma/prisma.service';
 import { LedgerService } from '../ledger/ledger.service';
 import { TransferDto } from './dto/transfer.dto';
+import { getRecentlyVerifiedBankAccount } from './bank-account-resolution-cache';
 
 type PaystackTransferStatus =
   | 'pending'
@@ -454,25 +455,33 @@ export class PaystackTransfersService {
 
     // Resolve the account again server-side; client-supplied names are never
     // trusted as the payout destination identity.
-    const resolve = await this.paystack(
-      `/bank/resolve?account_number=${encodeURIComponent(accountNumber)}&bank_code=${encodeURIComponent(bankCode)}`,
-    );
-    const resolvedName = String(
-      resolve.payload?.data?.account_name || '',
-    ).trim();
-    if (!resolve.response.ok || !resolve.payload?.status || !resolvedName) {
-      throw new BadRequestException(
-        resolve.payload?.message ||
-          'We could not verify this account at the selected bank.',
+    // The mobile pre-confirmation step already resolved this exact account
+    // through our authenticated backend. Reuse that provider-verified result
+    // for up to 60 seconds; if it is absent or expired, resolve again here.
+    // This removes one sequential Paystack round trip without trusting a
+    // client-supplied recipient name or weakening server-side verification.
+    let resolvedName = getRecentlyVerifiedBankAccount(accountNumber, bankCode);
+    if (!resolvedName) {
+      const resolve = await this.paystack(
+        `/bank/resolve?account_number=${encodeURIComponent(accountNumber)}&bank_code=${encodeURIComponent(bankCode)}`,
       );
-    }
-    const resolvedAccount = String(
-      resolve.payload.data.account_number || accountNumber,
-    );
-    if (resolvedAccount !== accountNumber) {
-      throw new BadRequestException(
-        'The verified account number does not match the entered account number.',
+      resolvedName = String(
+        resolve.payload?.data?.account_name || '',
+      ).trim();
+      if (!resolve.response.ok || !resolve.payload?.status || !resolvedName) {
+        throw new BadRequestException(
+          resolve.payload?.message ||
+            'We could not verify this account at the selected bank.',
+        );
+      }
+      const resolvedAccount = String(
+        resolve.payload.data.account_number || accountNumber,
       );
+      if (resolvedAccount !== accountNumber) {
+        throw new BadRequestException(
+          'The verified account number does not match the entered account number.',
+        );
+      }
     }
 
     const recipient = await this.paystack('/transferrecipient', {
@@ -551,7 +560,7 @@ export class PaystackTransfersService {
               title: `Bank transfer to ${resolvedName}`,
               subtitle: `${bankCode} ••••${accountNumber.slice(-4)}`,
               amount,
-              bank: resolve.payload.data.bank_name || dto.bank || null,
+              bank: dto.bank || null,
               recipientAccount: accountNumber,
               status: 'pending',
               reference,

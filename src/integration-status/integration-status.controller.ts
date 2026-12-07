@@ -24,4 +24,9 @@ export class IntegrationStatusController {
   getStatus() {
     return this.integrationStatus.getStatus();
   }
+
+  @Get('bank-network')
+  getBankNetworkStatus() {
+    return this.integrationStatus.getBankNetworkStatus();
+  }
 }
