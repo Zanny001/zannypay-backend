@@ -4,26 +4,49 @@ describe('IntegrationStatusService', () => {
   const original = { ...process.env };
 
   beforeEach(() => {
-    delete process.env.TERMII_API_KEY;
-    delete process.env.TERMII_SENDER_ID;
-    delete process.env.SMTP_HOST;
-    delete process.env.SMTP_USER;
-    delete process.env.SMTP_PASS;
-    delete process.env.SMTP_FROM;
-    delete process.env.PAYSTACK_SECRET_KEY;
-    delete process.env.PAYOUT_PROVIDER;
-    delete process.env.PAYSTACK_TRANSFER_ENABLED;
+    for (const key of [
+      'TERMII_API_KEY',
+      'TERMII_SENDER_ID',
+      'SMTP_HOST',
+      'SMTP_USER',
+      'SMTP_PASS',
+      'SMTP_FROM',
+      'PAYSTACK_SECRET_KEY',
+      'PAYSTACK_TRANSFERS_ENABLED',
+      'PAYSTACK_LIVE_TRANSFERS_ENABLED',
+      'PAYSTACK_LIVE_VERIFIED',
+      'VTPASS_ENVIRONMENT',
+      'VTPASS_API_KEY',
+      'VTPASS_PUBLIC_KEY',
+      'VTPASS_SECRET_KEY',
+      'VTPASS_LIVE_API_KEY',
+      'VTPASS_LIVE_PUBLIC_KEY',
+      'VTPASS_LIVE_SECRET_KEY',
+      'VTPASS_BILL_PAYMENTS_ENABLED',
+      'VTPASS_SANDBOX_PURCHASES_ENABLED',
+      'VTPASS_SANDBOX_VERIFIED',
+      'VTPASS_LIVE_PURCHASES_ENABLED',
+      'VTPASS_LIVE_VERIFIED',
+    ]) {
+      delete process.env[key];
+    }
   });
 
   afterAll(() => {
     process.env = original;
   });
 
-  it('reports provider dependencies as not configured without credentials', () => {
+  it('reports missing credentials without claiming provider adapters are absent', () => {
     const result = new IntegrationStatusService().getStatus();
     expect(result.integrations.phoneOtp.configured).toBe(false);
     expect(result.integrations.emailVerification.configured).toBe(false);
     expect(result.integrations.externalBankPayouts.configured).toBe(false);
+    expect(result.integrations.externalBankPayouts.status).toBe(
+      'missing_credentials',
+    );
+    expect(result.integrations.externalBankPayouts.note).toContain(
+      'payout adapter',
+    );
     expect(result.integrations.virtualCardIssuing.status).toBe(
       'not_integrated',
     );
@@ -40,36 +63,65 @@ describe('IntegrationStatusService', () => {
     expect(result.integrations.bankAccountNameVerification.configured).toBe(
       false,
     );
+    expect(result.integrations.externalBankPayouts.status).toBe(
+      'missing_credentials',
+    );
   });
 
-  it('reports credential presence without claiming live transaction readiness', () => {
+  it('reports a configured Paystack test adapter without claiming live readiness', () => {
     process.env.TERMII_API_KEY = 'test-key';
     process.env.TERMII_SENDER_ID = 'ZannyPay';
     process.env.SMTP_HOST = 'smtp.example.test';
     process.env.SMTP_USER = 'test@example.test';
     process.env.SMTP_PASS = 'test-password';
     process.env.PAYSTACK_SECRET_KEY = 'sk_test_example';
-    process.env.PAYOUT_PROVIDER = 'paystack';
-    process.env.PAYSTACK_TRANSFER_ENABLED = 'true';
 
     const result = new IntegrationStatusService().getStatus();
     expect(result.integrations.phoneOtp.configured).toBe(true);
     expect(result.integrations.emailVerification.configured).toBe(true);
-    expect(result.integrations.externalBankPayouts.status).toBe(
-      'not_integrated',
+    expect(result.integrations.externalBankPayouts.status).toBe('configured');
+    expect(result.integrations.externalBankPayouts.note).toContain(
+      'does not confirm payout eligibility',
     );
     expect(result.disclaimer).toContain('does not prove');
   });
-  it('describes VTpass sandbox as verification-only and keeps live gates explicit', () => {
+
+  it('does not report live payouts ready when any production gate is missing', () => {
+    process.env.NODE_ENV = 'production';
+    process.env.PAYSTACK_SECRET_KEY = 'sk_live_example';
+    process.env.PAYSTACK_TRANSFERS_ENABLED = 'true';
+    process.env.PAYSTACK_LIVE_TRANSFERS_ENABLED = 'true';
+
+    const result = new IntegrationStatusService().getStatus();
+    expect(result.integrations.externalBankPayouts.status).toBe('configured');
+    expect(result.integrations.externalBankPayouts.note).toContain(
+      'release gates are not all satisfied',
+    );
+  });
+
+  it('describes VTpass sandbox configuration while keeping purchase gates explicit', () => {
     process.env.VTPASS_API_KEY = 'sandbox-api';
     process.env.VTPASS_PUBLIC_KEY = 'sandbox-public';
     process.env.VTPASS_SECRET_KEY = 'sandbox-secret';
 
     const result = new IntegrationStatusService().getStatus();
-    const note = result.integrations.airtimeDataAndBills.note;
-    expect(note).toContain('deliberately blocked in sandbox mode');
-    expect(note).toContain('VTPASS_LIVE_PURCHASES_ENABLED');
-    expect(note).toContain('VTPASS_LIVE_VERIFIED');
-    expect(note).not.toContain('VTPASS_SANDBOX_VERIFIED');
+    const integration = result.integrations.airtimeDataAndBills;
+    expect(integration.status).toBe('configured');
+    expect(integration.note).toContain('deliberately blocked in sandbox mode');
+    expect(integration.note).toContain('VTPASS_SANDBOX_PURCHASES_ENABLED');
+    expect(integration.note).toContain('VTPASS_SANDBOX_VERIFIED');
+    expect(integration.note).toContain('VTPASS_LIVE_PURCHASES_ENABLED');
+  });
+
+  it('reports missing VTpass live credentials without claiming the client is unintegrated', () => {
+    process.env.VTPASS_ENVIRONMENT = 'live';
+
+    const result = new IntegrationStatusService().getStatus();
+    expect(result.integrations.airtimeDataAndBills.status).toBe(
+      'missing_credentials',
+    );
+    expect(result.integrations.airtimeDataAndBills.note).toContain(
+      'VTPASS_LIVE_API_KEY',
+    );
   });
 });
