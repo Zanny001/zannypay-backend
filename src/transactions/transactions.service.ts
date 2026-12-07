@@ -24,6 +24,7 @@ import {
 import { formatNaira } from '../common/format-currency.util';
 import * as bcrypt from 'bcrypt';
 import { randomUUID } from 'crypto';
+import { phoneLookupCandidates } from '../common/phone-number.util';
 
 @Injectable()
 export class TransactionsService {
@@ -259,16 +260,30 @@ export class TransactionsService {
         // number, their registered phone number, or (new) their ZannyPay
         // Business account number if they've activated one — all three
         // resolve to the same underlying user and wallet.
-        const recipient = await tx.user.findFirst({
+        const recipients = await tx.user.findMany({
           where: {
             OR: [
               { accountNumber: recipientAccount },
-              { phone: recipientAccount },
+              { phone: { in: phoneLookupCandidates(recipientAccount) } },
               { businessAccountNumber: recipientAccount },
             ],
           },
           include: { wallet: true },
+          take: 2,
         });
+
+        if (recipients.length > 1) {
+          // Do not transfer to an arbitrary account if legacy phone formats
+          // make the identifier ambiguous. Account numbers are unique.
+          throw new BadRequestException(
+            'That phone number matches multiple ZannyPay accounts. Use the recipient account number instead.',
+          );
+        }
+
+        const recipient = recipients[0];
+        if (recipient?.id === sender.id) {
+          throw new BadRequestException('Cannot transfer to yourself.');
+        }
 
         if (recipient) {
           // --- INTERNAL TRANSFER ---
