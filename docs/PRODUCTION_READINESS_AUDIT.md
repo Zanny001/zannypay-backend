@@ -1,5 +1,5 @@
 # Zannypay World-Class Engineering Audit
-Audit date: 2026-11-24
+Audit date: 2026-11-24\nStatus refresh: 2026-12-07 (current repository implementation and release-gate review)
 
 ## Scope and limitations
 This is a source-level review of the supplied mobile v19 Ultra, admin v10 Ultra, and backend v21 Ultra archives, compared with the connected GitHub repositories. It is not a penetration test, production deployment verification, payment certification, or proof of regulatory compliance.
@@ -11,13 +11,13 @@ This is a source-level review of the supplied mobile v19 Ultra, admin v10 Ultra,
 - Backend key rotation: paginated rotation must enforce cursor progress, preserve the application's AES-256-GCM payload format and use compare-and-swap writes. The included utility and tests cover these controls.
 - Backend KYC and sanctions: the supplied modules wire mock providers; the mock KYC provider returns a passing liveness result. Production onboarding requires real contracted providers and documented manual-review handling.
 - Backend card issuing: the supplied module wires a mock card issuer. No production card-issuing adapter is established by this package.
-- Backend external fulfilment: external payouts, bills and airtime/data remain unavailable until verified provider adapters, asynchronous status transitions, reversals and settlement reconciliation are implemented. Do not present a local ledger reservation as completed provider fulfilment.
-- Backend storage and OTP: production readiness requires real OTP delivery, durable object storage, strong distinct secrets, strict CORS and admin IP allowlisting.
+- Backend external fulfilment: Paystack bank-payout and VTpass airtime/data/bill adapters, idempotent reservation, asynchronous status recovery, reversal handling and reconciliation code are implemented. This does not prove live provider approval, credential validity, account eligibility, settlement accuracy or successful production fulfilment. Live Paystack and VTpass paths remain behind explicit environment gates and require controlled provider verification. Do not present a local ledger reservation as completed provider fulfilment.
+- Backend storage and OTP: a configured Termii SMS + SMTP email delivery adapter is implemented, while the development mock remains available only outside production. Production readiness still requires valid provider credentials and delivery verification, durable object storage, strong distinct secrets, strict CORS and admin IP allowlisting.
 - Admin: the BFF keeps the bearer token server-side in an httpOnly cookie; backend authorization remains the security boundary. E2E coverage is still required for login, 2FA, session revocation, role boundaries, privileged actions, reversals, exports, CSRF, and proxy allowlisting.
 
 ## Required production-readiness work
 ### Backend
-1. Integrate licensed payment rails for funding, transfers, bills, refunds, reversals, settlement and reconciliation.
+1. Complete provider approval, live credential setup and controlled production acceptance for the implemented Paystack and VTpass flows; verify funding, transfers, bills, refunds, reversals, settlement and reconciliation end to end.
 2. Verify webhook signatures, replay protection, idempotency and settlement-file reconciliation.
 3. Replace mock KYC/liveness, sanctions/PEP and card-issuing providers with real contracted integrations.
 4. Prove double-entry ledger invariants, atomic posting, dispute/chargeback lifecycle, reversals and daily reconciliation.
