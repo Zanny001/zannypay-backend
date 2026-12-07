@@ -513,18 +513,26 @@ export class TransactionsService {
     }
 
     try {
-      const response = await fetch(
-        'https://api.paystack.co/bank?currency=NGN&perPage=100&page=1',
-        {
-          headers: this.paystackAuthHeaders(),
-          signal: AbortSignal.timeout(5000),
-        },
-      );
-      const payload = await response.json();
-      if (!response.ok || !payload?.status || !Array.isArray(payload.data)) {
-        throw new Error('Bank directory response was invalid.');
+      const directoryEntries: any[] = [];
+      // Paystack paginates its bank directory. Read additional pages only
+      // when the preceding page is full, with a strict cap to avoid an
+      // unbounded provider request loop.
+      for (let page = 1; page <= 5; page += 1) {
+        const response = await fetch(
+          `https://api.paystack.co/bank?currency=NGN&perPage=100&page=${page}`,
+          {
+            headers: this.paystackAuthHeaders(),
+            signal: AbortSignal.timeout(5000),
+          },
+        );
+        const payload = await response.json();
+        if (!response.ok || !payload?.status || !Array.isArray(payload.data)) {
+          throw new Error('Bank directory response was invalid.');
+        }
+        directoryEntries.push(...payload.data);
+        if (payload.data.length < 100) break;
       }
-      const banks = payload.data
+      const banks = directoryEntries
         .filter((bank: any) => bank?.active && bank?.code && bank?.name)
         .map((bank: any) => ({
           name: String(bank.name).trim(),
