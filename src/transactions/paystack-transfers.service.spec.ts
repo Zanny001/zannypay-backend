@@ -333,6 +333,9 @@ describe('PaystackTransfersService', () => {
       expect(error.message).toContain(
         'Your Paystack business account is on the Starter plan',
       );
+      expect(error.message).toContain(
+        'No wallet funds were reserved for this rejected attempt',
+      );
       expect(tx.wallet.updateMany).not.toHaveBeenCalled();
       expect(tx.transaction.create).not.toHaveBeenCalled();
       expect(prisma.$transaction).not.toHaveBeenCalled();
