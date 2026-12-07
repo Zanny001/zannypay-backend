@@ -88,7 +88,7 @@ describe('TransactionsService', () => {
           pin: 'hashed-pin',
           wallet: { balance: 1000 },
         }),
-        findFirst: jest.fn().mockResolvedValue(null),
+        findMany: jest.fn().mockResolvedValue([]),
       },
       wallet: {
         updateMany: jest.fn(),
@@ -112,7 +112,7 @@ describe('TransactionsService', () => {
         } as any),
       ).rejects.toBeInstanceOf(NotFoundException);
 
-      expect(tx.user.findFirst).toHaveBeenCalledTimes(1);
+      expect(tx.user.findMany).toHaveBeenCalledTimes(1);
       expect(prismaMock.$transaction).toHaveBeenCalledWith(
         expect.any(Function),
         { maxWait: 10_000, timeout: 15_000 },
@@ -122,6 +122,67 @@ describe('TransactionsService', () => {
     } finally {
       jest.clearAllMocks();
     }
+  });
+
+  it('rejects a self-transfer when the sender phone is entered in an equivalent Nigerian format', async () => {
+    const sender = {
+      id: 'sender-1',
+      name: 'Sender',
+      email: 'sender@example.test',
+      accountNumber: '1000000001',
+      phone: '+2348012345678',
+      businessAccountNumber: null,
+      isFrozen: false,
+      pin: 'hashed-pin',
+      wallet: { balance: 1000 },
+    };
+    const tx = {
+      user: {
+        findUnique: jest.fn().mockResolvedValue(sender),
+        findMany: jest.fn().mockResolvedValue([sender]),
+      },
+      wallet: {
+        updateMany: jest.fn(),
+        update: jest.fn(),
+      },
+    };
+    prismaMock.transaction = { findFirst: jest.fn().mockResolvedValue(null) };
+    prismaMock.$transaction = jest.fn(
+      async (callback: (client: typeof tx) => unknown) => callback(tx),
+    );
+
+    await expect(
+      service.transferFunds('sender-1', {
+        recipientAccount: '08012345678',
+        amount: 100,
+        pin: '1234',
+        bank: 'ZannyPay',
+        idempotencyKey: 'internal-transfer-self-format-test',
+      } as any),
+    ).rejects.toBeInstanceOf(BadRequestException);
+
+    expect(tx.user.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: {
+          OR: [
+            { accountNumber: '08012345678' },
+            {
+              phone: {
+                in: expect.arrayContaining([
+                  '08012345678',
+                  '2348012345678',
+                  '+2348012345678',
+                ]),
+              },
+            },
+            { businessAccountNumber: '08012345678' },
+          ],
+        },
+        take: 2,
+      }),
+    );
+    expect(tx.wallet.updateMany).not.toHaveBeenCalled();
+    expect(tx.wallet.update).not.toHaveBeenCalled();
   });
 
   it('rejects malformed bank account numbers before contacting Paystack', async () => {

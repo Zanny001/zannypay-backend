@@ -50,7 +50,7 @@ describe('TransactionsService.transferFunds — business account routing', () =>
 
   beforeEach(async () => {
     tx = {
-      user: { findUnique: jest.fn(), findFirst: jest.fn() },
+      user: { findUnique: jest.fn(), findMany: jest.fn() },
       wallet: {
         update: jest.fn().mockResolvedValue({}),
         updateMany: jest.fn().mockResolvedValue({ count: 1 }),
@@ -115,7 +115,7 @@ describe('TransactionsService.transferFunds — business account routing', () =>
 
   it('resolves the recipient by their business account number, not just personal accountNumber/phone', async () => {
     tx.user.findUnique.mockResolvedValue({ ...sender });
-    tx.user.findFirst.mockResolvedValue(makeRecipient());
+    tx.user.findMany.mockResolvedValue([makeRecipient()]);
 
     await service.transferFunds('sender-1', {
       recipientAccount: '9133333333',
@@ -123,18 +123,19 @@ describe('TransactionsService.transferFunds — business account routing', () =>
       pin: '1234',
     });
 
-    expect(tx.user.findFirst).toHaveBeenCalledWith(
+    expect(tx.user.findMany).toHaveBeenCalledWith(
       expect.objectContaining({
         where: {
           OR: expect.arrayContaining([{ businessAccountNumber: '9133333333' }]),
         },
+        take: 2,
       }),
     );
   });
 
   it('tags the credit leg as receivedVia "business" when the business number was targeted', async () => {
     tx.user.findUnique.mockResolvedValue({ ...sender });
-    tx.user.findFirst.mockResolvedValue(makeRecipient());
+    tx.user.findMany.mockResolvedValue([makeRecipient()]);
 
     await service.transferFunds('sender-1', {
       recipientAccount: '9133333333',
@@ -150,7 +151,7 @@ describe('TransactionsService.transferFunds — business account routing', () =>
 
   it('tags the credit leg as receivedVia "personal" when the personal account number was targeted, even though the recipient also has a business number', async () => {
     tx.user.findUnique.mockResolvedValue({ ...sender });
-    tx.user.findFirst.mockResolvedValue(makeRecipient());
+    tx.user.findMany.mockResolvedValue([makeRecipient()]);
 
     await service.transferFunds('sender-1', {
       recipientAccount: '9022222222',
@@ -166,7 +167,7 @@ describe('TransactionsService.transferFunds — business account routing', () =>
 
   it('tags the credit leg as receivedVia "personal" when reached via phone number', async () => {
     tx.user.findUnique.mockResolvedValue({ ...sender });
-    tx.user.findFirst.mockResolvedValue(makeRecipient());
+    tx.user.findMany.mockResolvedValue([makeRecipient()]);
 
     await service.transferFunds('sender-1', {
       recipientAccount: '08022222222',
@@ -182,9 +183,9 @@ describe('TransactionsService.transferFunds — business account routing', () =>
 
   it('defaults to "personal" for a recipient who has never activated a business account', async () => {
     tx.user.findUnique.mockResolvedValue({ ...sender });
-    tx.user.findFirst.mockResolvedValue(
+    tx.user.findMany.mockResolvedValue([
       makeRecipient({ businessAccountNumber: null }),
-    );
+    ]);
 
     await service.transferFunds('sender-1', {
       recipientAccount: '9022222222',
@@ -200,7 +201,7 @@ describe('TransactionsService.transferFunds — business account routing', () =>
 
   it('rejects a concurrent debit when the atomic balance predicate no longer matches', async () => {
     tx.user.findUnique.mockResolvedValue({ ...sender });
-    tx.user.findFirst.mockResolvedValue(makeRecipient());
+    tx.user.findMany.mockResolvedValue([makeRecipient()]);
     tx.wallet.updateMany.mockResolvedValue({ count: 0 });
 
     await expect(
@@ -219,6 +220,12 @@ describe('TransactionsService.transferFunds — business account routing', () =>
       ...sender,
       businessAccountNumber: '9199999999',
     });
+    tx.user.findMany.mockResolvedValue([
+      {
+        ...sender,
+        businessAccountNumber: '9199999999',
+      },
+    ]);
 
     await expect(
       service.transferFunds('sender-1', {

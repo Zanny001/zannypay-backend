@@ -24,6 +24,7 @@ import {
 import { formatNaira } from '../common/format-currency.util';
 import * as bcrypt from 'bcrypt';
 import { randomUUID } from 'crypto';
+import { phoneLookupCandidates } from '../common/phone-number.util';
 
 @Injectable()
 export class TransactionsService {
@@ -231,163 +232,180 @@ export class TransactionsService {
 
     let result;
     try {
-      result = await this.prisma.$transaction(async (tx) => {
-        const sender = await tx.user.findUnique({
-          where: { id: userId },
-          include: { wallet: true },
-        });
-        if (!sender) throw new NotFoundException('Sender account not found.');
-        if (sender.isFrozen)
-          throw new ForbiddenException(
-            'Your account is currently restricted. Please contact support.',
-          );
-
-        const isPinValid = await bcrypt.compare(pin, sender.pin);
-        if (!isPinValid) throw new UnauthorizedException('Incorrect PIN.');
-
-        if (
-          sender.accountNumber === recipientAccount ||
-          sender.phone === recipientAccount ||
-          sender.businessAccountNumber === recipientAccount
-        ) {
-          throw new BadRequestException('Cannot transfer to yourself.');
-        }
-        if (Number(sender.wallet.balance) < amount)
-          throw new BadRequestException('Insufficient funds.');
-
-        // The recipient identifier can be their personal ZannyPay account
-        // number, their registered phone number, or (new) their ZannyPay
-        // Business account number if they've activated one — all three
-        // resolve to the same underlying user and wallet.
-        const recipient = await tx.user.findFirst({
-          where: {
-            OR: [
-              { accountNumber: recipientAccount },
-              { phone: recipientAccount },
-              { businessAccountNumber: recipientAccount },
-            ],
-          },
-          include: { wallet: true },
-        });
-
-        if (recipient) {
-          // --- INTERNAL TRANSFER ---
-          // Enforce sufficient funds in the UPDATE predicate itself;
-          // the earlier balance read is only a friendly pre-check and cannot
-          // prevent two concurrent transfers from spending the same funds.
-          const debit = await tx.wallet.updateMany({
-            where: { userId: sender.id, balance: { gte: amount } },
-            data: { balance: { decrement: amount } },
+      result = await this.prisma.$transaction(
+        async (tx) => {
+          const sender = await tx.user.findUnique({
+            where: { id: userId },
+            include: { wallet: true },
           });
-          if (debit.count !== 1) {
-            throw new BadRequestException('Insufficient funds.');
+          if (!sender) throw new NotFoundException('Sender account not found.');
+          if (sender.isFrozen)
+            throw new ForbiddenException(
+              'Your account is currently restricted. Please contact support.',
+            );
+
+          const isPinValid = await bcrypt.compare(pin, sender.pin);
+          if (!isPinValid) throw new UnauthorizedException('Incorrect PIN.');
+
+          if (
+            sender.accountNumber === recipientAccount ||
+            sender.phone === recipientAccount ||
+            sender.businessAccountNumber === recipientAccount
+          ) {
+            throw new BadRequestException('Cannot transfer to yourself.');
           }
-          await tx.wallet.update({
-            where: { userId: recipient.id },
-            data: { balance: { increment: amount } },
-          });
+          if (Number(sender.wallet.balance) < amount)
+            throw new BadRequestException('Insufficient funds.');
 
-          const senderTx = await tx.transaction.create({
-            data: {
-              userId: sender.id,
-              type: 'debit',
-              category: 'transfer',
-              title: `Transfer to ${recipient.name}`,
-              subtitle: note || recipientAccount,
-              amount,
-              status: 'completed',
-              reference: `TXN-${Date.now()}-D`,
-              recipientAccount,
-              idempotencyKey,
+          // The recipient identifier can be their personal ZannyPay account
+          // number, their registered phone number, or (new) their ZannyPay
+          // Business account number if they've activated one — all three
+          // resolve to the same underlying user and wallet.
+          const recipients = await tx.user.findMany({
+            where: {
+              OR: [
+                { accountNumber: recipientAccount },
+                { phone: { in: phoneLookupCandidates(recipientAccount) } },
+                { businessAccountNumber: recipientAccount },
+              ],
             },
+            include: { wallet: true },
+            take: 2,
           });
 
-          await tx.transaction.create({
-            data: {
-              userId: recipient.id,
-              type: 'credit',
-              category: 'transfer',
-              title: `Transfer from ${sender.name}`,
-              subtitle: note || sender.accountNumber,
-              amount,
-              status: 'completed',
-              reference: `TXN-${Date.now()}-C`,
-              recipientAccount: sender.accountNumber,
-              receivedVia:
-                recipient.businessAccountNumber &&
-                recipient.businessAccountNumber === recipientAccount
-                  ? 'business'
-                  : 'personal',
-            },
-          });
+          if (recipients.length > 1) {
+            // Do not transfer to an arbitrary account if legacy phone formats
+            // make the identifier ambiguous. Account numbers are unique.
+            throw new BadRequestException(
+              'That phone number matches multiple ZannyPay accounts. Use the recipient account number instead.',
+            );
+          }
 
-          // Double-entry: sender's wallet account is debited, recipient's
-          // wallet account is credited, both real customer accounts — the
-          // simplest possible journal shape, and linked to senderTx (the
-          // transaction a reversal would actually target) rather than the
-          // recipient's separate credit-side Transaction row.
-          const senderWalletAccount =
-            await this.ledgerService.getOrCreateCustomerAccount(
-              LedgerAccountType.CUSTOMER_WALLET,
-              sender.id,
-              tx,
-            );
-          const recipientWalletAccount =
-            await this.ledgerService.getOrCreateCustomerAccount(
-              LedgerAccountType.CUSTOMER_WALLET,
-              recipient.id,
-              tx,
-            );
-          await this.ledgerService.postJournal(
-            tx,
-            [
-              {
-                accountId: senderWalletAccount.id,
-                direction: LedgerDirection.DEBIT,
+          const recipient = recipients[0];
+          if (recipient?.id === sender.id) {
+            throw new BadRequestException('Cannot transfer to yourself.');
+          }
+
+          if (recipient) {
+            // --- INTERNAL TRANSFER ---
+            // Enforce sufficient funds in the UPDATE predicate itself;
+            // the earlier balance read is only a friendly pre-check and cannot
+            // prevent two concurrent transfers from spending the same funds.
+            const debit = await tx.wallet.updateMany({
+              where: { userId: sender.id, balance: { gte: amount } },
+              data: { balance: { decrement: amount } },
+            });
+            if (debit.count !== 1) {
+              throw new BadRequestException('Insufficient funds.');
+            }
+            await tx.wallet.update({
+              where: { userId: recipient.id },
+              data: { balance: { increment: amount } },
+            });
+
+            const senderTx = await tx.transaction.create({
+              data: {
+                userId: sender.id,
+                type: 'debit',
+                category: 'transfer',
+                title: `Transfer to ${recipient.name}`,
+                subtitle: note || recipientAccount,
                 amount,
+                status: 'completed',
+                reference: `TXN-${Date.now()}-D`,
+                recipientAccount,
+                idempotencyKey,
               },
-              {
-                accountId: recipientWalletAccount.id,
-                direction: LedgerDirection.CREDIT,
+            });
+
+            await tx.transaction.create({
+              data: {
+                userId: recipient.id,
+                type: 'credit',
+                category: 'transfer',
+                title: `Transfer from ${sender.name}`,
+                subtitle: note || sender.accountNumber,
                 amount,
+                status: 'completed',
+                reference: `TXN-${Date.now()}-C`,
+                recipientAccount: sender.accountNumber,
+                receivedVia:
+                  recipient.businessAccountNumber &&
+                  recipient.businessAccountNumber === recipientAccount
+                    ? 'business'
+                    : 'personal',
               },
-            ],
-            {
+            });
+
+            // Double-entry: sender's wallet account is debited, recipient's
+            // wallet account is credited, both real customer accounts — the
+            // simplest possible journal shape, and linked to senderTx (the
+            // transaction a reversal would actually target) rather than the
+            // recipient's separate credit-side Transaction row.
+            const senderWalletAccount =
+              await this.ledgerService.getOrCreateCustomerAccount(
+                LedgerAccountType.CUSTOMER_WALLET,
+                sender.id,
+                tx,
+              );
+            const recipientWalletAccount =
+              await this.ledgerService.getOrCreateCustomerAccount(
+                LedgerAccountType.CUSTOMER_WALLET,
+                recipient.id,
+                tx,
+              );
+            await this.ledgerService.postJournal(
+              tx,
+              [
+                {
+                  accountId: senderWalletAccount.id,
+                  direction: LedgerDirection.DEBIT,
+                  amount,
+                },
+                {
+                  accountId: recipientWalletAccount.id,
+                  direction: LedgerDirection.CREDIT,
+                  amount,
+                },
+              ],
+              {
+                transactionId: senderTx.id,
+                memo: `Internal transfer to ${recipient.name}`,
+              },
+            );
+
+            return {
+              success: true,
               transactionId: senderTx.id,
-              memo: `Internal transfer to ${recipient.name}`,
-            },
-          );
-
-          return {
-            success: true,
-            transactionId: senderTx.id,
-            senderTx,
-            isInternal: true,
-            recipientId: recipient.id,
-            recipientName: recipient.name,
-            senderName: sender.name,
-            senderEmail: sender.email,
-            recipientEmail: recipient.email,
-            senderReference: senderTx.reference,
-          };
-        } else {
-          // This method handles internal ZannyPay transfers only. A missing
-          // recipient is a definitive lookup failure, not an unavailable
-          // external payout provider. Keep it a 404 so clients can correct
-          // the account details without treating the request as ambiguous.
-          throw new NotFoundException(
-            'No ZannyPay recipient was found with that account number or phone number.',
-          );
-        }
-      }, {
-        // Supabase's transaction pooler can add latency across the many
-        // sequential wallet, transaction, and ledger writes in this atomic
-        // transfer. Prisma's 5s default can expire before the sender record
-        // is created, leaving the request with P2028 despite using `tx`
-        // consistently. Keep a bounded wait and a 15s execution window.
-        maxWait: 10_000,
-        timeout: 15_000,
-      });
+              senderTx,
+              isInternal: true,
+              recipientId: recipient.id,
+              recipientName: recipient.name,
+              senderName: sender.name,
+              senderEmail: sender.email,
+              recipientEmail: recipient.email,
+              senderReference: senderTx.reference,
+            };
+          } else {
+            // This method handles internal ZannyPay transfers only. A missing
+            // recipient is a definitive lookup failure, not an unavailable
+            // external payout provider. Keep it a 404 so clients can correct
+            // the account details without treating the request as ambiguous.
+            throw new NotFoundException(
+              'No ZannyPay recipient was found with that account number or phone number.',
+            );
+          }
+        },
+        {
+          // Supabase's transaction pooler can add latency across the many
+          // sequential wallet, transaction, and ledger writes in this atomic
+          // transfer. Prisma's 5s default can expire before the sender record
+          // is created, leaving the request with P2028 despite using `tx`
+          // consistently. Keep a bounded wait and a 15s execution window.
+          maxWait: 10_000,
+          timeout: 15_000,
+        },
+      );
     } catch (error) {
       if (error.code === 'P2002' && idempotencyKey) {
         const recovered = await this.recoverFromDuplicateIdempotencyKey(
