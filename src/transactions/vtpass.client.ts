@@ -43,7 +43,8 @@ export class VtpassClient {
     if (cached) this.catalogueCache.delete(cacheKey);
 
     const inFlight = this.catalogueRequests.get(cacheKey);
-    if (inFlight) return inFlight.then((value) => this.cloneResponse(value));
+    if (inFlight !== undefined)
+      return inFlight.then((value) => this.cloneResponse(value));
 
     const request = this.request(path, 'GET')
       .then((value) => {
