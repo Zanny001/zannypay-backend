@@ -35,7 +35,7 @@ Campaign content kinds: advert, sale, promotion, information, announcement, even
 
 Visual styles: Cinematic, Balanced and Minimal.
 
-Presentation formats: Inline, Banner, Carousel, Floating and Immersive. Immersive content opens only after an explicit user action. Floating content is a compact overlay with close and optional minimize controls.
+Presentation formats: Inline, Banner, Carousel, Floating, Bottom sheet and Immersive. Bottom sheets open only after an explicit user action and remain dismissible; immersive content also opens only after an explicit user action. Floating content is a compact overlay with close and optional minimize controls.
 
 ## Marketplace listings
 
