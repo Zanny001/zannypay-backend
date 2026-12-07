@@ -66,7 +66,6 @@ export class StorageController {
     const upload = await this.storageService.createPresignedUpload(
       `campaign-assets/${req.user.adminId}`,
       body.contentType,
-      body.contentLength,
     );
     await this.audit.record({
       adminId: req.user.adminId,
