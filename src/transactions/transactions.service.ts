@@ -371,8 +371,12 @@ export class TransactionsService {
             senderReference: senderTx.reference,
           };
         } else {
-          throw new ServiceUnavailableException(
-            'External bank transfers are temporarily unavailable until a verified payout provider is connected.',
+          // This method handles internal ZannyPay transfers only. A missing
+          // recipient is a definitive lookup failure, not an unavailable
+          // external payout provider. Keep it a 404 so clients can correct
+          // the account details without treating the request as ambiguous.
+          throw new NotFoundException(
+            'No ZannyPay recipient was found with that account number or phone number.',
           );
         }
       });

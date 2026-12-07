@@ -1,6 +1,7 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import {
   BadRequestException,
+  NotFoundException,
   ServiceUnavailableException,
 } from '@nestjs/common';
 import { MailerService } from '@nestjs-modules/mailer';
@@ -12,14 +13,18 @@ import { BeneficiariesService } from '../beneficiaries/beneficiaries.service';
 import { LedgerService } from '../ledger/ledger.service';
 import { AnalyticsService } from '../analytics/analytics.service';
 
+jest.mock('bcrypt', () => ({ compare: jest.fn().mockResolvedValue(true) }));
+
 describe('TransactionsService', () => {
   let service: TransactionsService;
+  let prismaMock: Record<string, any>;
 
   beforeEach(async () => {
+    prismaMock = {};
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         TransactionsService,
-        { provide: PrismaService, useValue: {} },
+        { provide: PrismaService, useValue: prismaMock },
         { provide: MailerService, useValue: { sendMail: jest.fn() } },
         { provide: FraudService, useValue: { evaluateTransaction: jest.fn() } },
         { provide: NotificationsService, useValue: { create: jest.fn() } },
@@ -67,6 +72,52 @@ describe('TransactionsService', () => {
         bankCode: '058',
       } as any),
     ).rejects.toBeInstanceOf(ServiceUnavailableException);
+  });
+
+  it('returns a definitive not-found response when an internal recipient does not exist', async () => {
+    const tx = {
+      user: {
+        findUnique: jest.fn().mockResolvedValue({
+          id: 'sender-1',
+          name: 'Sender',
+          email: 'sender@example.test',
+          accountNumber: '1000000001',
+          phone: '08000000001',
+          businessAccountNumber: null,
+          isFrozen: false,
+          pin: 'hashed-pin',
+          wallet: { balance: 1000 },
+        }),
+        findFirst: jest.fn().mockResolvedValue(null),
+      },
+      wallet: {
+        updateMany: jest.fn(),
+        update: jest.fn(),
+      },
+    };
+    prismaMock.transaction = {
+      findFirst: jest.fn().mockResolvedValue(null),
+    };
+    prismaMock.$transaction = jest.fn(async (callback: (client: typeof tx) => unknown) =>
+      callback(tx),
+    );
+    try {
+      await expect(
+        service.transferFunds('sender-1', {
+          recipientAccount: '9999999999',
+          amount: 100,
+          pin: '1234',
+          bank: 'ZannyPay',
+          idempotencyKey: 'internal-transfer-not-found-test',
+        } as any),
+      ).rejects.toBeInstanceOf(NotFoundException);
+
+      expect(tx.user.findFirst).toHaveBeenCalledTimes(1);
+      expect(tx.wallet.updateMany).not.toHaveBeenCalled();
+      expect(tx.wallet.update).not.toHaveBeenCalled();
+    } finally {
+      jest.clearAllMocks();
+    }
   });
 
   it('rejects malformed bank account numbers before contacting Paystack', async () => {
