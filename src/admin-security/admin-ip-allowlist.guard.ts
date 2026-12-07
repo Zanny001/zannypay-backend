@@ -3,6 +3,7 @@ import {
   CanActivate,
   ExecutionContext,
   ForbiddenException,
+  Logger,
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { ipMatchesAnyCidr } from '../common/ip-match.util';
@@ -22,6 +23,8 @@ import { ipMatchesAnyCidr } from '../common/ip-match.util';
 // your load balancer's IP instead of the admin's.
 @Injectable()
 export class AdminIpAllowlistGuard implements CanActivate {
+  private readonly logger = new Logger(AdminIpAllowlistGuard.name);
+
   constructor(private readonly prisma: PrismaService) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
@@ -30,6 +33,8 @@ export class AdminIpAllowlistGuard implements CanActivate {
 
     const request = context.switchToHttp().getRequest();
     const ip: string = request.ip || request.connection?.remoteAddress || '';
+    const requestId =
+      typeof request.requestId === 'string' ? request.requestId : 'unknown';
 
     const envList = (process.env.ADMIN_IP_ALLOWLIST || '')
       .split(',')
@@ -41,12 +46,18 @@ export class AdminIpAllowlistGuard implements CanActivate {
     const allCidrs = [...envList, ...dbEntries.map((e) => e.cidr)];
 
     if (allCidrs.length === 0) {
+      this.logger.warn(
+        `Admin IP allowlist blocked request: no entries configured; clientIp=${ip || 'unknown'} requestId=${requestId}`,
+      );
       throw new ForbiddenException(
         'ADMIN_IP_ALLOWLIST_ENFORCE is true but no allowlist entries are configured. Set ADMIN_IP_ALLOWLIST or add an entry from a trusted network before enabling enforcement.',
       );
     }
 
     if (!ip || !ipMatchesAnyCidr(ip, allCidrs)) {
+      this.logger.warn(
+        `Admin IP allowlist blocked request: clientIp=${ip || 'unknown'} requestId=${requestId}`,
+      );
       throw new ForbiddenException(
         'Access to the admin API is not permitted from this network.',
       );
