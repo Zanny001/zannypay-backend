@@ -24,7 +24,7 @@ type PaystackTransferStatus =
   | 'rejected';
 
 const PAYSTACK_STARTER_BUSINESS_PAYOUT_MESSAGE =
-  'Your Paystack business account is on the Starter plan, which does not permit third-party bank payouts. Upgrade the Paystack business account with Paystack and complete any required verification. ZannyPay cannot override this provider restriction. Any rejected attempt is treated as failed and refunded; check your transaction history and wallet balance before trying again.';
+  'Your Paystack business account is on the Starter plan, which does not permit third-party bank payouts. Upgrade the Paystack business account with Paystack and complete any required verification. ZannyPay cannot override this provider restriction. No wallet funds were reserved for this rejected attempt, so no refund is due. Check your transaction history and wallet balance before trying again.';
 
 function getPaystackPayoutEligibilityMessage(providerMessage: unknown) {
   const message =
