@@ -86,7 +86,7 @@ export class CreateCampaignDto {
   style?: string;
 
   @IsOptional()
-  @IsIn(['INLINE', 'BANNER', 'CAROUSEL', 'FLOATING', 'IMMERSIVE'])
+  @IsIn(['INLINE', 'BANNER', 'CAROUSEL', 'FLOATING', 'IMMERSIVE', 'BOTTOM_SHEET'])
   presentation?: string;
 
   @IsOptional()

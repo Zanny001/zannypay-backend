@@ -1,6 +1,6 @@
 import { BadRequestException, ForbiddenException, NotFoundException } from '@nestjs/common';
 import { validate } from 'class-validator';
-import { CampaignInteractionDto } from './dto/campaign.dto';
+import { CampaignInteractionDto, CreateCampaignDto } from './dto/campaign.dto';
 import { CampaignsService } from './campaigns.service';
 import { PrismaService } from '../prisma/prisma.service';
 
@@ -30,6 +30,15 @@ describe('CampaignsService', () => {
     await expect(validate(dto)).resolves.toHaveLength(0);
   });
 
+  it('accepts bottom-sheet presentation in campaign payloads', async () => {
+    const dto = Object.assign(new CreateCampaignDto(), {
+      title: 'A bottom-sheet campaign',
+      presentation: 'BOTTOM_SHEET',
+      placements: [{ pageKey: 'HOME', slotKey: 'HOME_INLINE' }],
+    });
+    await expect(validate(dto)).resolves.toHaveLength(0);
+  });
+
   it('fails closed when global campaign delivery is disabled', async () => {
     prisma.campaignSettings.findUnique.mockResolvedValue({
       id: 'global', enabled: false, floatingEnabled: false,
@@ -56,6 +65,20 @@ describe('CampaignsService', () => {
 
     await expect(service.approvedMerchants()).resolves.toEqual([]);
     expect(prisma.merchantProfile.findMany).not.toHaveBeenCalled();
+  });
+
+  it('allows bottom-sheet campaigns on approved non-floating placements', async () => {
+    prisma.campaign.create.mockResolvedValue({ id: 'campaign-bottom-sheet', presentation: 'BOTTOM_SHEET' });
+
+    await expect(service.createAdminCampaign('admin-1', {
+      title: 'A bottom-sheet campaign',
+      presentation: 'BOTTOM_SHEET',
+      placements: [{ pageKey: 'HOME', slotKey: 'HOME_INLINE' }],
+    })).resolves.toEqual(expect.objectContaining({ id: 'campaign-bottom-sheet' }));
+
+    expect(prisma.campaign.create).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({ presentation: 'BOTTOM_SHEET' }),
+    }));
   });
 
   it('requires every floating campaign to be dismissible', async () => {
