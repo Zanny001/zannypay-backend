@@ -379,6 +379,14 @@ export class TransactionsService {
             'No ZannyPay recipient was found with that account number or phone number.',
           );
         }
+      }, {
+        // Supabase's transaction pooler can add latency across the many
+        // sequential wallet, transaction, and ledger writes in this atomic
+        // transfer. Prisma's 5s default can expire before the sender record
+        // is created, leaving the request with P2028 despite using `tx`
+        // consistently. Keep a bounded wait and a 15s execution window.
+        maxWait: 10_000,
+        timeout: 15_000,
       });
     } catch (error) {
       if (error.code === 'P2002' && idempotencyKey) {

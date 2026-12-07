@@ -113,6 +113,10 @@ describe('TransactionsService', () => {
       ).rejects.toBeInstanceOf(NotFoundException);
 
       expect(tx.user.findFirst).toHaveBeenCalledTimes(1);
+      expect(prismaMock.$transaction).toHaveBeenCalledWith(
+        expect.any(Function),
+        { maxWait: 10_000, timeout: 15_000 },
+      );
       expect(tx.wallet.updateMany).not.toHaveBeenCalled();
       expect(tx.wallet.update).not.toHaveBeenCalled();
     } finally {
