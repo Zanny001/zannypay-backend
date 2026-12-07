@@ -32,9 +32,51 @@ export function productionReadinessErrors(env: Env = process.env): string[] {
   errors.push(
     'Card issuing is wired to a mock provider; integrate a licensed issuer before production.',
   );
-  errors.push(
-    'External bank payouts, bill payments and airtime/data fulfilment are not connected to verified production rails; implement provider acceptance, asynchronous status transitions, reversals and settlement reconciliation before production.',
+  const paystackLivePayoutsReady =
+    /^sk_live_[A-Za-z0-9]+$/.test(env.PAYSTACK_SECRET_KEY || '') &&
+    env.PAYSTACK_TRANSFERS_ENABLED === 'true' &&
+    env.PAYSTACK_LIVE_TRANSFERS_ENABLED === 'true' &&
+    env.PAYSTACK_LIVE_VERIFIED === 'true';
+  if (!paystackLivePayoutsReady) {
+    errors.push(
+      'Paystack live bank payouts require a live secret key plus PAYSTACK_TRANSFERS_ENABLED=true, PAYSTACK_LIVE_TRANSFERS_ENABLED=true and PAYSTACK_LIVE_VERIFIED=true; confirm business eligibility and provider approval before setting the verification flag.',
+    );
+  }
+
+  const vtpassLiveEndpoint = env.VTPASS_LIVE_BASE_URL || '';
+  let vtpassLiveEndpointValid = false;
+  try {
+    const parsed = new URL(vtpassLiveEndpoint);
+    vtpassLiveEndpointValid =
+      parsed.protocol === 'https:' &&
+      /(^|\\.)vtpass\\.com$/i.test(parsed.hostname) &&
+      !parsed.username &&
+      !parsed.password &&
+      !parsed.search &&
+      !parsed.hash;
+  } catch {
+    // A missing or malformed endpoint is a release blocker.
+  }
+  const vtpassLiveCredentialsPresent = Boolean(
+    env.VTPASS_LIVE_API_KEY &&
+      env.VTPASS_LIVE_PUBLIC_KEY &&
+      env.VTPASS_LIVE_SECRET_KEY,
   );
+  if (
+    env.VTPASS_ENVIRONMENT?.trim().toLowerCase() !== 'live' ||
+    env.VTPASS_BILL_PAYMENTS_ENABLED !== 'true' ||
+    env.VTPASS_LIVE_PURCHASES_ENABLED !== 'true' ||
+    env.VTPASS_LIVE_VERIFIED !== 'true'
+  ) {
+    errors.push(
+      'VTpass live airtime/data and bill purchases require VTPASS_ENVIRONMENT=live, VTPASS_BILL_PAYMENTS_ENABLED=true, VTPASS_LIVE_PURCHASES_ENABLED=true and VTPASS_LIVE_VERIFIED=true; confirm provider approval and controlled production verification before setting the verification flag.',
+    );
+  }
+  if (!vtpassLiveCredentialsPresent || !vtpassLiveEndpointValid) {
+    errors.push(
+      'VTpass live catalogue and purchase credentials plus a valid HTTPS VTPASS_LIVE_BASE_URL on a vtpass.com host are required for production.',
+    );
+  }
 
   if (env.REQUIRE_SIGNUP_OTP !== 'true') {
     errors.push('REQUIRE_SIGNUP_OTP must be true in production.');
