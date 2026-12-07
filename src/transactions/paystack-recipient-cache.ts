@@ -7,9 +7,15 @@ type CachedRecipient = { recipientCode: string; expiresAt: number };
 
 const recipients = new Map<string, CachedRecipient>();
 
-function cacheKey(bankCode: string, accountNumber: string, verifiedName: string) {
+function cacheKey(
+  bankCode: string,
+  accountNumber: string,
+  verifiedName: string,
+) {
   return createHash('sha256')
-    .update(`${bankCode}\0${accountNumber}\0${verifiedName.trim().toLocaleLowerCase()}`)
+    .update(
+      `${bankCode}\0${accountNumber}\0${verifiedName.trim().toLocaleLowerCase()}`,
+    )
     .digest('hex');
 }
 
