@@ -98,8 +98,8 @@ describe('TransactionsService', () => {
     prismaMock.transaction = {
       findFirst: jest.fn().mockResolvedValue(null),
     };
-    prismaMock.$transaction = jest.fn(async (callback: (client: typeof tx) => unknown) =>
-      callback(tx),
+    prismaMock.$transaction = jest.fn(
+      async (callback: (client: typeof tx) => unknown) => callback(tx),
     );
     try {
       await expect(

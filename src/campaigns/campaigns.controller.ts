@@ -50,7 +50,10 @@ export class CampaignsController {
   }
 
   @Get('marketplace/listings')
-  marketplaceListings(@Query('category') category?: string, @Query('kind') kind?: string) {
+  marketplaceListings(
+    @Query('category') category?: string,
+    @Query('kind') kind?: string,
+  ) {
     return this.campaigns.listMarketplaceListings(category, kind);
   }
 
@@ -68,7 +71,11 @@ export class CampaignsController {
 
   @Patch('merchant-listings/:id')
   @UseGuards(JwtAuthGuard)
-  updateMerchantListing(@Req() req, @Param('id') id: string, @Body() dto: CreateMerchantListingDto) {
+  updateMerchantListing(
+    @Req() req,
+    @Param('id') id: string,
+    @Body() dto: CreateMerchantListingDto,
+  ) {
     return this.campaigns.updateMerchantListing(req.user.userId, id, dto);
   }
 
@@ -95,7 +102,11 @@ export class CampaignsController {
 
   @Patch('merchant-submissions/:id')
   @UseGuards(JwtAuthGuard)
-  updateMerchantSubmission(@Req() req, @Param('id') id: string, @Body() dto: CreateCampaignDto) {
+  updateMerchantSubmission(
+    @Req() req,
+    @Param('id') id: string,
+    @Body() dto: CreateCampaignDto,
+  ) {
     return this.campaigns.updateMerchantCampaign(req.user.userId, id, dto);
   }
 
@@ -116,12 +127,18 @@ export class AdminCampaignsController {
 
   private assertSuperAdmin(req: any) {
     if (req.user?.role !== 'SUPER_ADMIN') {
-      throw new ForbiddenException('Only Super Admins can manage campaign publishing.');
+      throw new ForbiddenException(
+        'Only Super Admins can manage campaign publishing.',
+      );
     }
   }
 
   @Get()
-  async list(@Req() req, @Query('status') status?: string, @Query('channel') channel?: string) {
+  async list(
+    @Req() req,
+    @Query('status') status?: string,
+    @Query('channel') channel?: string,
+  ) {
     this.assertSuperAdmin(req);
     return this.campaigns.listAdmin(status, channel);
   }
@@ -129,20 +146,31 @@ export class AdminCampaignsController {
   @Post()
   async create(@Req() req, @Body() dto: CreateCampaignDto) {
     this.assertSuperAdmin(req);
-    const campaign = await this.campaigns.createAdminCampaign(req.user.adminId, dto);
+    const campaign = await this.campaigns.createAdminCampaign(
+      req.user.adminId,
+      dto,
+    );
     await this.audit.record({
       adminId: req.user.adminId,
       action: 'CAMPAIGN_CREATED',
       targetType: 'CAMPAIGN',
       targetId: campaign.id,
-      metadata: { channel: campaign.channel, presentation: campaign.presentation, status: campaign.status },
+      metadata: {
+        channel: campaign.channel,
+        presentation: campaign.presentation,
+        status: campaign.status,
+      },
       ipAddress: req.ip,
     });
     return campaign;
   }
 
   @Patch(':id')
-  async update(@Req() req, @Param('id') id: string, @Body() dto: CreateCampaignDto) {
+  async update(
+    @Req() req,
+    @Param('id') id: string,
+    @Body() dto: CreateCampaignDto,
+  ) {
     this.assertSuperAdmin(req);
     const result = await this.campaigns.updateAdminCampaign(id, dto);
     await this.audit.record({
@@ -158,9 +186,17 @@ export class AdminCampaignsController {
 
   @Post(':id/review')
   @UseGuards(StepUpGuard)
-  async review(@Req() req, @Param('id') id: string, @Body() dto: ReviewCampaignDto) {
+  async review(
+    @Req() req,
+    @Param('id') id: string,
+    @Body() dto: ReviewCampaignDto,
+  ) {
     this.assertSuperAdmin(req);
-    const result = await this.campaigns.reviewCampaign(id, req.user.adminId, dto);
+    const result = await this.campaigns.reviewCampaign(
+      id,
+      req.user.adminId,
+      dto,
+    );
     await this.audit.record({
       adminId: req.user.adminId,
       action: 'CAMPAIGN_REVIEWED',
@@ -230,13 +266,19 @@ export class AdminCampaignsController {
   @UseGuards(StepUpGuard)
   async createListing(@Req() req, @Body() dto: CreateMerchantListingDto) {
     this.assertSuperAdmin(req);
-    const result = await this.campaigns.createAdminListing(req.user.adminId, dto);
+    const result = await this.campaigns.createAdminListing(
+      req.user.adminId,
+      dto,
+    );
     await this.audit.record({
       adminId: req.user.adminId,
       action: 'MERCHANT_LISTING_CREATED',
       targetType: 'MERCHANT_LISTING',
       targetId: result.id,
-      metadata: { merchantProfileId: result.merchantProfileId, kind: result.kind },
+      metadata: {
+        merchantProfileId: result.merchantProfileId,
+        kind: result.kind,
+      },
       ipAddress: req.ip,
     });
     return result;
@@ -244,7 +286,11 @@ export class AdminCampaignsController {
 
   @Post('listings/:id/review')
   @UseGuards(StepUpGuard)
-  async reviewListing(@Req() req, @Param('id') id: string, @Body() dto: ReviewMerchantListingDto) {
+  async reviewListing(
+    @Req() req,
+    @Param('id') id: string,
+    @Body() dto: ReviewMerchantListingDto,
+  ) {
     this.assertSuperAdmin(req);
     const result = await this.campaigns.reviewMerchantListing(id, dto);
     await this.audit.record({
@@ -252,7 +298,11 @@ export class AdminCampaignsController {
       action: 'MERCHANT_LISTING_REVIEWED',
       targetType: 'MERCHANT_LISTING',
       targetId: id,
-      metadata: { decision: dto.decision, status: result.status, notes: dto.notes?.trim() || null },
+      metadata: {
+        decision: dto.decision,
+        status: result.status,
+        notes: dto.notes?.trim() || null,
+      },
       ipAddress: req.ip,
     });
     return result;
@@ -283,7 +333,10 @@ export class AdminCampaignsController {
   @Post('merchants')
   async createMerchant(@Req() req, @Body() dto: CreateMerchantProfileDto) {
     this.assertSuperAdmin(req);
-    const result = await this.campaigns.createMerchantProfile(req.user.adminId, dto);
+    const result = await this.campaigns.createMerchantProfile(
+      req.user.adminId,
+      dto,
+    );
     await this.audit.record({
       adminId: req.user.adminId,
       action: 'MERCHANT_PROFILE_CREATED',
@@ -359,7 +412,10 @@ export class AdminCampaignsController {
       action: 'CAMPAIGN_SETTINGS_UPDATED',
       targetType: 'CAMPAIGN_SETTINGS',
       targetId: 'global',
-      metadata: { enabled: result.enabled, floatingEnabled: result.floatingEnabled },
+      metadata: {
+        enabled: result.enabled,
+        floatingEnabled: result.floatingEnabled,
+      },
       ipAddress: req.ip,
     });
     return result;

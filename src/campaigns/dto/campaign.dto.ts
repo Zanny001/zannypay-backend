@@ -78,7 +78,19 @@ export class CreateCampaignDto {
   body?: string;
 
   @IsOptional()
-  @IsIn(['ADVERT', 'SALE', 'PROMOTION', 'INFORMATION', 'ANNOUNCEMENT', 'EVENT', 'PRODUCT', 'SERVICE', 'VIDEO', 'TRADE', 'UPDATE'])
+  @IsIn([
+    'ADVERT',
+    'SALE',
+    'PROMOTION',
+    'INFORMATION',
+    'ANNOUNCEMENT',
+    'EVENT',
+    'PRODUCT',
+    'SERVICE',
+    'VIDEO',
+    'TRADE',
+    'UPDATE',
+  ])
   kind?: string;
 
   @IsOptional()
@@ -86,7 +98,14 @@ export class CreateCampaignDto {
   style?: string;
 
   @IsOptional()
-  @IsIn(['INLINE', 'BANNER', 'CAROUSEL', 'FLOATING', 'IMMERSIVE', 'BOTTOM_SHEET'])
+  @IsIn([
+    'INLINE',
+    'BANNER',
+    'CAROUSEL',
+    'FLOATING',
+    'IMMERSIVE',
+    'BOTTOM_SHEET',
+  ])
   presentation?: string;
 
   @IsOptional()
@@ -271,7 +290,17 @@ export class CampaignSettingsDto {
 }
 
 export class CampaignInteractionDto {
-  @IsIn(['IMPRESSION', 'CLICK', 'DISMISS', 'SNOOZE', 'VIDEO_START', 'VIDEO_COMPLETE', 'ENQUIRY', 'ASSET_ERROR', 'ACTION_ERROR'])
+  @IsIn([
+    'IMPRESSION',
+    'CLICK',
+    'DISMISS',
+    'SNOOZE',
+    'VIDEO_START',
+    'VIDEO_COMPLETE',
+    'ENQUIRY',
+    'ASSET_ERROR',
+    'ACTION_ERROR',
+  ])
   type: string;
 
   @IsOptional()
