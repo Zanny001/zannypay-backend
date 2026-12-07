@@ -9,10 +9,10 @@ describe('bank account resolution cache', () => {
   });
 
   it('reuses a verified name only for the exact account and bank code', () => {
-    rememberVerifiedBankAccount('0123456789', '057', 'Ada Example');
+    rememberVerifiedBankAccount('2123456789', '057', 'Ada Example');
 
-    expect(getRecentlyVerifiedBankAccount('0123456789', '057')).toBe('Ada Example');
-    expect(getRecentlyVerifiedBankAccount('0123456789', '058')).toBeNull();
+    expect(getRecentlyVerifiedBankAccount('2123456789', '057')).toBe('Ada Example');
+    expect(getRecentlyVerifiedBankAccount('2123456789', '058')).toBeNull();
     expect(getRecentlyVerifiedBankAccount('1123456789', '057')).toBeNull();
   });
 
@@ -27,9 +27,9 @@ describe('bank account resolution cache', () => {
 
   it('does not cache malformed account details or empty names', () => {
     rememberVerifiedBankAccount('123', '057', 'Ada Example');
-    rememberVerifiedBankAccount('0123456789', '057', '   ');
+    rememberVerifiedBankAccount('2123456789', '057', '   ');
 
     expect(getRecentlyVerifiedBankAccount('123', '057')).toBeNull();
-    expect(getRecentlyVerifiedBankAccount('0123456789', '057')).toBeNull();
+    expect(getRecentlyVerifiedBankAccount('2123456789', '057')).toBeNull();
   });
 });
