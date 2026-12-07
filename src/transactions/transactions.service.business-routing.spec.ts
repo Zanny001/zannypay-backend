@@ -220,6 +220,12 @@ describe('TransactionsService.transferFunds — business account routing', () =>
       ...sender,
       businessAccountNumber: '9199999999',
     });
+    tx.user.findMany.mockResolvedValue([
+      {
+        ...sender,
+        businessAccountNumber: '9199999999',
+      },
+    ]);
 
     await expect(
       service.transferFunds('sender-1', {
