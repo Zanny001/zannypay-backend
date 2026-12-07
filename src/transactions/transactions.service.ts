@@ -25,6 +25,7 @@ import { formatNaira } from '../common/format-currency.util';
 import * as bcrypt from 'bcrypt';
 import { randomUUID } from 'crypto';
 import { phoneLookupCandidates } from '../common/phone-number.util';
+import { rememberVerifiedBankAccount } from './bank-account-resolution-cache';
 
 @Injectable()
 export class TransactionsService {
@@ -675,6 +676,7 @@ export class TransactionsService {
       );
     }
 
+    rememberVerifiedBankAccount(returnedAccountNumber, code, accountName);
     return {
       accountNumber: returnedAccountNumber,
       accountName,
