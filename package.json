@@ -5,16 +5,18 @@
   "license": "MIT",
   "scripts": {
     "postinstall": "prisma generate",
-    "build": "nest build",
+    "build": "nest build && npm run verify:build",
     "start": "nest start",
     "start:dev": "node --env-file=.env ./node_modules/@nestjs/cli/bin/nest.js start --watch",
-    "start:prod": "prisma migrate deploy && node dist/main.js",
+    "start:prod": "npm run verify:build && node dist/main.js",
     "test": "jest",
     "test:watch": "jest --watch",
     "test:cov": "jest --coverage",
     "test:e2e": "jest --config ./test/jest-e2e.json",
     "lint": "eslint \"{src,test}/**/*.ts\" --max-warnings 0",
-    "rotate:keys": "ts-node scripts/rotate-encryption-keys.ts"
+    "rotate:keys": "ts-node scripts/rotate-encryption-keys.ts",
+    "verify:build": "node -e \"const fs = require('node:fs'); const path = 'dist/main.js'; if (!fs.existsSync(path) || fs.statSync(path).size === 0) { console.error('Build output missing: expected a non-empty dist/main.js'); process.exit(1); } console.log('Verified production entrypoint: dist/main.js');\"",
+    "db:migrate:deploy": "prisma migrate deploy"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.685.0",
