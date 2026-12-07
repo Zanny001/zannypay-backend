@@ -4,7 +4,6 @@ import {
   NotFoundException,
   ServiceUnavailableException,
 } from '@nestjs/common';
-import * as bcrypt from 'bcrypt';
 import { MailerService } from '@nestjs-modules/mailer';
 import { TransactionsService } from './transactions.service';
 import { PrismaService } from '../prisma/prisma.service';
@@ -13,6 +12,8 @@ import { NotificationsService } from '../notifications/notifications.service';
 import { BeneficiariesService } from '../beneficiaries/beneficiaries.service';
 import { LedgerService } from '../ledger/ledger.service';
 import { AnalyticsService } from '../analytics/analytics.service';
+
+jest.mock('bcrypt', () => ({ compare: jest.fn().mockResolvedValue(true) }));
 
 describe('TransactionsService', () => {
   let service: TransactionsService;
@@ -100,8 +101,6 @@ describe('TransactionsService', () => {
     prismaMock.$transaction = jest.fn(async (callback: (client: typeof tx) => unknown) =>
       callback(tx),
     );
-    const compareSpy = jest.spyOn(bcrypt, 'compare').mockResolvedValue(true);
-
     try {
       await expect(
         service.transferFunds('sender-1', {
@@ -117,7 +116,7 @@ describe('TransactionsService', () => {
       expect(tx.wallet.updateMany).not.toHaveBeenCalled();
       expect(tx.wallet.update).not.toHaveBeenCalled();
     } finally {
-      compareSpy.mockRestore();
+      jest.clearAllMocks();
     }
   });
 
