@@ -14,6 +14,17 @@ const productionEnv = () => ({
   ADMIN_2FA_ENCRYPTION_KEY: 'c'.repeat(64),
   CUSTOMER_PII_ENCRYPTION_KEY: 'd'.repeat(64),
   PAYSTACK_SECRET_KEY: 'sk_live_example123',
+  PAYSTACK_TRANSFERS_ENABLED: 'true',
+  PAYSTACK_LIVE_TRANSFERS_ENABLED: 'true',
+  PAYSTACK_LIVE_VERIFIED: 'true',
+  VTPASS_ENVIRONMENT: 'live',
+  VTPASS_LIVE_BASE_URL: 'https://vtpass.com/api',
+  VTPASS_LIVE_API_KEY: 'vtpass-live-api-key',
+  VTPASS_LIVE_PUBLIC_KEY: 'vtpass-live-public-key',
+  VTPASS_LIVE_SECRET_KEY: 'vtpass-live-secret-key',
+  VTPASS_BILL_PAYMENTS_ENABLED: 'true',
+  VTPASS_LIVE_PURCHASES_ENABLED: 'true',
+  VTPASS_LIVE_VERIFIED: 'true',
   STORAGE_DRIVER: 's3',
   S3_BUCKET: 'zannypay-production',
   S3_ACCESS_KEY_ID: 'access-key',
@@ -41,7 +52,7 @@ describe('production readiness gate', () => {
     expect(productionReadinessErrors({ NODE_ENV: 'development' })).toEqual([]);
   });
 
-  it('blocks a production candidate while mock providers and payout rails remain', () => {
+  it('blocks a production candidate while KYC, sanctions and card providers remain mocked', () => {
     const errors = productionReadinessErrors(productionEnv());
     expect(errors.join(' ')).toMatch(
       /KYC verification is wired to a mock provider/,
@@ -52,11 +63,34 @@ describe('production readiness gate', () => {
     expect(errors.join(' ')).toMatch(
       /Card issuing is wired to a mock provider/,
     );
-    expect(errors.join(' ')).toMatch(
-      /External bank payouts, bill payments and airtime\/data fulfilment are not connected/,
-    );
+    expect(errors.join(' ')).not.toMatch(/Paystack live bank payouts require/);
+    expect(errors.join(' ')).not.toMatch(/VTpass live airtime\/data and bill purchases require/);
+    expect(errors.join(' ')).not.toMatch(/VTpass live catalogue and purchase credentials/);
     expect(() => assertProductionReadiness(productionEnv())).toThrow(
       /Refusing production release/,
+    );
+  });
+
+  it('requires every live Paystack payout and VTpass purchase gate and credential', () => {
+    const errors = productionReadinessErrors({
+      ...productionEnv(),
+      PAYSTACK_TRANSFERS_ENABLED: 'false',
+      PAYSTACK_LIVE_VERIFIED: 'false',
+      VTPASS_ENVIRONMENT: 'sandbox',
+      VTPASS_LIVE_PURCHASES_ENABLED: 'false',
+      VTPASS_LIVE_VERIFIED: 'false',
+      VTPASS_LIVE_BASE_URL: 'http://example.com/api',
+      VTPASS_LIVE_API_KEY: undefined,
+      VTPASS_LIVE_PUBLIC_KEY: undefined,
+      VTPASS_LIVE_SECRET_KEY: undefined,
+    });
+
+    expect(errors).toEqual(
+      expect.arrayContaining([
+        expect.stringContaining('PAYSTACK_TRANSFERS_ENABLED=true'),
+        expect.stringContaining('VTPASS_ENVIRONMENT=live'),
+        expect.stringContaining('VTPASS_LIVE_BASE_URL'),
+      ]),
     );
   });
 
