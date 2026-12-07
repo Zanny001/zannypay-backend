@@ -213,8 +213,16 @@ describe('VtpassClient', () => {
   it('fails closed when credentials are missing', async () => {
     delete process.env.VTPASS_PUBLIC_KEY;
     await expect(new VtpassClient().getServices('data')).rejects.toThrow(
-      'VTpass sandbox credentials for this request are not fully configured.',
+      'VTpass sandbox credentials are incomplete for this GET request. Configure VTPASS_API_KEY and VTPASS_PUBLIC_KEY in the backend environment; do not put these values in the mobile app.',
     );
+  });
+
+  it('names both sandbox GET credentials when the API key is missing', async () => {
+    delete process.env.VTPASS_API_KEY;
+    await expect(new VtpassClient().getServices('data')).rejects.toThrow(
+      'Configure VTPASS_API_KEY and VTPASS_PUBLIC_KEY in the backend environment',
+    );
+    expect(global.fetch).not.toHaveBeenCalled();
   });
 
   it('does not require the POST secret key for read-only catalogue requests', async () => {

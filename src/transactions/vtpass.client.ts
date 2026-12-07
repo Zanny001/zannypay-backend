@@ -69,9 +69,17 @@ export class VtpassClient {
     const secretKey = live
       ? process.env.VTPASS_LIVE_SECRET_KEY
       : process.env.VTPASS_SECRET_KEY;
+    const requiredNames =
+      method === 'GET'
+        ? live
+          ? 'VTPASS_LIVE_API_KEY and VTPASS_LIVE_PUBLIC_KEY'
+          : 'VTPASS_API_KEY and VTPASS_PUBLIC_KEY'
+        : live
+          ? 'VTPASS_LIVE_API_KEY and VTPASS_LIVE_SECRET_KEY'
+          : 'VTPASS_API_KEY and VTPASS_SECRET_KEY';
     if (method === 'GET' ? !apiKey || !publicKey : !apiKey || !secretKey)
       throw new ServiceUnavailableException(
-        `VTpass ${live ? 'live' : 'sandbox'} credentials for this request are not fully configured.`,
+        `VTpass ${live ? 'live' : 'sandbox'} credentials are incomplete for this ${method} request. Configure ${requiredNames} in the backend environment; do not put these values in the mobile app.`,
       );
     return { apiKey, publicKey, secretKey };
   }
