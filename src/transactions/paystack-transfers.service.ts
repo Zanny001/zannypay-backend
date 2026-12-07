@@ -13,6 +13,10 @@ import { PrismaService } from '../prisma/prisma.service';
 import { LedgerService } from '../ledger/ledger.service';
 import { TransferDto } from './dto/transfer.dto';
 import { getRecentlyVerifiedBankAccount } from './bank-account-resolution-cache';
+import {
+  cachePaystackRecipient,
+  getCachedPaystackRecipient,
+} from './paystack-recipient-cache';
 
 type PaystackTransferStatus =
   | 'pending'
@@ -484,32 +488,50 @@ export class PaystackTransfersService {
       }
     }
 
-    const recipient = await this.paystack('/transferrecipient', {
-      method: 'POST',
-      body: JSON.stringify({
-        type: 'nuban',
-        name: resolvedName,
-        account_number: accountNumber,
-        bank_code: bankCode,
-        currency: 'NGN',
-      }),
-    });
-    const recipientCode = recipient.payload?.data?.recipient_code;
-    const recipientMessage = String(recipient.payload?.message || '');
-    const recipientEligibilityMessage =
-      getPaystackPayoutEligibilityMessage(recipientMessage);
-    if (recipientEligibilityMessage) {
-      // Paystack rejects this before ZannyPay reserves wallet funds. Return a
-      // definitive 403 so clients do not retain an ambiguous payout attempt.
-      throw new ForbiddenException(recipientEligibilityMessage);
-    }
-    if (
-      !recipient.response.ok ||
-      !recipient.payload?.status ||
-      typeof recipientCode !== 'string'
-    ) {
-      throw new ServiceUnavailableException(
-        recipientMessage || 'Paystack could not prepare this bank recipient.',
+    // Account verification above is still performed for this request. Reuse
+    // only a recipient created for this exact bank/account/verified-name tuple.
+    // This removes a sequential Paystack round trip for recently used payees
+    // without trusting client-supplied names or weakening destination checks.
+    let recipientCode = getCachedPaystackRecipient(
+      bankCode,
+      accountNumber,
+      resolvedName,
+    );
+    if (!recipientCode) {
+      const recipient = await this.paystack('/transferrecipient', {
+        method: 'POST',
+        body: JSON.stringify({
+          type: 'nuban',
+          name: resolvedName,
+          account_number: accountNumber,
+          bank_code: bankCode,
+          currency: 'NGN',
+        }),
+      });
+      const createdRecipientCode = recipient.payload?.data?.recipient_code;
+      const recipientMessage = String(recipient.payload?.message || '');
+      const recipientEligibilityMessage =
+        getPaystackPayoutEligibilityMessage(recipientMessage);
+      if (recipientEligibilityMessage) {
+        // Paystack rejects this before ZannyPay reserves wallet funds. Return a
+        // definitive 403 so clients do not retain an ambiguous payout attempt.
+        throw new ForbiddenException(recipientEligibilityMessage);
+      }
+      if (
+        !recipient.response.ok ||
+        !recipient.payload?.status ||
+        typeof createdRecipientCode !== 'string'
+      ) {
+        throw new ServiceUnavailableException(
+          recipientMessage || 'Paystack could not prepare this bank recipient.',
+        );
+      }
+      recipientCode = createdRecipientCode;
+      cachePaystackRecipient(
+        bankCode,
+        accountNumber,
+        resolvedName,
+        recipientCode,
       );
     }
 
