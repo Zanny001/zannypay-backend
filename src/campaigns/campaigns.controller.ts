@@ -165,6 +165,31 @@ export class AdminCampaignsController {
     return campaign;
   }
 
+  @Get('settings')
+  settings(@Req() req) {
+    this.assertSuperAdmin(req);
+    return this.campaigns.getSettings();
+  }
+
+  @Patch('settings')
+  @UseGuards(StepUpGuard)
+  async updateSettings(@Req() req, @Body() dto: CampaignSettingsDto) {
+    this.assertSuperAdmin(req);
+    const result = await this.campaigns.updateSettings(req.user.adminId, dto);
+    await this.audit.record({
+      adminId: req.user.adminId,
+      action: 'CAMPAIGN_SETTINGS_UPDATED',
+      targetType: 'CAMPAIGN_SETTINGS',
+      targetId: 'global',
+      metadata: {
+        enabled: result.enabled,
+        floatingEnabled: result.floatingEnabled,
+      },
+      ipAddress: req.ip,
+    });
+    return result;
+  }
+
   @Patch(':id')
   async update(
     @Req() req,
@@ -391,31 +416,6 @@ export class AdminCampaignsController {
       targetType: 'MERCHANT_PROFILE',
       targetId: id,
       metadata: { status: result.status },
-      ipAddress: req.ip,
-    });
-    return result;
-  }
-
-  @Get('settings')
-  settings(@Req() req) {
-    this.assertSuperAdmin(req);
-    return this.campaigns.getSettings();
-  }
-
-  @Patch('settings')
-  @UseGuards(StepUpGuard)
-  async updateSettings(@Req() req, @Body() dto: CampaignSettingsDto) {
-    this.assertSuperAdmin(req);
-    const result = await this.campaigns.updateSettings(req.user.adminId, dto);
-    await this.audit.record({
-      adminId: req.user.adminId,
-      action: 'CAMPAIGN_SETTINGS_UPDATED',
-      targetType: 'CAMPAIGN_SETTINGS',
-      targetId: 'global',
-      metadata: {
-        enabled: result.enabled,
-        floatingEnabled: result.floatingEnabled,
-      },
       ipAddress: req.ip,
     });
     return result;
