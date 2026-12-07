@@ -47,9 +47,10 @@ export function productionReadinessErrors(env: Env = process.env): string[] {
   let vtpassLiveEndpointValid = false;
   try {
     const parsed = new URL(vtpassLiveEndpoint);
+    const hostname = parsed.hostname.toLowerCase();
     vtpassLiveEndpointValid =
       parsed.protocol === 'https:' &&
-      /(^|\\.)vtpass\\.com$/i.test(parsed.hostname) &&
+      (hostname === 'vtpass.com' || hostname.endsWith('.vtpass.com')) &&
       !parsed.username &&
       !parsed.password &&
       !parsed.search &&
