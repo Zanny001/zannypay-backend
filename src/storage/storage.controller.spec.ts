@@ -13,8 +13,10 @@ describe('StorageController admin campaign uploads', () => {
     ip: '127.0.0.1',
   };
   const body = { contentType: 'image/png', contentLength: 1024 };
+  const originalStorageDriver = process.env.STORAGE_DRIVER;
 
   beforeEach(() => {
+    process.env.STORAGE_DRIVER = 's3';
     jest.clearAllMocks();
     createPresignedUpload.mockResolvedValue({
       key: 'campaign-assets/admin-123/image.png',
@@ -24,16 +26,24 @@ describe('StorageController admin campaign uploads', () => {
     });
   });
 
+  afterAll(() => {
+    if (originalStorageDriver === undefined) {
+      delete process.env.STORAGE_DRIVER;
+    } else {
+      process.env.STORAGE_DRIVER = originalStorageDriver;
+    }
+  });
+
   it(
     'uses the same presigning inputs as avatar uploads, without signing Content-Length',
     async () => {
-    const result = await controller.adminCampaignPresignedUpload(req, body);
+      const result = await controller.adminCampaignPresignedUpload(req, body);
 
-    expect(createPresignedUpload).toHaveBeenCalledWith(
-      'campaign-assets/admin-123',
-      'image/png',
-    );
-    expect(result.method).toBe('PUT');
+      expect(createPresignedUpload).toHaveBeenCalledWith(
+        'campaign-assets/admin-123',
+        'image/png',
+      );
+      expect(result.method).toBe('PUT');
       expect(record).toHaveBeenCalledWith(
         expect.objectContaining({
           adminId: 'admin-123',
