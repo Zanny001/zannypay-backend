@@ -29,7 +29,7 @@ import { phoneLookupCandidates } from '../common/phone-number.util';
 @Injectable()
 export class TransactionsService {
   private bankDirectoryCache: {
-    banks: Array<{ name: string; code: string }>;
+    banks: Array<{ name: string; code: string; logoUrl?: string }>;
     refreshedAt: string;
     expiresAt: number;
   } | null = null;
@@ -528,6 +528,9 @@ export class TransactionsService {
         .map((bank: any) => ({
           name: String(bank.name).trim(),
           code: String(bank.code).trim(),
+          ...(typeof bank.logo_url === 'string' && /^https:\/\//i.test(bank.logo_url)
+            ? { logoUrl: bank.logo_url }
+            : {}),
         }))
         .filter((bank: { name: string; code: string }) => bank.name && bank.code);
       if (!banks.length) throw new Error('Bank directory returned no active banks.');
