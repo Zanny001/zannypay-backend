@@ -12,6 +12,60 @@ type VtpassEnvironment = 'sandbox' | 'live';
 @Injectable()
 export class VtpassClient {
   private readonly logger = new Logger(VtpassClient.name);
+  private readonly catalogueCache = new Map<
+    string,
+    { expiresAt: number; value: VtpassResponse }
+  >();
+  private readonly catalogueRequests = new Map<
+    string,
+    Promise<VtpassResponse>
+  >();
+  private readonly catalogueCacheTtlMs = 30_000;
+  private readonly catalogueCacheMaxEntries = 100;
+
+  private cloneResponse(value: VtpassResponse): VtpassResponse {
+    return JSON.parse(JSON.stringify(value)) as VtpassResponse;
+  }
+
+  private async cachedCatalogueGet(path: string): Promise<VtpassResponse> {
+    // Validate the current endpoint and credentials before consulting cache.
+    // Removing or rotating credentials must never leave a stale cache serving
+    // data as though the provider connection were still configured.
+    const baseUrl = this.baseUrl();
+    this.credentials('GET');
+    const cacheKey = `${baseUrl}:${path}`;
+    const now = Date.now();
+    const cached = this.catalogueCache.get(cacheKey);
+
+    if (cached && cached.expiresAt > now) {
+      return this.cloneResponse(cached.value);
+    }
+    if (cached) this.catalogueCache.delete(cacheKey);
+
+    const inFlight = this.catalogueRequests.get(cacheKey);
+    if (inFlight !== undefined)
+      return inFlight.then((value) => this.cloneResponse(value));
+
+    const request = this.request(path, 'GET')
+      .then((value) => {
+        this.catalogueCache.set(cacheKey, {
+          expiresAt: Date.now() + this.catalogueCacheTtlMs,
+          value: this.cloneResponse(value),
+        });
+        while (this.catalogueCache.size > this.catalogueCacheMaxEntries) {
+          const oldestKey = this.catalogueCache.keys().next().value;
+          if (oldestKey === undefined) break;
+          this.catalogueCache.delete(oldestKey);
+        }
+        return value;
+      })
+      .finally(() => {
+        this.catalogueRequests.delete(cacheKey);
+      });
+
+    this.catalogueRequests.set(cacheKey, request);
+    return request.then((value) => this.cloneResponse(value));
+  }
   private environment(): VtpassEnvironment {
     const configured = (process.env.VTPASS_ENVIRONMENT || 'sandbox')
       .trim()
@@ -172,9 +226,8 @@ export class VtpassClient {
   getServices(identifier: string) {
     if (!/^[a-z][a-z0-9-]{1,30}$/i.test(identifier))
       throw new ServiceUnavailableException('Invalid VTpass service category.');
-    return this.request(
+    return this.cachedCatalogueGet(
       `services?identifier=${encodeURIComponent(identifier)}`,
-      'GET',
     );
   }
   getServiceVariations(serviceId: string) {
@@ -182,9 +235,8 @@ export class VtpassClient {
       throw new ServiceUnavailableException(
         'Invalid VTpass service identifier.',
       );
-    return this.request(
+    return this.cachedCatalogueGet(
       `service-variations?serviceID=${encodeURIComponent(serviceId)}`,
-      'GET',
     );
   }
   verifyCustomer(payload: VtpassPayload) {

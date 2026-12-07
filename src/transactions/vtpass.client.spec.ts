@@ -37,6 +37,58 @@ describe('VtpassClient', () => {
     );
   });
 
+  it('caches successful catalogue responses briefly and returns independent copies', async () => {
+    const response = { response_description: '000', content: [{ serviceID: 'mtn' }] };
+    (global.fetch as jest.Mock).mockResolvedValue({
+      ok: true,
+      json: async () => response,
+    });
+
+    const client = new VtpassClient();
+    const first = await client.getServices('airtime');
+    first.content.push({ serviceID: 'mutated-by-caller' });
+    const second = await client.getServices('airtime');
+
+    expect(global.fetch).toHaveBeenCalledTimes(1);
+    expect(second.content).toEqual([{ serviceID: 'mtn' }]);
+  });
+
+  it('coalesces simultaneous requests for the same catalogue resource', async () => {
+    let resolveFetch: ((value: unknown) => void) | undefined;
+    (global.fetch as jest.Mock).mockReturnValue(
+      new Promise((resolve) => {
+        resolveFetch = resolve;
+      }),
+    );
+
+    const client = new VtpassClient();
+    const first = client.getServices('data');
+    const second = client.getServices('data');
+    expect(global.fetch).toHaveBeenCalledTimes(1);
+
+    resolveFetch?.({
+      ok: true,
+      json: async () => ({ response_description: '000', content: [] }),
+    });
+    await expect(Promise.all([first, second])).resolves.toHaveLength(2);
+  });
+
+  it('does not serve a cached catalogue after required credentials are removed', async () => {
+    (global.fetch as jest.Mock).mockResolvedValue({
+      ok: true,
+      json: async () => ({ response_description: '000', content: [] }),
+    });
+
+    const client = new VtpassClient();
+    await client.getServices('airtime');
+    delete process.env.VTPASS_API_KEY;
+
+    await expect(client.getServices('airtime')).rejects.toThrow(
+      'Configure VTPASS_API_KEY and VTPASS_PUBLIC_KEY',
+    );
+    expect(global.fetch).toHaveBeenCalledTimes(1);
+  });
+
   it('normalizes whitespace and case in the configured environment', async () => {
     Object.assign(process.env, {
       VTPASS_ENVIRONMENT: ' SANDBOX ',
