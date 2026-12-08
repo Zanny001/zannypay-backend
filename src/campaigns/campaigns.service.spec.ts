@@ -414,6 +414,45 @@ describe('CampaignsService', () => {
     expect(prisma.campaign.create).not.toHaveBeenCalled();
   });
 
+  it('archives published and scheduled campaigns immediately without deleting their history', async () => {
+    for (const status of ['PUBLISHED', 'SCHEDULED']) {
+      jest.clearAllMocks();
+      const campaign = {
+        id: `campaign-${status.toLowerCase()}`,
+        status,
+        placements: [],
+        merchantProfile: null,
+      };
+      prisma.campaign.findUnique.mockResolvedValue(campaign);
+      prisma.campaign.update.mockResolvedValue({
+        ...campaign,
+        status: 'ARCHIVED',
+      });
+
+      await expect(
+        service.archive(campaign.id),
+      ).resolves.toEqual(expect.objectContaining({ status: 'ARCHIVED' }));
+
+      expect(prisma.campaign.update).toHaveBeenCalledWith({
+        where: { id: campaign.id },
+        data: { status: 'ARCHIVED' },
+      });
+    }
+  });
+
+  it('does not rewrite an already archived campaign', async () => {
+    const campaign = {
+      id: 'campaign-archived',
+      status: 'ARCHIVED',
+      placements: [],
+      merchantProfile: null,
+    };
+    prisma.campaign.findUnique.mockResolvedValue(campaign);
+
+    await expect(service.archive(campaign.id)).resolves.toBe(campaign);
+    expect(prisma.campaign.update).not.toHaveBeenCalled();
+  });
+
   it('keeps external campaigns in review until an administrator approves them', async () => {
     prisma.campaign.findUnique.mockResolvedValue({
       id: 'campaign-1',
