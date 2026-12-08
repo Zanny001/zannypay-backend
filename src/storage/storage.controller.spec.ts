@@ -63,7 +63,6 @@ describe('StorageController admin campaign uploads', () => {
     expect(createPresignedUpload).not.toHaveBeenCalled();
   });
 
-
   it('uploads a small image through the protected backend storage path', async () => {
     const dataUri = `data:image/png;base64,${Buffer.from('test-image').toString('base64')}`;
     const result = await controller.adminCampaignInlineUpload(req, { dataUri });
