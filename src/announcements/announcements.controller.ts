@@ -143,7 +143,10 @@ export class AdminAnnouncementsController {
 
   @Delete(':id')
   @UseGuards(StepUpGuard)
-  async permanentlyDelete(@Req() req, @Param('id') id: string) {
+  async permanentlyDelete(
+    @Req() req,
+    @Param('id') id: string,
+  ) {
     this.assertSuperAdmin(req);
     const result = await this.announcements.permanentlyDeleteArchivedAnnouncement(id);
     await this.audit.record({
