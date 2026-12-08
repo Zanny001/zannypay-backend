@@ -956,15 +956,11 @@ export class CampaignsService {
 
   async archive(id: string) {
     const campaign = await this.requireCampaign(id);
-    if (
-      campaign.status === CampaignStatus.PUBLISHED ||
-      campaign.status === CampaignStatus.SCHEDULED
-    ) {
-      throw new BadRequestException(
-        'Pause a live or scheduled campaign before archiving it.',
-      );
-    }
     if (campaign.status === CampaignStatus.ARCHIVED) return campaign;
+
+    // ARCHIVED is excluded by every customer-facing campaign query. Moving
+    // directly from PUBLISHED/SCHEDULED therefore removes the campaign from
+    // delivery immediately while preserving analytics, approvals and audit history.
     return this.prisma.campaign.update({
       where: { id },
       data: { status: CampaignStatus.ARCHIVED },
