@@ -44,9 +44,16 @@ describe('AnnouncementsService', () => {
   });
 
   it('archives a published announcement without deleting its history', async () => {
-    const published = { id: 'a-live', status: 'published', title: 'Service notice' };
+    const published = {
+      id: 'a-live',
+      status: 'published',
+      title: 'Service notice',
+    };
     prisma.announcement.findUnique.mockResolvedValue(published);
-    prisma.announcement.update.mockResolvedValue({ ...published, status: 'archived' });
+    prisma.announcement.update.mockResolvedValue({
+      ...published,
+      status: 'archived',
+    });
 
     await expect(service.archive('a-live')).resolves.toEqual({
       ...published,
