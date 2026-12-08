@@ -531,6 +531,15 @@ export class CampaignsService {
     });
   }
 
+  async permanentlyDeleteArchivedCampaign(id: string) {
+    const current = await this.requireCampaign(id);
+    if (current.status !== CampaignStatus.ARCHIVED) {
+      throw new BadRequestException('Only archived campaigns can be permanently deleted. Archive the campaign first.');
+    }
+    await this.prisma.campaign.delete({ where: { id } });
+    return { success: true, id };
+  }
+
   async updateAdminCampaign(id: string, dto: CreateCampaignDto) {
     this.validateCampaign(dto);
     const current = await this.requireCampaign(id);
@@ -538,11 +547,13 @@ export class CampaignsService {
       current.channel === 'ZANNYPAY' || current.channel === 'APPROVED_BUSINESS';
     if (
       !adminManagedChannel ||
-      (current.status !== CampaignStatus.DRAFT &&
-        current.status !== CampaignStatus.PAUSED)
+      current.status === CampaignStatus.ARCHIVED ||
+      current.status === CampaignStatus.EXPIRED ||
+      current.status === CampaignStatus.REJECTED ||
+      current.status === CampaignStatus.PENDING_REVIEW
     ) {
       throw new BadRequestException(
-        'Only admin-managed draft or paused campaigns can be edited.',
+        'Only active admin-managed campaigns can be edited. Archived, expired, rejected and pending-review campaigns cannot be edited.',
       );
     }
     if (
@@ -578,7 +589,7 @@ export class CampaignsService {
           status:
             current.channel === 'APPROVED_BUSINESS'
               ? CampaignStatus.PENDING_REVIEW
-              : CampaignStatus.DRAFT,
+              : current.status,
           placements: {
             create: dto.placements.map((placement) => ({
               pageKey: placement.pageKey,
