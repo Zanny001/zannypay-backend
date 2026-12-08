@@ -167,7 +167,9 @@ export class AnnouncementsService {
   async permanentlyDeleteArchivedAnnouncement(id: string) {
     const current = await this.requireAnnouncement(id);
     if (current.status !== 'archived') {
-      throw new BadRequestException('Only archived announcements can be permanently deleted. Archive the announcement first.');
+      throw new BadRequestException(
+        'Only archived announcements can be permanently deleted. Archive the announcement first.',
+      );
     }
     await this.prisma.announcement.delete({ where: { id } });
     return { success: true, id };
