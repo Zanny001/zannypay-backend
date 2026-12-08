@@ -115,6 +115,62 @@ export class StorageController {
     );
   }
 
+  // Small-image fallback for dashboards whose browser cannot reach R2 directly.
+  // The browser sends the image to the same-origin admin BFF; this protected
+  // endpoint streams the decoded bytes to R2 using backend credentials.
+  @UseGuards(AdminIpAllowlistGuard, AdminJwtAuthGuard, Require2faGuard)
+  @Post('admin-campaign-inline-upload')
+  async adminCampaignInlineUpload(
+    @Req() req,
+    @Body() body: { dataUri: string },
+  ) {
+    if (req.user?.role !== 'SUPER_ADMIN') {
+      throw new ForbiddenException(
+        'Only Super Admins can upload campaign media.',
+      );
+    }
+    const match =
+      typeof body?.dataUri === 'string'
+        ? /^data:(image\\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/]+=*)$/.exec(
+            body.dataUri,
+          )
+        : null;
+    if (!match) {
+      throw new BadRequestException(
+        'Choose a JPEG, PNG or WebP image for the small-image fallback.',
+      );
+    }
+    const bytes = Buffer.from(match[2], 'base64');
+    if (bytes.length < 1 || bytes.length > 2 * 1024 * 1024) {
+      throw new BadRequestException(
+        'The fallback supports images up to 2 MB. Use direct upload for larger media.',
+      );
+    }
+    if ((process.env.STORAGE_DRIVER || 'none').toLowerCase() !== 's3') {
+      throw new ServiceUnavailableException(
+        'The campaign image fallback requires S3-compatible object storage.',
+      );
+    }
+    const url = await this.storageService.storeImage(
+      body.dataUri,
+      `campaign-assets/${req.user.adminId}`,
+    );
+    if (url === body.dataUri || url.startsWith('data:')) {
+      throw new ServiceUnavailableException(
+        'Object storage did not confirm the campaign image upload.',
+      );
+    }
+    await this.audit.record({
+      adminId: req.user.adminId,
+      action: 'CAMPAIGN_MEDIA_UPLOADED_VIA_BACKEND',
+      targetType: 'CAMPAIGN_MEDIA',
+      targetId: url,
+      metadata: { contentType: match[1], contentLength: bytes.length },
+      ipAddress: req.ip,
+    });
+    return { success: true, url };
+  }
+
   @UseGuards(AdminIpAllowlistGuard, AdminJwtAuthGuard, Require2faGuard)
   @Post('admin-campaign-local-upload/:key')
   async adminCampaignLocalUpload(
