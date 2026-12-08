@@ -131,7 +131,7 @@ export class StorageController {
     }
     const match =
       typeof body?.dataUri === 'string'
-        ? /^data:(image\\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/]+=*)$/.exec(
+        ? /^data:(image[/](?:jpeg|png|webp));base64,([A-Za-z0-9+/]+=*)$/.exec(
             body.dataUri,
           )
         : null;
