@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  Delete,
   ForbiddenException,
   Get,
   Param,
@@ -135,6 +136,23 @@ export class AdminAnnouncementsController {
       targetType: 'ANNOUNCEMENT',
       targetId: id,
       metadata: { status: result.status, publishedAt: result.publishedAt },
+      ipAddress: req.ip,
+    });
+    return result;
+  }
+
+  @Delete(':id')
+  @UseGuards(StepUpGuard)
+  async permanentlyDelete(@Req() req, @Param('id') id: string) {
+    this.assertSuperAdmin(req);
+    const result =
+      await this.announcements.permanentlyDeleteArchivedAnnouncement(id);
+    await this.audit.record({
+      adminId: req.user.adminId,
+      action: 'ANNOUNCEMENT_PERMANENTLY_DELETED',
+      targetType: 'ANNOUNCEMENT',
+      targetId: id,
+      metadata: { permanent: true },
       ipAddress: req.ip,
     });
     return result;
