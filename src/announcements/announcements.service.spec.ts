@@ -43,6 +43,22 @@ describe('AnnouncementsService', () => {
     );
   });
 
+  it('archives a published announcement without deleting its history', async () => {
+    const published = { id: 'a-live', status: 'published', title: 'Service notice' };
+    prisma.announcement.findUnique.mockResolvedValue(published);
+    prisma.announcement.update.mockResolvedValue({ ...published, status: 'archived' });
+
+    await expect(service.archive('a-live')).resolves.toEqual({
+      ...published,
+      status: 'archived',
+    });
+
+    expect(prisma.announcement.update).toHaveBeenCalledWith({
+      where: { id: 'a-live' },
+      data: { status: 'archived' },
+    });
+  });
+
   it('rejects schedules whose expiry is not after their start', async () => {
     await expect(
       service.create('admin-1', {
