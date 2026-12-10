@@ -284,7 +284,7 @@ export class PartnerPayoutsService {
         return { success: true, status: payout.providerStatus || 'failed', alreadyProcessed: true };
       }
       if (payout.status === 'completed' && status !== 'reversed') {
-        return { success: false, status: 'unexpected_provider_transition' };
+        return { success: true, status: 'completed', alreadyProcessed: true };
       }
       if (payout.status !== 'completed' && !['pending', 'initiating'].includes(payout.status)) {
         return { success: false, status: payout.status };
