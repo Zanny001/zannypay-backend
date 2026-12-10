@@ -8,14 +8,18 @@ import { PaystackTransfersService } from './paystack-transfers.service';
 describe('TransactionsController', () => {
   let controller: TransactionsController;
   let vtpassClient: VtpassClient;
+  let transactionsServiceMock: { transferFunds: jest.Mock };
+  let paystackTransfersMock: { transfer: jest.Mock; verify: jest.Mock };
 
   beforeEach(async () => {
+    transactionsServiceMock = { transferFunds: jest.fn().mockResolvedValue({ success: true, isInternal: true }) };
+    paystackTransfersMock = { transfer: jest.fn().mockResolvedValue({ success: true }), verify: jest.fn() };
     const module: TestingModule = await Test.createTestingModule({
       controllers: [TransactionsController],
       providers: [
         {
           provide: TransactionsService,
-          useValue: { transferFunds: jest.fn() },
+          useValue: transactionsServiceMock,
         },
         {
           provide: VtpassClient,
@@ -27,7 +31,7 @@ describe('TransactionsController', () => {
         },
         {
           provide: PaystackTransfersService,
-          useValue: { transfer: jest.fn(), verify: jest.fn() },
+          useValue: paystackTransfersMock,
         },
       ],
     }).compile();
@@ -86,6 +90,36 @@ describe('TransactionsController', () => {
         else process.env[key] = previous[key];
       }
     }
+  });
+
+
+  it('keeps ZannyPay-to-ZannyPay transfers on the existing customer wallet service', async () => {
+    const req = { user: { sub: 'sender-user-id' } };
+    const dto = {
+      recipientAccount: 'ZP-RECIPIENT-001',
+      bank: 'ZannyPay',
+      amount: 2500,
+      pin: '1234',
+      idempotencyKey: 'internal-transfer-test',
+    };
+    await controller.transferFunds(req, dto as any);
+    expect(transactionsServiceMock.transferFunds).toHaveBeenCalledWith('sender-user-id', dto);
+    expect(paystackTransfersMock.transfer).not.toHaveBeenCalled();
+  });
+
+  it('keeps external bank transfers on the existing Paystack customer payout service', async () => {
+    const req = { user: { sub: 'sender-user-id' } };
+    const dto = {
+      recipientAccount: '0123456789',
+      bank: 'Access Bank',
+      bankCode: '044',
+      amount: 2500,
+      pin: '1234',
+      idempotencyKey: 'external-transfer-test',
+    };
+    await controller.transferFunds(req, dto as any);
+    expect(paystackTransfersMock.transfer).toHaveBeenCalledWith('sender-user-id', dto);
+    expect(transactionsServiceMock.transferFunds).not.toHaveBeenCalled();
   });
 
   it('should be defined', () => {
