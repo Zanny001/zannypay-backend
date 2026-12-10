@@ -131,6 +131,7 @@ export class PartnerPayoutsService {
       status: row.status,
       providerStatus: row.providerStatus || null,
       reference: row.reference,
+      transferCode: row.transferCode || null,
       amountKobo: Number(row.amountKobo),
       currency: row.currency,
       providerFeeKobo: row.providerFeeKobo == null ? null : Number(row.providerFeeKobo),
