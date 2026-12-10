@@ -1,0 +1,54 @@
+# ZannyChat partner payout API
+
+This API is a dedicated server-to-server payout boundary. It is not a customer-wallet transfer API.
+
+## Release gates
+
+Keep ZANNYCHAT_PARTNER_API_ENABLED=false until both services have matching credentials, the ZannyChat payout adapter is deployed, Paystack webhook signing is verified, and the provider test-mode lifecycle passes. Live payouts additionally require PAYSTACK_TRANSFERS_ENABLED=true, PAYSTACK_LIVE_TRANSFERS_ENABLED=true, and PAYSTACK_LIVE_VERIFIED=true. No production release flag is enabled by this change.
+
+## Authentication
+
+Every request uses:
+- x-zp-key-id: the configured partner key ID.
+- x-zp-timestamp: Unix seconds, within five minutes of server time.
+- x-zp-nonce: unique random value (16–96 URL-safe characters).
+- x-zp-signature: sha256=<hex HMAC-SHA256>.
+
+The signature is HMAC-SHA256 over the exact UTF-8 byte sequence:
+
+    <timestamp>.<nonce>.<raw HTTP request body>
+
+The key ID, timestamp, nonce and signature must be regenerated for every request. The raw body is signed, so callers must not reserialize JSON after signing. Nonces are single-use and expire after ten minutes.
+
+## Create an approved payout
+
+POST /api/v1/partner/payouts
+
+    {
+      "payoutId": "ZannyChat's stable payout UUID",
+      "idempotencyKey": "zannychat-payout-<stable-id>",
+      "amountKobo": 500000,
+      "currency": "NGN",
+      "accountNumber": "0123456789",
+      "bankCode": "058",
+      "accountName": "Verified beneficiary name",
+      "reason": "Approved creator withdrawal"
+    }
+
+Amounts are integer kobo. ZannyPay resolves the account through Paystack and requires the resolved account name and account number to match the request. The full account number is not stored in ZannyPay; only the last four digits and provider recipient token are retained. Payout creation is idempotent. A timeout or uncertain provider response remains pending; callers must query status and must never create a new payout to retry an ambiguous request.
+
+## Query status
+
+GET /api/v1/partner/payouts/:payoutId
+
+The response reports only the matching partner's payout. Pending requests are verified against Paystack before a terminal state is recorded. Paystack webhook events are independently verified against the provider transfer object before updating the payout.
+
+## Ownership and safety
+
+- ZannyChat remains the source of truth for creator earnings, approval, payable amount and creator destination authorization.
+- ZannyPay never reads, debits, or credits customer wallets for this integration.
+- Paystack remains the external bank rail.
+- The ZannyChat payout ID and idempotency key are persisted before provider submission.
+- Provider status, transfer reference, fee and failure code are retained for reconciliation.
+- The API is disabled by default and no payout is submitted until the operator explicitly configures the partner feature gate and provider gates.
+- A partner payout is not proof of ZannyChat earnings settlement until ZannyChat independently confirms the matching payout ID, amount, currency and final status.
