@@ -13,7 +13,8 @@ export class PartnerHmacGuard implements CanActivate {
   constructor(private readonly prisma: PrismaService) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
-    if (process.env.ZANNYCHAT_PARTNER_API_ENABLED !== 'true') {
+    const request = context.switchToHttp().getRequest();
+    if (process.env.ZANNYCHAT_PARTNER_API_ENABLED !== 'true' && request.method !== 'GET') {
       throw new ServiceUnavailableException('Partner payout API is not enabled.');
     }
 
@@ -23,7 +24,6 @@ export class PartnerHmacGuard implements CanActivate {
       throw new ServiceUnavailableException('Partner authentication is not configured.');
     }
 
-    const request = context.switchToHttp().getRequest();
     const suppliedKeyId = String(request.headers['x-zp-key-id'] || '');
     const timestamp = String(request.headers['x-zp-timestamp'] || '');
     const nonce = String(request.headers['x-zp-nonce'] || '');
