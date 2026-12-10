@@ -17,9 +17,13 @@ describe('PaystackWebhookController', () => {
       .mockResolvedValue({ success: true, status: 'completed' }),
     approveServerTransfer: jest.fn().mockResolvedValue({ approved: true }),
   };
+  const partnerPayouts = {
+    handleWebhook: jest.fn().mockResolvedValue({ success: true, status: 'not_found' }),
+  };
   const controller = new PaystackWebhookController(
     transactionsService as any,
     paystackTransfers as any,
+    partnerPayouts as any,
   );
   const response = {
     status: jest.fn().mockReturnThis(),
@@ -29,6 +33,7 @@ describe('PaystackWebhookController', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
+    partnerPayouts.handleWebhook.mockResolvedValue({ success: true, status: 'not_found' });
     response.status.mockReturnThis();
     response.send.mockReturnThis();
   });
