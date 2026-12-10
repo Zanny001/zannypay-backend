@@ -25,8 +25,8 @@ describe('PartnerPayoutsService', () => {
   beforeEach(() => {
     process.env.ZANNYCHAT_PARTNER_API_ENABLED = 'true';
     process.env.ZANNYCHAT_PARTNER_KEY_ID = 'zannychat-prod-key';
-    process.env.PAYSTACK_TRANSFERS_ENABLED = 'true';
-    process.env.PAYSTACK_SECRET_KEY = 'sk_test_unit_test';
+    process.env.ZANNYCHAT_PARTNER_PAYSTACK_TRANSFERS_ENABLED = 'true';
+    process.env.ZANNYCHAT_PARTNER_PAYSTACK_SECRET_KEY = 'sk_test_unit_test';
 
     payoutRow = {
       id: 'row-1',

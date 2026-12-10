@@ -4,7 +4,7 @@ This API is a dedicated server-to-server payout boundary. It is not a customer-w
 
 ## Release gates
 
-Keep ZANNYCHAT_PARTNER_API_ENABLED=false until both services have matching credentials, the ZannyChat payout adapter is deployed, Paystack webhook signing is verified, and the provider test-mode lifecycle passes. Live payouts additionally require PAYSTACK_TRANSFERS_ENABLED=true, PAYSTACK_LIVE_TRANSFERS_ENABLED=true, and PAYSTACK_LIVE_VERIFIED=true. No production release flag is enabled by this change.
+Keep ZANNYCHAT_PARTNER_API_ENABLED=false until both services have matching credentials, the ZannyChat payout adapter is deployed, Paystack webhook signing is verified, and the provider test-mode lifecycle passes. Live payouts additionally require a dedicated ZannyChat creator-payout Paystack account and `ZANNYCHAT_PARTNER_PAYSTACK_TRANSFERS_ENABLED=true`. Live credentials require `ZANNYCHAT_PARTNER_PAYSTACK_LIVE_TRANSFERS_ENABLED=true` and `ZANNYCHAT_PARTNER_PAYSTACK_LIVE_VERIFIED=true`. The integration never falls back to ZannyPay's general/customer Paystack credential. No production release flag is enabled by this change.
 
 ## Authentication
 
@@ -54,6 +54,10 @@ The response reports only the matching partner's payout. Pending requests are ve
 - The partner float starts at zero. It must be funded through a separately approved finance ledger operation before any payout can be accepted.
 - The API is disabled by default and no payout is submitted until the operator explicitly configures the partner feature gate and provider gates.
 - A partner payout is not proof of ZannyChat earnings settlement until ZannyChat independently confirms the matching payout ID, amount, currency and final status.
+
+## Dedicated provider balance and prefunded float
+
+The partner payout adapter uses only `ZANNYCHAT_PARTNER_PAYSTACK_SECRET_KEY`, a separate Paystack account/balance dedicated to ZannyChat creator payouts. It must not use `PAYSTACK_SECRET_KEY` from ZannyPay's general customer/payment flows. The partner-specific transfer and live-release flags are independent; absent configuration fails closed. Finance must confirm the dedicated provider balance is funded before recording a float credit.
 
 ## Prefunded float and finance control
 
