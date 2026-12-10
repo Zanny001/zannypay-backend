@@ -12,54 +12,66 @@ describe('PartnerPayoutsService', () => {
     process.env.PAYSTACK_TRANSFERS_ENABLED = 'true';
     process.env.PAYSTACK_SECRET_KEY = 'sk_test_unit_test';
     prisma = {
+      partnerBeneficiary: {
+        findFirst: jest.fn().mockResolvedValue({
+          id: 'beneficiary-1', partnerId: 'zannychat-prod-key',
+          tokenHash: 'a'.repeat(64), bankCode: '058', accountLast4: '6789',
+          recipientCode: 'RCP_test', status: 'active',
+        }),
+        create: jest.fn().mockImplementation(({ data }) => Promise.resolve({ id: 'beneficiary-1', ...data })),
+      },
       partnerPayout: {
         findUnique: jest.fn().mockResolvedValue(null),
         create: jest.fn().mockImplementation(({ data }) => Promise.resolve({ id: 'row-1', ...data, createdAt: new Date(), updatedAt: new Date() })),
-        update: jest.fn().mockImplementation(({ data }) => Promise.resolve({ id: 'row-1', externalPayoutId: 'payout-123456', amountKobo: BigInt(500000), currency: 'NGN', reference: 'zc-ref', status: data.status || 'pending', providerStatus: data.providerStatus, providerFeeKobo: data.providerFeeKobo, failureCode: data.failureCode, createdAt: new Date(), updatedAt: new Date() })),
+        update: jest.fn().mockImplementation(({ data }) => Promise.resolve({
+          id: 'row-1', externalPayoutId: 'payout-123456', amountKobo: BigInt(500000),
+          currency: 'NGN', reference: 'zc-ref', status: data.status || 'pending',
+          providerStatus: data.providerStatus, providerFeeKobo: data.providerFeeKobo,
+          failureCode: data.failureCode, createdAt: new Date(), updatedAt: new Date(),
+        })),
         updateMany: jest.fn().mockResolvedValue({ count: 1 }),
         findFirst: jest.fn(),
       },
     };
     service = new PartnerPayoutsService(prisma);
-    global.fetch = jest.fn()
-      .mockResolvedValueOnce({ ok: true, json: async () => ({ status: true, data: { account_name: 'Zanny Creator', account_number: '0123456789' } }) })
-      .mockResolvedValueOnce({ ok: true, json: async () => ({ status: true, data: { recipient_code: 'RCP_test' } }) })
-      .mockResolvedValueOnce({ ok: true, json: async () => ({ status: true, data: { status: 'pending', transfer_code: 'TRF_test', id: 123 } }) }) as any;
+    global.fetch = jest.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({ status: true, data: { status: 'pending', transfer_code: 'TRF_test', id: 123 } }),
+    }) as any;
   });
 
   afterAll(() => {
-    for (const key of Object.keys(process.env)) {
-      if (!(key in original)) delete process.env[key];
-    }
+    for (const key of Object.keys(process.env)) if (!(key in original)) delete process.env[key];
     Object.assign(process.env, original);
   });
 
-  it('submits an approved platform payout without accessing customer wallet models', async () => {
-    const result = await service.create({
-      payoutId: 'payout-123456',
-      idempotencyKey: 'zannychat-payout-123456',
-      amountKobo: 500000,
-      currency: 'NGN',
-      accountNumber: '0123456789',
-      bankCode: '058',
-      accountName: 'Zanny Creator',
-      reason: 'Approved creator withdrawal',
-    });
+  const payload = {
+    payoutId: 'payout-123456',
+    idempotencyKey: 'zannychat-payout-123456',
+    amountKobo: 500000,
+    currency: 'NGN',
+    beneficiaryToken: 'b'.repeat(64),
+    reason: 'Approved creator withdrawal',
+  };
+
+  it('submits an approved platform payout using a partner beneficiary token, never a customer wallet', async () => {
+    const result = await service.create(payload);
     expect(result.status).toBe('pending');
     expect(prisma.wallet).toBeUndefined();
-    expect(global.fetch).toHaveBeenCalledTimes(3);
+    expect(prisma.partnerBeneficiary.findFirst).toHaveBeenCalledWith(expect.objectContaining({
+      where: expect.objectContaining({ partnerId: 'zannychat-prod-key', status: 'active' }),
+    }));
+    expect(global.fetch).toHaveBeenCalledTimes(1);
+    expect(JSON.stringify((global.fetch as jest.Mock).mock.calls[0][1].body)).not.toContain('accountNumber');
   });
 
-  it('returns the original payout for an exact idempotent replay', async () => {
+  it('returns the original payout for an exact idempotent replay and rejects a conflicting request', async () => {
     prisma.partnerPayout.findUnique.mockResolvedValueOnce({
       id: 'row-1', partnerId: 'zannychat-prod-key', externalPayoutId: 'payout-123456',
       requestHash: 'different',
     });
-    await expect(service.create({
-      payoutId: 'payout-123456', idempotencyKey: 'zannychat-payout-123456',
-      amountKobo: 500000, currency: 'NGN', accountNumber: '0123456789',
-      bankCode: '058', accountName: 'Zanny Creator', reason: 'Approved creator withdrawal',
-    })).rejects.toBeInstanceOf(ConflictException);
+    await expect(service.create(payload)).rejects.toBeInstanceOf(ConflictException);
   });
 
   it('fails closed when the partner feature flag is off', async () => {
