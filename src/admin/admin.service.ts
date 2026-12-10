@@ -81,6 +81,104 @@ export class AdminService {
     private readonly ledgerService: LedgerService,
   ) {}
 
+  async getZannyChatPartnerFloatStatus() {
+    const account = await this.ledgerService.getOrCreateSystemAccount(
+      LedgerAccountType.SYSTEM_ZANNYCHAT_PARTNER_FLOAT,
+    );
+    const [available, fundings] = await Promise.all([
+      this.ledgerService.getAccountBalance(account.id),
+      this.prisma.partnerFloatFunding.findMany({
+        select: {
+          id: true,
+          reference: true,
+          amount: true,
+          currency: true,
+          reason: true,
+          createdAt: true,
+          admin: { select: { id: true, name: true, email: true } },
+        },
+        orderBy: { createdAt: 'desc' },
+        take: 25,
+      }),
+    ]);
+    return { currency: 'NGN', availableNaira: available, fundings };
+  }
+
+  async fundZannyChatPartnerFloat(
+    actingAdminId: string,
+    input: { amountKobo: number; reference: string; reason: string; confirmedReceived: boolean },
+    ip?: string,
+  ) {
+    if (input.confirmedReceived !== true) {
+      throw new BadRequestException('Confirm that the incoming funds have been independently verified before recording the float credit.');
+    }
+    if (!Number.isSafeInteger(input.amountKobo) || input.amountKobo < 10000) {
+      throw new BadRequestException('Partner float funding must be at least ₦100.00.');
+    }
+    const amount = input.amountKobo / 100;
+    const funding = await this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext('zannychat-partner-payout-float'))`;
+      const existing = await tx.partnerFloatFunding.findUnique({
+        where: { reference: input.reference },
+      });
+      if (existing) {
+        throw new ConflictException('This incoming funding reference has already been recorded.');
+      }
+      const float = await this.ledgerService.getOrCreateSystemAccount(
+        LedgerAccountType.SYSTEM_ZANNYCHAT_PARTNER_FLOAT,
+        tx,
+      );
+      const adjustment = await this.ledgerService.getOrCreateSystemAccount(
+        LedgerAccountType.SYSTEM_ADMIN_ADJUSTMENT,
+        tx,
+      );
+      const journalId = await this.ledgerService.postJournal(
+        tx,
+        [
+          { accountId: adjustment.id, direction: LedgerDirection.DEBIT, amount },
+          { accountId: float.id, direction: LedgerDirection.CREDIT, amount },
+        ],
+        { memo: `Verified ZannyChat partner float funding: ${input.reference}` },
+      );
+      return tx.partnerFloatFunding.create({
+        data: {
+          reference: input.reference,
+          amount,
+          currency: 'NGN',
+          reason: input.reason.trim(),
+          adminId: actingAdminId,
+          journalId,
+        },
+        select: {
+          id: true,
+          reference: true,
+          amount: true,
+          currency: true,
+          reason: true,
+          journalId: true,
+          createdAt: true,
+        },
+      });
+    });
+
+    await this.auditLog.record({
+      adminId: actingAdminId,
+      action: 'ZANNYCHAT_PARTNER_FLOAT_FUNDED',
+      targetType: 'PartnerFloatFunding',
+      targetId: funding.id,
+      metadata: {
+        reference: funding.reference,
+        amountNaira: Number(funding.amount),
+        currency: funding.currency,
+        reason: funding.reason,
+        journalId: funding.journalId,
+        operatorAttestedFundsReceived: true,
+      },
+      ipAddress: ip,
+    });
+    return { success: true, funding };
+  }
+
   // ==========================================
   // Admin account management
   // ==========================================
