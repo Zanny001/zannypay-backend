@@ -25,7 +25,7 @@ describe('PartnerHmacGuard', () => {
     const rawBody = Buffer.from('{"amountKobo":1000}');
     const timestamp = String(Math.floor(Date.now() / 1000));
     const nonce = 'unique_nonce_value_123';
-    const signature = createHmac('sha256', process.env.ZANNYCHAT_PARTNER_HMAC_SECRET!)
+    const signature = createHmac('sha256', process.env.ZANNYCHAT_PARTNER_HMAC_SECRET)
       .update(timestamp).update('.').update(nonce).update('.').update(rawBody).digest('hex');
     const req = { rawBody, headers: { 'x-zp-key-id': 'zannychat-prod-key', 'x-zp-timestamp': timestamp, 'x-zp-nonce': nonce, 'x-zp-signature': 'sha256=' + signature } };
     await expect(guard.canActivate(context(req))).resolves.toBe(true);
@@ -36,7 +36,7 @@ describe('PartnerHmacGuard', () => {
     const rawBody = Buffer.from('{}');
     const timestamp = String(Math.floor(Date.now() / 1000));
     const nonce = 'unique_nonce_value_123';
-    const signature = createHmac('sha256', process.env.ZANNYCHAT_PARTNER_HMAC_SECRET!)
+    const signature = createHmac('sha256', process.env.ZANNYCHAT_PARTNER_HMAC_SECRET)
       .update(timestamp).update('.').update(nonce).update('.').update(rawBody).digest('hex');
     await expect(guard.canActivate(context({ rawBody, headers: { 'x-zp-key-id': 'zannychat-prod-key', 'x-zp-timestamp': timestamp, 'x-zp-nonce': nonce, 'x-zp-signature': 'sha256=' + signature } }))).rejects.toBeInstanceOf(UnauthorizedException);
   });
