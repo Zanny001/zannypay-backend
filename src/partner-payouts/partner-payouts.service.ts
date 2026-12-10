@@ -304,7 +304,7 @@ export class PartnerPayoutsService {
           providerStatus: status,
           ...(providerData.transfer_code ? { transferCode: providerData.transfer_code } : {}),
           ...(providerData.id != null ? { providerTransferId: String(providerData.id) } : {}),
-          ...(Number.isSafeInteger(providerData.fee_charged) ? { providerFeeKobo: BigInt(providerData.fee_charged as number) } : {}),
+          ...(Number.isSafeInteger(providerData.fee_charged) ? { providerFeeKobo: BigInt(providerData.fee_charged) } : {}),
           ...(status === 'success' ? { settledAt: new Date() } : { failureCode: `provider_${status}` }),
         },
       });
