@@ -28,6 +28,7 @@ import { ReverseTransactionDto } from './dto/reverse-transaction.dto';
 import { toCsv } from '../common/csv.util';
 import { PaystackTransfersService } from '../transactions/paystack-transfers.service';
 import { FinalizePaystackTransferDto } from '../transactions/dto/finalize-paystack-transfer.dto';
+import { FundPartnerFloatDto } from './dto/fund-partner-float.dto';
 
 @Controller('admin')
 @UseGuards(
@@ -42,6 +43,25 @@ export class AdminController {
     private readonly auditLogService: AuditLogService,
     private readonly paystackTransfers: PaystackTransfersService,
   ) {}
+
+
+  @Roles('SUPER_ADMIN', 'FINANCE_OFFICER')
+  @Get('partner-payout-float')
+  async getPartnerPayoutFloat() {
+    return this.adminService.getZannyChatPartnerFloatStatus();
+  }
+
+  @Roles('SUPER_ADMIN', 'FINANCE_OFFICER')
+  @Post('partner-payout-float/fund')
+  @UseGuards(StepUpGuard)
+  @Throttle({ default: { limit: 3, ttl: 60000 } })
+  async fundPartnerPayoutFloat(@Req() req, @Body() dto: FundPartnerFloatDto) {
+    return this.adminService.fundZannyChatPartnerFloat(
+      req.user.adminId,
+      dto,
+      req.ip,
+    );
+  }
 
   // ---------- Admin account management (SUPER_ADMIN only) ----------
   @Roles('SUPER_ADMIN')
