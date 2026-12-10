@@ -85,11 +85,14 @@ export class PaystackWebhookController {
           'Paystack transfer reference, amount or currency is invalid.',
         );
       }
-      const [result, partnerResult] = await Promise.all([
-        this.paystackTransfers.handleWebhook(body.event, transferData),
-        this.partnerPayouts.handleWebhook(body.event, transferData),
-      ]);
-      if ((!result.success && result.status !== 'not_found') || (!partnerResult.success && partnerResult.status !== 'not_found')) {
+      // Keep the existing customer transfer lifecycle isolated from the
+      // ZannyChat partner payout subsystem. The reference prefix is assigned
+      // by the corresponding service before any provider request is made.
+      const isPartnerPayout = transferData.reference.startsWith('zc-');
+      const result = isPartnerPayout
+        ? await this.partnerPayouts.handleWebhook(body.event, transferData)
+        : await this.paystackTransfers.handleWebhook(body.event, transferData);
+      if (!result.success && result.status !== 'not_found') {
         throw new UnprocessableEntityException(
           `Paystack transfer event was not applied: ${result.status}.`,
         );
