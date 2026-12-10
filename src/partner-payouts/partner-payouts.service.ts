@@ -5,15 +5,28 @@ import {
   NotFoundException,
   ServiceUnavailableException,
 } from '@nestjs/common';
+import { LedgerAccountType, LedgerDirection } from '@prisma/client';
 import { createHash, randomBytes, randomUUID } from 'crypto';
+import { LedgerService } from '../ledger/ledger.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreatePartnerPayoutDto } from './dto/create-partner-payout.dto';
 
-type ProviderStatus = 'pending' | 'otp' | 'success' | 'failed' | 'reversed' | 'abandoned' | 'blocked' | 'rejected';
+type ProviderStatus =
+  | 'pending'
+  | 'otp'
+  | 'success'
+  | 'failed'
+  | 'reversed'
+  | 'abandoned'
+  | 'blocked'
+  | 'rejected';
 
 @Injectable()
 export class PartnerPayoutsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly ledger: LedgerService,
+  ) {}
 
   private assertEnabled() {
     if (process.env.ZANNYCHAT_PARTNER_API_ENABLED !== 'true') {
@@ -51,61 +64,6 @@ export class PartnerPayoutsService {
     })).digest('hex');
   }
 
-  async listBanks() {
-    this.assertEnabled();
-    const result = await this.paystack('/bank?country=nigeria&perPage=200');
-    return { banks: (result.payload?.data || []).map((bank: any) => ({
-      name: String(bank.name || ''),
-      code: String(bank.code || ''),
-      slug: String(bank.slug || ''),
-    })) };
-  }
-
-  async createBeneficiary(input: { accountNumber: string; bankCode: string }) {
-    this.assertEnabled();
-    if (!/^\d{10}$/.test(input.accountNumber) || !/^\d{2,8}$/.test(input.bankCode)) {
-      throw new BadRequestException('A valid Nigerian bank account is required.');
-    }
-    const resolved = await this.paystack(
-      `/bank/resolve?account_number=${encodeURIComponent(input.accountNumber)}&bank_code=${encodeURIComponent(input.bankCode)}`,
-    );
-    const accountName = String(resolved.payload?.data?.account_name || '').trim();
-    if (!resolved.response.ok || !resolved.payload?.status || !accountName ||
-        String(resolved.payload?.data?.account_number || input.accountNumber) !== input.accountNumber) {
-      throw new BadRequestException('Beneficiary verification failed.');
-    }
-    const banks = await this.paystack('/bank?country=nigeria&perPage=200');
-    const bank = (banks.payload?.data || []).find((item: any) => String(item.code) === input.bankCode);
-    if (!bank) throw new BadRequestException('Select a supported Nigerian bank.');
-    const recipient = await this.paystack('/transferrecipient', {
-      method: 'POST',
-      body: JSON.stringify({
-        type: 'nuban', name: accountName, account_number: input.accountNumber,
-        bank_code: input.bankCode, currency: 'NGN',
-      }),
-    });
-    const recipientCode = recipient.payload?.data?.recipient_code;
-    if (!recipient.response.ok || !recipient.payload?.status || typeof recipientCode !== 'string') {
-      throw new ServiceUnavailableException('Payout provider could not prepare the beneficiary.');
-    }
-    const token = randomBytes(32).toString('hex');
-    const tokenHash = createHash('sha256').update(token).digest('hex');
-    const row = await this.prisma.partnerBeneficiary.create({
-      data: {
-        partnerId: this.partnerId(), tokenHash, bankCode: input.bankCode,
-        bankName: String(bank.name || ''), accountName,
-        accountLast4: input.accountNumber.slice(-4), recipientCode,
-      },
-    });
-    return {
-      beneficiary: {
-        token, bankCode: row.bankCode, bankName: row.bankName,
-        accountName: row.accountName, accountLast4: row.accountLast4,
-        currency: 'NGN', status: row.status,
-      },
-    };
-  }
-
   private async paystack(path: string, init?: RequestInit) {
     try {
       const response = await fetch(`https://api.paystack.co${path}`, {
@@ -121,7 +79,9 @@ export class PartnerPayoutsService {
       const payload = await response.json().catch(() => ({}));
       return { response, payload };
     } catch {
-      throw new ServiceUnavailableException('Payout provider status is uncertain; retain this payout reference and do not submit a new request.');
+      throw new ServiceUnavailableException(
+        'Payout provider status is uncertain; retain this payout reference and do not submit a new request.',
+      );
     }
   }
 
@@ -142,15 +102,270 @@ export class PartnerPayoutsService {
     };
   }
 
+  async listBanks() {
+    this.assertEnabled();
+    const result = await this.paystack('/bank?country=nigeria&perPage=200');
+    return {
+      banks: (result.payload?.data || []).map((bank: any) => ({
+        name: String(bank.name || ''),
+        code: String(bank.code || ''),
+        slug: String(bank.slug || ''),
+      })),
+    };
+  }
+
+  async createBeneficiary(input: { accountNumber: string; bankCode: string }) {
+    this.assertEnabled();
+    if (!/^\d{10}$/.test(input.accountNumber) || !/^\d{2,8}$/.test(input.bankCode)) {
+      throw new BadRequestException('A valid Nigerian bank account is required.');
+    }
+    const resolved = await this.paystack(
+      `/bank/resolve?account_number=${encodeURIComponent(input.accountNumber)}&bank_code=${encodeURIComponent(input.bankCode)}`,
+    );
+    const accountName = String(resolved.payload?.data?.account_name || '').trim();
+    if (
+      !resolved.response.ok ||
+      !resolved.payload?.status ||
+      !accountName ||
+      String(resolved.payload?.data?.account_number || input.accountNumber) !== input.accountNumber
+    ) {
+      throw new BadRequestException('Beneficiary verification failed.');
+    }
+    const banks = await this.paystack('/bank?country=nigeria&perPage=200');
+    const bank = (banks.payload?.data || []).find((item: any) => String(item.code) === input.bankCode);
+    if (!bank) throw new BadRequestException('Select a supported Nigerian bank.');
+    const recipient = await this.paystack('/transferrecipient', {
+      method: 'POST',
+      body: JSON.stringify({
+        type: 'nuban',
+        name: accountName,
+        account_number: input.accountNumber,
+        bank_code: input.bankCode,
+        currency: 'NGN',
+      }),
+    });
+    const recipientCode = recipient.payload?.data?.recipient_code;
+    if (!recipient.response.ok || !recipient.payload?.status || typeof recipientCode !== 'string') {
+      throw new ServiceUnavailableException('Payout provider could not prepare the beneficiary.');
+    }
+    const token = randomBytes(32).toString('hex');
+    const tokenHash = createHash('sha256').update(token).digest('hex');
+    const row = await this.prisma.partnerBeneficiary.create({
+      data: {
+        partnerId: this.partnerId(),
+        tokenHash,
+        bankCode: input.bankCode,
+        bankName: String(bank.name || ''),
+        accountName,
+        accountLast4: input.accountNumber.slice(-4),
+        recipientCode,
+      },
+    });
+    return {
+      beneficiary: {
+        token,
+        bankCode: row.bankCode,
+        bankName: row.bankName,
+        accountName: row.accountName,
+        accountLast4: row.accountLast4,
+        currency: 'NGN',
+        status: row.status,
+      },
+    };
+  }
+
   async revokeBeneficiary(token: string) {
     this.assertEnabled();
-    if (!/^[a-f0-9]{64}$/i.test(token)) throw new BadRequestException('Invalid partner beneficiary token.');
+    if (!/^[a-f0-9]{64}$/i.test(token)) {
+      throw new BadRequestException('Invalid partner beneficiary token.');
+    }
     const tokenHash = createHash('sha256').update(token).digest('hex');
     const result = await this.prisma.partnerBeneficiary.updateMany({
       where: { partnerId: this.partnerId(), tokenHash, status: 'active' },
       data: { status: 'disabled' },
     });
     return { revoked: result.count === 1 };
+  }
+
+  private async reverseJournals(tx: any, journalIds: string[], memo: string) {
+    const ids = journalIds.filter(Boolean);
+    if (!ids.length) return null;
+    const entries = await tx.ledgerEntry.findMany({
+      where: { journalId: { in: ids } },
+    });
+    if (!entries.length) return null;
+    return this.ledger.postJournal(
+      tx,
+      entries.map((entry: any) => ({
+        accountId: entry.ledgerAccountId,
+        direction: entry.direction === LedgerDirection.DEBIT
+          ? LedgerDirection.CREDIT
+          : LedgerDirection.DEBIT,
+        amount: Number(entry.amount),
+      })),
+      { memo },
+    );
+  }
+
+  private async reservePartnerFloat(payoutId: string) {
+    return this.prisma.$transaction(async (tx) => {
+      // Serialize all partner-float reservations so concurrent payout requests
+      // cannot both spend the same available prefunded balance.
+      await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext('zannychat-partner-payout-float'))`;
+      const payout = await tx.partnerPayout.findUnique({ where: { id: payoutId } });
+      if (!payout) throw new NotFoundException('Partner payout was not found.');
+      const float = await this.ledger.getOrCreateSystemAccount(
+        LedgerAccountType.SYSTEM_ZANNYCHAT_PARTNER_FLOAT,
+        tx,
+      );
+      const [credits, debits] = await Promise.all([
+        tx.ledgerEntry.aggregate({
+          where: { ledgerAccountId: float.id, direction: LedgerDirection.CREDIT },
+          _sum: { amount: true },
+        }),
+        tx.ledgerEntry.aggregate({
+          where: { ledgerAccountId: float.id, direction: LedgerDirection.DEBIT },
+          _sum: { amount: true },
+        }),
+      ]);
+      const available = Number(credits._sum.amount || 0) - Number(debits._sum.amount || 0);
+      const amount = Number(payout.amountKobo) / 100;
+      if (available + 0.0001 < amount) {
+        throw new BadRequestException('ZannyPay partner payout float is insufficient; no bank transfer was submitted.');
+      }
+      const clearing = await this.ledger.getOrCreateSystemAccount(
+        LedgerAccountType.SYSTEM_EXTERNAL_PAYOUT_CLEARING,
+        tx,
+      );
+      const reservationJournalId = await this.ledger.postJournal(
+        tx,
+        [
+          { accountId: float.id, direction: LedgerDirection.DEBIT, amount },
+          { accountId: clearing.id, direction: LedgerDirection.CREDIT, amount },
+        ],
+        { memo: `Reserve ZannyChat creator payout ${payout.externalPayoutId}` },
+      );
+      return tx.partnerPayout.update({
+        where: { id: payout.id },
+        data: { reservationJournalId, status: 'pending' },
+      });
+    });
+  }
+
+  private async settlePartnerPayout(
+    payoutId: string,
+    status: ProviderStatus,
+    providerData: {
+      transfer_code?: string;
+      id?: number | string;
+      fee_charged?: number;
+    } = {},
+  ) {
+    return this.prisma.$transaction(async (tx) => {
+      const payout = await tx.partnerPayout.findUnique({ where: { id: payoutId } });
+      if (!payout) return { success: false, status: 'not_found' };
+
+      if (status === 'pending' || status === 'otp') {
+        const updated = await tx.partnerPayout.updateMany({
+          where: { id: payout.id, status: { in: ['pending', 'initiating'] } },
+          data: {
+            status: 'pending',
+            providerStatus: status,
+            ...(providerData.transfer_code ? { transferCode: providerData.transfer_code } : {}),
+            ...(providerData.id != null ? { providerTransferId: String(providerData.id) } : {}),
+          },
+        });
+        return { success: true, status, alreadyProcessed: updated.count === 0 };
+      }
+
+      const isFailure = ['failed', 'reversed', 'abandoned', 'blocked', 'rejected'].includes(status);
+      if (!isFailure && status !== 'success') return { success: true, status: 'ignored' };
+      if (payout.status === 'failed') {
+        return { success: true, status: payout.providerStatus || 'failed', alreadyProcessed: true };
+      }
+      if (payout.status === 'completed' && status !== 'reversed') {
+        return { success: false, status: 'unexpected_provider_transition' };
+      }
+      if (payout.status !== 'completed' && !['pending', 'initiating'].includes(payout.status)) {
+        return { success: false, status: payout.status };
+      }
+      if (status === 'success' && (!Number.isSafeInteger(providerData.fee_charged) || Number(providerData.fee_charged) < 0)) {
+        return { success: false, status: 'provider_fee_missing' };
+      }
+
+      const nextStatus = status === 'success' ? 'completed' : 'failed';
+      const claimed = await tx.partnerPayout.updateMany({
+        where: {
+          id: payout.id,
+          status: payout.status === 'completed' ? 'completed' : { in: ['pending', 'initiating'] },
+        },
+        data: {
+          status: nextStatus,
+          providerStatus: status,
+          ...(providerData.transfer_code ? { transferCode: providerData.transfer_code } : {}),
+          ...(providerData.id != null ? { providerTransferId: String(providerData.id) } : {}),
+          ...(Number.isSafeInteger(providerData.fee_charged) ? { providerFeeKobo: BigInt(providerData.fee_charged as number) } : {}),
+          ...(status === 'success' ? { settledAt: new Date() } : { failureCode: `provider_${status}` }),
+        },
+      });
+      if (claimed.count !== 1) return { success: false, status: 'already_settled' };
+
+      if (status === 'success') {
+        const amount = Number(payout.amountKobo) / 100;
+        const clearing = await this.ledger.getOrCreateSystemAccount(
+          LedgerAccountType.SYSTEM_EXTERNAL_PAYOUT_CLEARING,
+          tx,
+        );
+        const paystackClearing = await this.ledger.getOrCreateSystemAccount(
+          LedgerAccountType.SYSTEM_PAYSTACK_CLEARING,
+          tx,
+        );
+        const settlementJournalId = await this.ledger.postJournal(
+          tx,
+          [
+            { accountId: clearing.id, direction: LedgerDirection.DEBIT, amount },
+            { accountId: paystackClearing.id, direction: LedgerDirection.CREDIT, amount },
+          ],
+          { memo: `Settle ZannyChat creator payout ${payout.externalPayoutId}` },
+        );
+        const fee = Number(providerData.fee_charged || 0) / 100;
+        let feeJournalId: string | null = null;
+        if (fee > 0) {
+          const feeExpense = await this.ledger.getOrCreateSystemAccount(
+            LedgerAccountType.SYSTEM_PROCESSOR_FEE_EXPENSE,
+            tx,
+          );
+          feeJournalId = await this.ledger.postJournal(
+            tx,
+            [
+              { accountId: feeExpense.id, direction: LedgerDirection.DEBIT, amount: fee },
+              { accountId: paystackClearing.id, direction: LedgerDirection.CREDIT, amount: fee },
+            ],
+            { memo: `Paystack fee for ZannyChat payout ${payout.externalPayoutId}` },
+          );
+        }
+        await tx.partnerPayout.update({
+          where: { id: payout.id },
+          data: { settlementJournalId, ...(feeJournalId ? { feeJournalId } : {}) },
+        });
+      } else {
+        const journals = payout.status === 'completed'
+          ? [payout.settlementJournalId, payout.reservationJournalId]
+          : [payout.reservationJournalId];
+        const reversalJournalId = await this.reverseJournals(
+          tx,
+          journals.filter((value): value is string => Boolean(value)),
+          `Reverse ZannyChat creator payout ${payout.externalPayoutId}: ${status}`,
+        );
+        if (reversalJournalId) {
+          await tx.partnerPayout.update({
+            where: { id: payout.id },
+            data: { reversalJournalId },
+          });
+        }
+      }
+      return { success: true, status: nextStatus };
+    });
   }
 
   async create(dto: CreatePartnerPayoutDto) {
@@ -205,59 +420,69 @@ export class PartnerPayoutsService {
     }
 
     try {
-      const recipientCode = beneficiary.recipientCode;
-      await this.prisma.partnerPayout.update({ where: { id: payout.id }, data: { recipientCode, status: 'pending' } });
+      try {
+        payout = await this.reservePartnerFloat(payout.id);
+      } catch (error) {
+        await this.prisma.partnerPayout.update({
+          where: { id: payout.id },
+          data: {
+            status: 'failed',
+            providerStatus: 'rejected',
+            failureCode: error instanceof BadRequestException ? 'partner_float_insufficient' : 'partner_float_reservation_failed',
+          },
+        });
+        throw error;
+      }
+
       const initiated = await this.paystack('/transfer', {
         method: 'POST',
         body: JSON.stringify({
           source: 'balance',
           amount: dto.amountKobo,
-          recipient: recipientCode,
+          recipient: beneficiary.recipientCode,
           reference,
           currency: 'NGN',
           reason: dto.reason.slice(0, 100),
         }),
       });
       if (!initiated.response.ok || !initiated.payload?.status) {
-        // A timeout/5xx may hide an accepted instruction. Never auto-retry.
         if (initiated.response.status >= 500 || initiated.response.status === 429) {
           return this.response(await this.prisma.partnerPayout.findUnique({ where: { id: payout.id } }));
         }
-        const failed = await this.prisma.partnerPayout.update({
-          where: { id: payout.id },
-          data: { status: 'failed', providerStatus: 'rejected', failureCode: 'provider_rejected' },
-        });
-        return this.response(failed);
+        await this.settlePartnerPayout(payout.id, 'rejected');
+        return this.response(await this.prisma.partnerPayout.findUnique({ where: { id: payout.id } }));
       }
 
       const data = initiated.payload.data || {};
       const providerStatus = String(data.status || 'pending') as ProviderStatus;
-      const normalized = ['success','failed','reversed','abandoned','blocked','rejected','otp'].includes(providerStatus) ? providerStatus : 'pending';
-      let verifiedData: any = null;
-      if (['success','failed','reversed','abandoned','blocked','rejected'].includes(normalized)) {
+      const normalized = ['success', 'failed', 'reversed', 'abandoned', 'blocked', 'rejected', 'otp'].includes(providerStatus)
+        ? providerStatus
+        : 'pending';
+      let verifiedData: any = data;
+      if (['success', 'failed', 'reversed', 'abandoned', 'blocked', 'rejected'].includes(normalized)) {
         const verified = await this.paystack(`/transfer/verify/${encodeURIComponent(reference)}`);
         verifiedData = verified.payload?.data || {};
-        if (!verified.response.ok || !verified.payload?.status || verifiedData.reference !== reference || Number(verifiedData.amount) !== dto.amountKobo || verifiedData.currency !== 'NGN' || verifiedData.status !== normalized || !Number.isSafeInteger(verifiedData.fee_charged) || verifiedData.fee_charged < 0) {
-          const current = await this.prisma.partnerPayout.findUnique({ where: { id: payout.id } });
-          return this.response(current || payout);
+        if (
+          !verified.response.ok ||
+          !verified.payload?.status ||
+          verifiedData.reference !== reference ||
+          Number(verifiedData.amount) !== dto.amountKobo ||
+          verifiedData.currency !== 'NGN' ||
+          verifiedData.status !== normalized ||
+          !Number.isSafeInteger(verifiedData.fee_charged) ||
+          verifiedData.fee_charged < 0
+        ) {
+          return this.response(await this.prisma.partnerPayout.findUnique({ where: { id: payout.id } }));
         }
       }
-      const updated = await this.prisma.partnerPayout.update({
-        where: { id: payout.id },
-        data: {
-          status: normalized === 'success' ? 'completed' : ['failed','reversed','abandoned','blocked','rejected'].includes(normalized) ? 'failed' : 'pending',
-          providerStatus: normalized,
-          ...((verifiedData?.transfer_code || data.transfer_code) ? { transferCode: String(verifiedData?.transfer_code || data.transfer_code) } : {}),
-          ...(Number.isSafeInteger(verifiedData?.id ?? data.id) ? { providerTransferId: String(verifiedData?.id ?? data.id) } : {}),
-          ...(Number.isSafeInteger(verifiedData?.fee_charged) ? { providerFeeKobo: BigInt(verifiedData.fee_charged) } : {}),
-          ...(normalized === 'success' ? { settledAt: new Date() } : {}),
-          ...(['failed','reversed','abandoned','blocked','rejected'].includes(normalized) ? { failureCode: `provider_${normalized}` } : {}),
-        },
+      await this.settlePartnerPayout(payout.id, normalized, {
+        transfer_code: verifiedData.transfer_code || data.transfer_code,
+        id: verifiedData.id ?? data.id,
+        fee_charged: verifiedData.fee_charged,
       });
-      return this.response(updated);
+      const updated = await this.prisma.partnerPayout.findUnique({ where: { id: payout.id } });
+      return this.response(updated || payout);
     } catch (error) {
-      // Keep ambiguous network failures pending. A definitive beneficiary/provider
-      // rejection above is already persisted as failed.
       if (error instanceof BadRequestException) throw error;
       const current = await this.prisma.partnerPayout.findUnique({ where: { id: payout.id } });
       return this.response(current || payout);
@@ -273,29 +498,37 @@ export class PartnerPayoutsService {
     if (['pending', 'completed'].includes(row.status) && row.reference) {
       const verified = await this.paystack(`/transfer/verify/${encodeURIComponent(row.reference)}`);
       const data = verified.payload?.data || {};
-      if (verified.response.ok && verified.payload?.status && data.reference === row.reference &&
-          Number(data.amount) === Number(row.amountKobo) && data.currency === 'NGN') {
+      if (
+        verified.response.ok &&
+        verified.payload?.status &&
+        data.reference === row.reference &&
+        Number(data.amount) === Number(row.amountKobo) &&
+        data.currency === 'NGN'
+      ) {
         const status = String(data.status || 'pending') as ProviderStatus;
-        const maySettle = row.status === 'completed' ? status === 'reversed' : ['success','failed','reversed','abandoned','blocked','rejected'].includes(status);
-        if (maySettle && Number.isSafeInteger(data.fee_charged) && data.fee_charged >= 0) {
-          const terminal = await this.prisma.partnerPayout.update({
-            where: { id: row.id },
-            data: {
-              status: status === 'success' ? 'completed' : 'failed',
-              providerStatus: status,
-              ...(Number.isSafeInteger(data.fee_charged) && data.fee_charged >= 0 ? { providerFeeKobo: BigInt(data.fee_charged) } : {}),
-              ...(Number.isSafeInteger(data.id) ? { providerTransferId: String(data.id) } : {}),
-              ...(status === 'success' ? { settledAt: new Date() } : { failureCode: `provider_${status}` }),
-            },
+        const maySettle = row.status === 'completed'
+          ? status === 'reversed'
+          : ['success', 'failed', 'reversed', 'abandoned', 'blocked', 'rejected'].includes(status);
+        if (status === 'pending' || status === 'otp' || (
+          maySettle && Number.isSafeInteger(data.fee_charged) && data.fee_charged >= 0
+        )) {
+          await this.settlePartnerPayout(row.id, status, {
+            transfer_code: data.transfer_code,
+            id: data.id,
+            fee_charged: data.fee_charged,
           });
-          return this.response(terminal);
+          const updated = await this.prisma.partnerPayout.findUnique({ where: { id: row.id } });
+          return this.response(updated || row);
         }
       }
     }
     return this.response(row);
   }
 
-  async handleWebhook(event: string, data: { reference?: string; amount?: number; currency?: string; transfer_code?: string }) {
+  async handleWebhook(
+    event: string,
+    data: { reference?: string; amount?: number; currency?: string; transfer_code?: string },
+  ) {
     if (!data?.reference?.startsWith('zc-')) return { success: true, status: 'not_found' };
     const row = await this.prisma.partnerPayout.findUnique({ where: { reference: data.reference } });
     if (!row) return { success: true, status: 'not_found' };
@@ -312,26 +545,27 @@ export class PartnerPayoutsService {
     if (!status) return { success: true, status: 'ignored' };
     const verified = await this.paystack(`/transfer/verify/${encodeURIComponent(row.reference)}`);
     const provider = verified.payload?.data || {};
-    if (!verified.response.ok || !verified.payload?.status || provider.reference !== row.reference ||
-        Number(provider.amount) !== Number(row.amountKobo) || provider.currency !== 'NGN' || provider.status !== status) {
+    if (
+      !verified.response.ok ||
+      !verified.payload?.status ||
+      provider.reference !== row.reference ||
+      Number(provider.amount) !== Number(row.amountKobo) ||
+      provider.currency !== 'NGN' ||
+      provider.status !== status
+    ) {
       return { success: false, status: 'provider_verification_failed' };
     }
-    if (['success','failed','reversed','abandoned','blocked','rejected'].includes(status) &&
-        (!Number.isSafeInteger(provider.fee_charged) || provider.fee_charged < 0)) {
+    if (
+      ['success', 'failed', 'reversed', 'abandoned', 'blocked', 'rejected'].includes(status) &&
+      (!Number.isSafeInteger(provider.fee_charged) || provider.fee_charged < 0)
+    ) {
       return { success: false, status: 'provider_fee_unavailable' };
     }
-    const allowedStatuses = status === 'reversed' ? ['pending', 'initiating', 'completed'] : ['pending', 'initiating'];
-    const updated = await this.prisma.partnerPayout.updateMany({
-      where: { id: row.id, status: { in: allowedStatuses } },
-      data: {
-        status: status === 'success' ? 'completed' : ['failed','reversed','abandoned','blocked','rejected'].includes(status) ? 'failed' : 'pending',
-        providerStatus: status,
-        ...(provider.transfer_code ? { transferCode: String(provider.transfer_code) } : {}),
-        ...(Number.isSafeInteger(provider.id) ? { providerTransferId: String(provider.id) } : {}),
-        ...(Number.isSafeInteger(provider.fee_charged) ? { providerFeeKobo: BigInt(provider.fee_charged) } : {}),
-        ...(status === 'success' ? { settledAt: new Date() } : { failureCode: `provider_${status}` }),
-      },
+    const result = await this.settlePartnerPayout(row.id, status, {
+      transfer_code: provider.transfer_code,
+      id: provider.id,
+      fee_charged: provider.fee_charged,
     });
-    return { success: true, status: updated.count === 1 ? status : 'already_settled' };
+    return { success: result.success, status: result.status };
   }
 }
