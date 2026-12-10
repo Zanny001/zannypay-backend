@@ -551,6 +551,23 @@ model Wallet {
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 }
 
+// Server-to-server beneficiary records for approved platform partners.
+model PartnerBeneficiary {
+  id            String   @id @default(uuid())
+  partnerId     String
+  tokenHash     String   @unique
+  bankCode      String
+  bankName      String
+  accountName   String
+  accountLast4  String
+  recipientCode String
+  status        String   @default("active")
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@index([partnerId, status, createdAt])
+}
+
 // Server-to-server payouts for approved platform partners (e.g. ZannyChat).
 // This is deliberately separate from customer Wallet and Transaction records.
 model PartnerPayout {
