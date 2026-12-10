@@ -244,6 +244,7 @@ enum LedgerAccountType {
   SYSTEM_ADMIN_ADJUSTMENT      // counter-account for AdminService.reverseTransaction — see the comment there for why a reversal is posted as a one-sided adjustment against this account rather than a symmetric invert of the original journal
   SYSTEM_INTEREST_EXPENSE      // the cost of interest paid out to depositors — debited when SavingsService's daily accrual credits a customer's CUSTOMER_SAVINGS account, the standard accounting treatment for interest expense
   SYSTEM_PROCESSOR_FEE_EXPENSE   // fees charged by external payout/payment processors
+  SYSTEM_ZANNYCHAT_PARTNER_FLOAT // prefunded platform settlement float reserved only for approved ZannyChat creator payouts
 }
 
 enum LedgerDirection {
@@ -585,6 +586,10 @@ model PartnerPayout {
   transferCode       String?
   providerTransferId String?  @unique
   providerFeeKobo    BigInt?
+  reservationJournalId String?
+  settlementJournalId String?
+  feeJournalId       String?
+  reversalJournalId  String?
   status             String   @default("initiating")
   providerStatus     String?
   failureCode        String?
