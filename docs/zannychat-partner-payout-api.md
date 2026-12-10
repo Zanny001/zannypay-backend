@@ -54,3 +54,9 @@ The response reports only the matching partner's payout. Pending requests are ve
 - The partner float starts at zero. It must be funded through a separately approved finance ledger operation before any payout can be accepted.
 - The API is disabled by default and no payout is submitted until the operator explicitly configures the partner feature gate and provider gates.
 - A partner payout is not proof of ZannyChat earnings settlement until ZannyChat independently confirms the matching payout ID, amount, currency and final status.
+
+## Prefunded float and finance control
+
+The partner float starts at zero. A payout request is rejected before Paystack is called unless the float ledger has enough available principal. The reservation is serialized with a Postgres advisory transaction lock and posted as a balanced double-entry journal. On provider success, the payout clearing journal and processor-fee journal are recorded separately. A failed transfer reverses the reservation. A later provider reversal reverses the payout principal journals but does not assume Paystack refunded its fee.
+
+Finance operations can inspect the balance at GET /api/v1/admin/partner-payout-float. After independently confirming that an incoming ZannyChat-to-ZannyPay bank transfer has settled, a SUPER_ADMIN or FINANCE_OFFICER can record the verified funding at POST /api/v1/admin/partner-payout-float/fund. That action requires the admin's normal 2FA-protected session plus step-up authentication, a unique external bank reference, a reason and an explicit received-funds attestation. The endpoint records a balanced journal and immutable funding row; it does not initiate a bank transfer or create funds on its own.
