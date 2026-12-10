@@ -186,14 +186,23 @@ export class PartnerPayoutsService {
       const data = initiated.payload.data || {};
       const providerStatus = String(data.status || 'pending') as ProviderStatus;
       const normalized = ['success','failed','reversed','abandoned','blocked','rejected','otp'].includes(providerStatus) ? providerStatus : 'pending';
+      let verifiedData: any = null;
+      if (['success','failed','reversed','abandoned','blocked','rejected'].includes(normalized)) {
+        const verified = await this.paystack(`/transfer/verify/${encodeURIComponent(reference)}`);
+        verifiedData = verified.payload?.data || {};
+        if (!verified.response.ok || !verified.payload?.status || verifiedData.reference !== reference || Number(verifiedData.amount) !== dto.amountKobo || verifiedData.currency !== 'NGN' || verifiedData.status !== normalized || !Number.isSafeInteger(verifiedData.fee_charged) || verifiedData.fee_charged < 0) {
+          const current = await this.prisma.partnerPayout.findUnique({ where: { id: payout.id } });
+          return this.response(current || payout);
+        }
+      }
       const updated = await this.prisma.partnerPayout.update({
         where: { id: payout.id },
         data: {
           status: normalized === 'success' ? 'completed' : ['failed','reversed','abandoned','blocked','rejected'].includes(normalized) ? 'failed' : 'pending',
           providerStatus: normalized,
-          ...(data.transfer_code ? { transferCode: String(data.transfer_code) } : {}),
-          ...(Number.isSafeInteger(data.id) ? { providerTransferId: String(data.id) } : {}),
-          ...(Number.isSafeInteger(data.fee_charged) ? { providerFeeKobo: BigInt(data.fee_charged) } : {}),
+          ...((verifiedData?.transfer_code || data.transfer_code) ? { transferCode: String(verifiedData?.transfer_code || data.transfer_code) } : {}),
+          ...(Number.isSafeInteger(verifiedData?.id ?? data.id) ? { providerTransferId: String(verifiedData?.id ?? data.id) } : {}),
+          ...(Number.isSafeInteger(verifiedData?.fee_charged) ? { providerFeeKobo: BigInt(verifiedData.fee_charged) } : {}),
           ...(normalized === 'success' ? { settledAt: new Date() } : {}),
           ...(['failed','reversed','abandoned','blocked','rejected'].includes(normalized) ? { failureCode: `provider_${normalized}` } : {}),
         },
@@ -220,7 +229,7 @@ export class PartnerPayoutsService {
       if (verified.response.ok && verified.payload?.status && data.reference === row.reference &&
           Number(data.amount) === Number(row.amountKobo) && data.currency === 'NGN') {
         const status = String(data.status || 'pending') as ProviderStatus;
-        if (['success','failed','reversed','abandoned','blocked','rejected'].includes(status)) {
+        if (['success','failed','reversed','abandoned','blocked','rejected'].includes(status) && Number.isSafeInteger(data.fee_charged) && data.fee_charged >= 0) {
           const terminal = await this.prisma.partnerPayout.update({
             where: { id: row.id },
             data: {
@@ -264,7 +273,7 @@ export class PartnerPayoutsService {
       return { success: false, status: 'provider_fee_unavailable' };
     }
     const updated = await this.prisma.partnerPayout.updateMany({
-      where: { id: row.id, status: { in: ['pending','initiating'] } },
+      where: { id: row.id, status: { in: ['pending','initiating','completed'] } },
       data: {
         status: status === 'success' ? 'completed' : ['failed','reversed','abandoned','blocked','rejected'].includes(status) ? 'failed' : 'pending',
         providerStatus: status,
