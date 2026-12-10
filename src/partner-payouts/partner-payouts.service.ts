@@ -32,14 +32,14 @@ export class PartnerPayoutsService {
     if (process.env.ZANNYCHAT_PARTNER_API_ENABLED !== 'true') {
       throw new ServiceUnavailableException('Partner payout API is disabled.');
     }
-    if (process.env.PAYSTACK_TRANSFERS_ENABLED !== 'true' || !process.env.PAYSTACK_SECRET_KEY) {
+    if (process.env.ZANNYCHAT_PARTNER_PAYSTACK_TRANSFERS_ENABLED !== 'true' || !process.env.ZANNYCHAT_PARTNER_PAYSTACK_SECRET_KEY) {
       throw new ServiceUnavailableException('Payout provider is not configured.');
     }
-    const key = process.env.PAYSTACK_SECRET_KEY;
+    const key = process.env.ZANNYCHAT_PARTNER_PAYSTACK_SECRET_KEY;
     if (key.startsWith('sk_live_') && (
       process.env.NODE_ENV !== 'production' ||
-      process.env.PAYSTACK_LIVE_TRANSFERS_ENABLED !== 'true' ||
-      process.env.PAYSTACK_LIVE_VERIFIED !== 'true'
+      process.env.ZANNYCHAT_PARTNER_PAYSTACK_LIVE_TRANSFERS_ENABLED !== 'true' ||
+      process.env.ZANNYCHAT_PARTNER_PAYSTACK_LIVE_VERIFIED !== 'true'
     )) {
       throw new ServiceUnavailableException('Live bank payouts are not released.');
     }
@@ -69,7 +69,7 @@ export class PartnerPayoutsService {
       const response = await fetch(`https://api.paystack.co${path}`, {
         ...init,
         headers: {
-          Authorization: `Bearer ${process.env.PAYSTACK_SECRET_KEY}`,
+          Authorization: `Bearer ${process.env.ZANNYCHAT_PARTNER_PAYSTACK_SECRET_KEY}`,
           'Content-Type': 'application/json',
           ...(init?.headers || {}),
         },
@@ -499,7 +499,7 @@ export class PartnerPayoutsService {
     });
     if (!row) throw new NotFoundException('Partner payout was not found.');
     if (['pending', 'completed'].includes(row.status) && row.reference &&
-        process.env.PAYSTACK_SECRET_KEY) {
+        process.env.ZANNYCHAT_PARTNER_PAYSTACK_SECRET_KEY) {
       const verified = await this.paystack(`/transfer/verify/${encodeURIComponent(row.reference)}`);
       const data = verified.payload?.data || {};
       if (
