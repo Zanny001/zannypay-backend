@@ -20,16 +20,8 @@ export class CreatePartnerPayoutDto {
   currency!: string;
 
   @IsString()
-  @Matches(/^\d{10}$/)
-  accountNumber!: string;
-
-  @IsString()
-  @Matches(/^\d{2,8}$/)
-  bankCode!: string;
-
-  @IsString()
-  @Length(2, 120)
-  accountName!: string;
+  @Matches(/^[a-f0-9]{64}$/i)
+  beneficiaryToken!: string;
 
   @IsString()
   @Length(3, 100)
