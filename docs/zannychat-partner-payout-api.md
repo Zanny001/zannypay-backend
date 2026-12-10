@@ -18,7 +18,7 @@ The signature is HMAC-SHA256 over the exact UTF-8 byte sequence:
 
     <timestamp>.<nonce>.<raw HTTP request body>
 
-The key ID, timestamp, nonce and signature must be regenerated for every request. The raw body is signed, so callers must not reserialize JSON after signing. Nonces are single-use and expire after ten minutes.
+GET requests sign an empty request body; POST requests sign their exact raw JSON bytes. The key ID, timestamp, nonce and signature must be regenerated for every request. The raw body is signed, so callers must not reserialize JSON after signing. Nonces are single-use and expire after ten minutes.
 
 ## Create an approved payout
 
