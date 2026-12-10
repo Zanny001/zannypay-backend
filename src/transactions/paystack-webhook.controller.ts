@@ -11,6 +11,7 @@ import {
 import { Throttle } from '@nestjs/throttler';
 import { TransactionsService } from './transactions.service';
 import { PaystackTransfersService } from './paystack-transfers.service';
+import { PartnerPayoutsService } from '../partner-payouts/partner-payouts.service';
 import {
   verifyPaystackSignature,
   verifyPaystackSigningSecret,
@@ -21,6 +22,7 @@ export class PaystackWebhookController {
   constructor(
     private readonly transactionsService: TransactionsService,
     private readonly paystackTransfers: PaystackTransfersService,
+    private readonly partnerPayouts: PartnerPayoutsService,
   ) {}
 
   // Paystack calls this synchronously before processing a payout when Server
@@ -83,11 +85,11 @@ export class PaystackWebhookController {
           'Paystack transfer reference, amount or currency is invalid.',
         );
       }
-      const result = await this.paystackTransfers.handleWebhook(
-        body.event,
-        transferData,
-      );
-      if (!result.success && result.status !== 'not_found') {
+      const [result, partnerResult] = await Promise.all([
+        this.paystackTransfers.handleWebhook(body.event, transferData),
+        this.partnerPayouts.handleWebhook(body.event, transferData),
+      ]);
+      if ((!result.success && result.status !== 'not_found') || (!partnerResult.success && partnerResult.status !== 'not_found')) {
         throw new UnprocessableEntityException(
           `Paystack transfer event was not applied: ${result.status}.`,
         );
