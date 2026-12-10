@@ -490,12 +490,16 @@ export class PartnerPayoutsService {
   }
 
   async get(payoutId: string) {
-    this.assertEnabled();
+    // Read-only reconciliation remains available when new payout creation is
+    // disabled, so an operator can stop new transfers without stranding an
+    // already-submitted payout in an unknown state.
+    const partnerId = this.partnerId();
     const row = await this.prisma.partnerPayout.findFirst({
-      where: { partnerId: this.partnerId(), externalPayoutId: payoutId },
+      where: { partnerId, externalPayoutId: payoutId },
     });
     if (!row) throw new NotFoundException('Partner payout was not found.');
-    if (['pending', 'completed'].includes(row.status) && row.reference) {
+    if (['pending', 'completed'].includes(row.status) && row.reference &&
+        process.env.PAYSTACK_SECRET_KEY && process.env.PAYSTACK_TRANSFERS_ENABLED === 'true') {
       const verified = await this.paystack(`/transfer/verify/${encodeURIComponent(row.reference)}`);
       const data = verified.payload?.data || {};
       if (
