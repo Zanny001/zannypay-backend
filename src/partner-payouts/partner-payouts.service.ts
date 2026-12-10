@@ -499,7 +499,7 @@ export class PartnerPayoutsService {
     });
     if (!row) throw new NotFoundException('Partner payout was not found.');
     if (['pending', 'completed'].includes(row.status) && row.reference &&
-        process.env.PAYSTACK_SECRET_KEY && process.env.PAYSTACK_TRANSFERS_ENABLED === 'true') {
+        process.env.PAYSTACK_SECRET_KEY) {
       const verified = await this.paystack(`/transfer/verify/${encodeURIComponent(row.reference)}`);
       const data = verified.payload?.data || {};
       if (
