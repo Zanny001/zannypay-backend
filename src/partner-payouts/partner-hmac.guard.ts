@@ -33,7 +33,7 @@ export class PartnerHmacGuard implements CanActivate {
       !/^\d{10}$/.test(timestamp) ||
       !/^[A-Za-z0-9_-]{16,96}$/.test(nonce) ||
       !/^sha256=[a-f0-9]{64}$/i.test(signature) ||
-      !Buffer.isBuffer(request.rawBody)
+      !(Buffer.isBuffer(request.rawBody) || request.method === 'GET')
     ) {
       throw new UnauthorizedException('Invalid partner authentication headers.');
     }
@@ -48,7 +48,7 @@ export class PartnerHmacGuard implements CanActivate {
       .update('.')
       .update(nonce)
       .update('.')
-      .update(request.rawBody)
+      .update(Buffer.isBuffer(request.rawBody) ? request.rawBody : Buffer.alloc(0))
       .digest();
     const supplied = Buffer.from(signature.slice(7), 'hex');
     if (supplied.length !== expected.length || !timingSafeEqual(supplied, expected)) {
