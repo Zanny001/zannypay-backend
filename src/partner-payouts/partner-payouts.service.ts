@@ -270,13 +270,14 @@ export class PartnerPayoutsService {
       where: { partnerId: this.partnerId(), externalPayoutId: payoutId },
     });
     if (!row) throw new NotFoundException('Partner payout was not found.');
-    if (row.status === 'pending' && row.reference) {
+    if (['pending', 'completed'].includes(row.status) && row.reference) {
       const verified = await this.paystack(`/transfer/verify/${encodeURIComponent(row.reference)}`);
       const data = verified.payload?.data || {};
       if (verified.response.ok && verified.payload?.status && data.reference === row.reference &&
           Number(data.amount) === Number(row.amountKobo) && data.currency === 'NGN') {
         const status = String(data.status || 'pending') as ProviderStatus;
-        if (['success','failed','reversed','abandoned','blocked','rejected'].includes(status) && Number.isSafeInteger(data.fee_charged) && data.fee_charged >= 0) {
+        const maySettle = row.status === 'completed' ? status === 'reversed' : ['success','failed','reversed','abandoned','blocked','rejected'].includes(status);
+        if (maySettle && Number.isSafeInteger(data.fee_charged) && data.fee_charged >= 0) {
           const terminal = await this.prisma.partnerPayout.update({
             where: { id: row.id },
             data: {
@@ -319,8 +320,9 @@ export class PartnerPayoutsService {
         (!Number.isSafeInteger(provider.fee_charged) || provider.fee_charged < 0)) {
       return { success: false, status: 'provider_fee_unavailable' };
     }
+    const allowedStatuses = status === 'reversed' ? ['pending', 'initiating', 'completed'] : ['pending', 'initiating'];
     const updated = await this.prisma.partnerPayout.updateMany({
-      where: { id: row.id, status: { in: ['pending','initiating','completed'] } },
+      where: { id: row.id, status: { in: allowedStatuses } },
       data: {
         status: status === 'success' ? 'completed' : ['failed','reversed','abandoned','blocked','rejected'].includes(status) ? 'failed' : 'pending',
         providerStatus: status,
