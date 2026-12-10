@@ -1,7 +1,6 @@
 import {
   BadRequestException,
   ConflictException,
-  ServiceUnavailableException,
 } from '@nestjs/common';
 import { LedgerAccountType } from '@prisma/client';
 import { PartnerPayoutsService } from './partner-payouts.service';
