@@ -102,7 +102,7 @@ describe('TransactionsController', () => {
       pin: '1234',
       idempotencyKey: 'internal-transfer-test',
     };
-    await controller.transferFunds(req, dto as any);
+    await controller.transferFunds(req, dto);
     expect(transactionsServiceMock.transferFunds).toHaveBeenCalledWith('sender-user-id', dto);
     expect(paystackTransfersMock.transfer).not.toHaveBeenCalled();
   });
