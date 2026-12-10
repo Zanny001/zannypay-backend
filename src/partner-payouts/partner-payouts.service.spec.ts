@@ -228,9 +228,9 @@ describe('PartnerPayoutsService', () => {
     expect(prisma.partnerBeneficiary.findFirst).not.toHaveBeenCalled();
   });
 
-  it('fails closed when the partner feature flag is off', async () => {
+  it('keeps read-only payout status available when new payout creation is disabled', async () => {
     process.env.ZANNYCHAT_PARTNER_API_ENABLED = 'false';
-    await expect(service.get('payout-123456'))
-      .rejects.toBeInstanceOf(ServiceUnavailableException);
+    const result = await service.get('payout-123456');
+    expect(result.status).toBe('pending');
   });
 });
