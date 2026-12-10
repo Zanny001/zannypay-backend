@@ -141,6 +141,17 @@ export class PartnerPayoutsService {
     };
   }
 
+  async revokeBeneficiary(token: string) {
+    this.assertEnabled();
+    if (!/^[a-f0-9]{64}$/i.test(token)) throw new BadRequestException('Invalid partner beneficiary token.');
+    const tokenHash = createHash('sha256').update(token).digest('hex');
+    const result = await this.prisma.partnerBeneficiary.updateMany({
+      where: { partnerId: this.partnerId(), tokenHash, status: 'active' },
+      data: { status: 'disabled' },
+    });
+    return { revoked: result.count === 1 };
+  }
+
   async create(dto: CreatePartnerPayoutDto) {
     this.assertEnabled();
     const partnerId = this.partnerId();
