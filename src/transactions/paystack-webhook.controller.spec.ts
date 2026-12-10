@@ -77,7 +77,7 @@ describe('PaystackWebhookController', () => {
     expect(response.send).toHaveBeenCalledWith('Event Acknowledged');
   });
 
-  it('routes signed transfer lifecycle events to the payout service', async () => {
+  it('routes ordinary ZannyPay transfer lifecycle events only to the customer payout service', async () => {
     const secret = 'whsec_test-signing-secret';
     process.env.PAYSTACK_WEBHOOK_SECRET = secret;
     const payload = Buffer.from(
@@ -114,6 +114,47 @@ describe('PaystackWebhookController', () => {
         currency: 'NGN',
       },
     );
+    expect(partnerPayouts.handleWebhook).not.toHaveBeenCalled();
+  });
+
+  it('routes ZannyChat partner references only to the partner payout service', async () => {
+    const secret = 'whsec_test-signing-secret';
+    process.env.PAYSTACK_WEBHOOK_SECRET = secret;
+    const payload = Buffer.from(
+      JSON.stringify({
+        event: 'transfer.success',
+        data: { reference: 'zc-test', amount: 10000, currency: 'NGN' },
+      }),
+    );
+    const timestamp = String(Math.floor(Date.now() / 1000));
+    const signature = crypto
+      .createHmac('sha512', secret)
+      .update(timestamp)
+      .update('.')
+      .update(payload)
+      .digest('hex');
+    await controller.handleWebhook(
+      {
+        rawBody: payload,
+        headers: {
+          'paystack-signature': `t=${timestamp},v1=whk_test-key:${signature}`,
+        },
+        body: {
+          event: 'transfer.success',
+          data: { reference: 'zc-test', amount: 10000, currency: 'NGN' },
+        },
+      },
+      response as any,
+    );
+    expect(partnerPayouts.handleWebhook).toHaveBeenCalledWith(
+      'transfer.success',
+      {
+        reference: 'zc-test',
+        amount: 10000,
+        currency: 'NGN',
+      },
+    );
+    expect(paystackTransfers.handleWebhook).not.toHaveBeenCalled();
   });
 
   it('rejects an invalid timestamped signature without applying the event', async () => {
