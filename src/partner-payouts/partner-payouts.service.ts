@@ -5,7 +5,7 @@ import {
   NotFoundException,
   ServiceUnavailableException,
 } from '@nestjs/common';
-import { createHash, randomUUID } from 'crypto';
+import { createHash, randomBytes, randomUUID } from 'crypto';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreatePartnerPayoutDto } from './dto/create-partner-payout.dto';
 
@@ -41,16 +41,69 @@ export class PartnerPayoutsService {
     return id;
   }
 
-  private requestHash(dto: CreatePartnerPayoutDto) {
+  private requestHash(dto: CreatePartnerPayoutDto, beneficiaryTokenHash: string) {
     return createHash('sha256').update(JSON.stringify({
       payoutId: dto.payoutId,
       amountKobo: dto.amountKobo,
       currency: dto.currency,
-      accountNumber: dto.accountNumber,
-      bankCode: dto.bankCode,
-      accountName: dto.accountName.trim().replace(/\s+/g, ' ').toUpperCase(),
+      beneficiaryTokenHash,
       reason: dto.reason.trim(),
     })).digest('hex');
+  }
+
+  async listBanks() {
+    this.assertEnabled();
+    const result = await this.paystack('/bank?country=nigeria&perPage=200');
+    return { banks: (result.payload?.data || []).map((bank: any) => ({
+      name: String(bank.name || ''),
+      code: String(bank.code || ''),
+      slug: String(bank.slug || ''),
+    })) };
+  }
+
+  async createBeneficiary(input: { accountNumber: string; bankCode: string }) {
+    this.assertEnabled();
+    if (!/^\d{10}$/.test(input.accountNumber) || !/^\d{2,8}$/.test(input.bankCode)) {
+      throw new BadRequestException('A valid Nigerian bank account is required.');
+    }
+    const resolved = await this.paystack(
+      `/bank/resolve?account_number=${encodeURIComponent(input.accountNumber)}&bank_code=${encodeURIComponent(input.bankCode)}`,
+    );
+    const accountName = String(resolved.payload?.data?.account_name || '').trim();
+    if (!resolved.response.ok || !resolved.payload?.status || !accountName ||
+        String(resolved.payload?.data?.account_number || input.accountNumber) !== input.accountNumber) {
+      throw new BadRequestException('Beneficiary verification failed.');
+    }
+    const banks = await this.paystack('/bank?country=nigeria&perPage=200');
+    const bank = (banks.payload?.data || []).find((item: any) => String(item.code) === input.bankCode);
+    if (!bank) throw new BadRequestException('Select a supported Nigerian bank.');
+    const recipient = await this.paystack('/transferrecipient', {
+      method: 'POST',
+      body: JSON.stringify({
+        type: 'nuban', name: accountName, account_number: input.accountNumber,
+        bank_code: input.bankCode, currency: 'NGN',
+      }),
+    });
+    const recipientCode = recipient.payload?.data?.recipient_code;
+    if (!recipient.response.ok || !recipient.payload?.status || typeof recipientCode !== 'string') {
+      throw new ServiceUnavailableException('Payout provider could not prepare the beneficiary.');
+    }
+    const token = randomBytes(32).toString('hex');
+    const tokenHash = createHash('sha256').update(token).digest('hex');
+    const row = await this.prisma.partnerBeneficiary.create({
+      data: {
+        partnerId: this.partnerId(), tokenHash, bankCode: input.bankCode,
+        bankName: String(bank.name || ''), accountName,
+        accountLast4: input.accountNumber.slice(-4), recipientCode,
+      },
+    });
+    return {
+      beneficiary: {
+        token, bankCode: row.bankCode, bankName: row.bankName,
+        accountName: row.accountName, accountLast4: row.accountLast4,
+        currency: 'NGN', status: row.status,
+      },
+    };
   }
 
   private async paystack(path: string, init?: RequestInit) {
@@ -91,7 +144,11 @@ export class PartnerPayoutsService {
   async create(dto: CreatePartnerPayoutDto) {
     this.assertEnabled();
     const partnerId = this.partnerId();
-    const hash = this.requestHash(dto);
+    if (!/^[a-f0-9]{64}$/i.test(dto.beneficiaryToken)) throw new BadRequestException('A verified partner beneficiary token is required.');
+    const beneficiaryTokenHash = createHash('sha256').update(dto.beneficiaryToken).digest('hex');
+    const beneficiary = await this.prisma.partnerBeneficiary.findFirst({ where: { partnerId, tokenHash: beneficiaryTokenHash, status: 'active' } });
+    if (!beneficiary) throw new NotFoundException('Verified partner beneficiary was not found.');
+    const hash = this.requestHash(dto, beneficiaryTokenHash);
     const existing = await this.prisma.partnerPayout.findUnique({
       where: { idempotencyKey: dto.idempotencyKey },
     });
@@ -113,8 +170,8 @@ export class PartnerPayoutsService {
           requestHash: hash,
           amountKobo: BigInt(dto.amountKobo),
           currency: 'NGN',
-          bankCode: dto.bankCode,
-          accountLast4: dto.accountNumber.slice(-4),
+          bankCode: beneficiary.bankCode,
+          accountLast4: beneficiary.accountLast4,
           reference,
           status: 'initiating',
         },
@@ -131,34 +188,7 @@ export class PartnerPayoutsService {
     }
 
     try {
-      const resolved = await this.paystack(
-        `/bank/resolve?account_number=${encodeURIComponent(dto.accountNumber)}&bank_code=${encodeURIComponent(dto.bankCode)}`,
-      );
-      const verifiedName = String(resolved.payload?.data?.account_name || '').trim();
-      const expectedName = dto.accountName.trim().replace(/\s+/g, ' ').toUpperCase();
-      if (!resolved.response.ok || !resolved.payload?.status || !verifiedName ||
-          verifiedName.replace(/\s+/g, ' ').toUpperCase() !== expectedName ||
-          String(resolved.payload?.data?.account_number || dto.accountNumber) !== dto.accountNumber) {
-        await this.prisma.partnerPayout.update({ where: { id: payout.id }, data: { status: 'failed', providerStatus: 'rejected', failureCode: 'beneficiary_verification_failed' } });
-        throw new BadRequestException('Beneficiary verification failed; no transfer was submitted.');
-      }
-
-      const recipient = await this.paystack('/transferrecipient', {
-        method: 'POST',
-        body: JSON.stringify({
-          type: 'nuban',
-          name: verifiedName,
-          account_number: dto.accountNumber,
-          bank_code: dto.bankCode,
-          currency: 'NGN',
-        }),
-      });
-      const recipientCode = recipient.payload?.data?.recipient_code;
-      if (!recipient.response.ok || !recipient.payload?.status || typeof recipientCode !== 'string') {
-        await this.prisma.partnerPayout.update({ where: { id: payout.id }, data: { status: 'failed', providerStatus: 'rejected', failureCode: 'recipient_creation_failed' } });
-        throw new BadRequestException('Payout provider could not prepare the verified beneficiary.');
-      }
-
+      const recipientCode = beneficiary.recipientCode;
       await this.prisma.partnerPayout.update({ where: { id: payout.id }, data: { recipientCode, status: 'pending' } });
       const initiated = await this.paystack('/transfer', {
         method: 'POST',
