@@ -138,6 +138,7 @@ model AdminUser {
   sessions      AdminSession[]
   internalNotes InternalNote[]
   campaignReviews CampaignApproval[]
+  partnerFloatFundings PartnerFloatFunding[]
 }
 
 // One row per issued admin JWT. Lets a session be revoked (logout, "log out
@@ -571,6 +572,21 @@ model PartnerBeneficiary {
 
 // Server-to-server payouts for approved platform partners (e.g. ZannyChat).
 // This is deliberately separate from customer Wallet and Transaction records.
+model PartnerFloatFunding {
+  id        String    @id @default(uuid())
+  reference String    @unique
+  amount    Decimal   @db.Decimal(14, 2)
+  currency  String    @default("NGN")
+  reason    String
+  adminId   String
+  admin     AdminUser @relation(fields: [adminId], references: [id])
+  journalId String    @unique
+  createdAt DateTime  @default(now())
+
+  @@index([createdAt])
+  @@index([adminId, createdAt])
+}
+
 model PartnerPayout {
   id                 String   @id @default(uuid())
   partnerId          String
