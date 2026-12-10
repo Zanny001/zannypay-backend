@@ -119,6 +119,7 @@ model AdminUser {
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @updatedAt
   auditLogs   AuditLog[]
+  partnerFloatFundings PartnerFloatFunding[]
 
   // ---------- 2FA (TOTP) ----------
   twoFactorEnabled       Boolean   @default(false)
