@@ -50,5 +50,7 @@ The response reports only the matching partner's payout. Pending requests are ve
 - Paystack remains the external bank rail.
 - The ZannyChat payout ID and idempotency key are persisted before provider submission.
 - Provider status, transfer reference, fee and failure code are retained for reconciliation.
+- Each payout reserves from a dedicated ZannyChat partner float account using a serialized, balanced double-entry journal. The payout is rejected before any bank transfer if the prefunded float is insufficient. Successful payout and processor-fee journals are recorded separately; failed payouts release the reservation; reversals restore principal without assuming the processor refunded its fee.
+- The partner float starts at zero. It must be funded through a separately approved finance ledger operation before any payout can be accepted.
 - The API is disabled by default and no payout is submitted until the operator explicitly configures the partner feature gate and provider gates.
 - A partner payout is not proof of ZannyChat earnings settlement until ZannyChat independently confirms the matching payout ID, amount, currency and final status.
