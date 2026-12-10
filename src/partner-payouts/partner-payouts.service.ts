@@ -156,10 +156,10 @@ export class PartnerPayoutsService {
   async create(dto: CreatePartnerPayoutDto) {
     this.assertEnabled();
     const partnerId = this.partnerId();
-    if (!/^[a-f0-9]{64}$/i.test(dto.beneficiaryToken)) throw new BadRequestException('A verified partner beneficiary token is required.');
+    if (!/^[a-f0-9]{64}$/i.test(dto.beneficiaryToken)) {
+      throw new BadRequestException('A verified partner beneficiary token is required.');
+    }
     const beneficiaryTokenHash = createHash('sha256').update(dto.beneficiaryToken).digest('hex');
-    const beneficiary = await this.prisma.partnerBeneficiary.findFirst({ where: { partnerId, tokenHash: beneficiaryTokenHash, status: 'active' } });
-    if (!beneficiary) throw new NotFoundException('Verified partner beneficiary was not found.');
     const hash = this.requestHash(dto, beneficiaryTokenHash);
     const existing = await this.prisma.partnerPayout.findUnique({
       where: { idempotencyKey: dto.idempotencyKey },
@@ -170,6 +170,11 @@ export class PartnerPayoutsService {
       }
       return this.response(existing, true);
     }
+
+    const beneficiary = await this.prisma.partnerBeneficiary.findFirst({
+      where: { partnerId, tokenHash: beneficiaryTokenHash, status: 'active' },
+    });
+    if (!beneficiary) throw new NotFoundException('Verified partner beneficiary was not found.');
 
     const reference = `zc-${randomUUID()}`;
     let payout: any;
