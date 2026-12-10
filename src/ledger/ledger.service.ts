@@ -24,6 +24,8 @@ const SYSTEM_ACCOUNT_IDS: Partial<Record<LedgerAccountType, string>> = {
   [LedgerAccountType.SYSTEM_INTEREST_EXPENSE]: 'sysacct-interest-expense',
   [LedgerAccountType.SYSTEM_PROCESSOR_FEE_EXPENSE]:
     'sysacct-processor-fee-expense',
+  [LedgerAccountType.SYSTEM_ZANNYCHAT_PARTNER_FLOAT]:
+    'sysacct-zannychat-partner-float',
 };
 
 export interface JournalLine {
