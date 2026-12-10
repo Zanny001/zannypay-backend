@@ -18,7 +18,8 @@ describe('PartnerHmacGuard', () => {
     Object.assign(process.env, original);
   });
   function context(req: any): ExecutionContext {
-    return { switchToHttp: () => ({ getRequest: () => req }) } as any;
+    const value = { switchToHttp: () => ({ getRequest: () => req }) };
+    return value as unknown as ExecutionContext;
   }
   it('accepts a valid signature and persists the nonce before allowing the request', async () => {
     const rawBody = Buffer.from('{"amountKobo":1000}');
