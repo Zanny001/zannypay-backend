@@ -40,6 +40,25 @@ describe('PartnerHmacGuard', () => {
       .update(timestamp).update('.').update(nonce).update('.').update(rawBody).digest('hex');
     await expect(guard.canActivate(context({ rawBody, headers: { 'x-zp-key-id': 'zannychat-prod-key', 'x-zp-timestamp': timestamp, 'x-zp-nonce': nonce, 'x-zp-signature': 'sha256=' + signature } }))).rejects.toBeInstanceOf(UnauthorizedException);
   });
+  it('allows authenticated read-only GET recovery while payout creation is disabled', async () => {
+    process.env.ZANNYCHAT_PARTNER_API_ENABLED = 'false';
+    const rawBody = Buffer.alloc(0);
+    const timestamp = String(Math.floor(Date.now() / 1000));
+    const nonce = 'read_only_nonce_value_123';
+    const signature = createHmac('sha256', process.env.ZANNYCHAT_PARTNER_HMAC_SECRET)
+      .update(timestamp).update('.').update(nonce).update('.').update(rawBody).digest('hex');
+    const req = {
+      method: 'GET',
+      headers: {
+        'x-zp-key-id': 'zannychat-prod-key',
+        'x-zp-timestamp': timestamp,
+        'x-zp-nonce': nonce,
+        'x-zp-signature': 'sha256=' + signature,
+      },
+    };
+    await expect(guard.canActivate(context(req))).resolves.toBe(true);
+  });
+
   it('fails closed while disabled', async () => {
     process.env.ZANNYCHAT_PARTNER_API_ENABLED = 'false';
     await expect(guard.canActivate(context({ headers: {} }))).rejects.toBeInstanceOf(ServiceUnavailableException);
