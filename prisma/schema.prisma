@@ -138,6 +138,7 @@ model AdminUser {
   sessions      AdminSession[]
   internalNotes InternalNote[]
   campaignReviews CampaignApproval[]
+  partnerFloatFundings PartnerFloatFunding[]
 }
 
 // One row per issued admin JWT. Lets a session be revoked (logout, "log out
@@ -244,6 +245,7 @@ enum LedgerAccountType {
   SYSTEM_ADMIN_ADJUSTMENT      // counter-account for AdminService.reverseTransaction — see the comment there for why a reversal is posted as a one-sided adjustment against this account rather than a symmetric invert of the original journal
   SYSTEM_INTEREST_EXPENSE      // the cost of interest paid out to depositors — debited when SavingsService's daily accrual credits a customer's CUSTOMER_SAVINGS account, the standard accounting treatment for interest expense
   SYSTEM_PROCESSOR_FEE_EXPENSE   // fees charged by external payout/payment processors
+  SYSTEM_ZANNYCHAT_PARTNER_FLOAT // prefunded platform settlement float reserved only for approved ZannyChat creator payouts
 }
 
 enum LedgerDirection {
@@ -549,6 +551,80 @@ model Wallet {
   balance   Decimal  @default(0.00) @db.Decimal(10, 2)
   updatedAt DateTime @updatedAt
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+// Server-to-server beneficiary records for approved platform partners.
+model PartnerBeneficiary {
+  id            String   @id @default(uuid())
+  partnerId     String
+  tokenHash     String   @unique
+  bankCode      String
+  bankName      String
+  accountName   String
+  accountLast4  String
+  recipientCode String
+  status        String   @default("active")
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@index([partnerId, status, createdAt])
+}
+
+// Server-to-server payouts for approved platform partners (e.g. ZannyChat).
+// This is deliberately separate from customer Wallet and Transaction records.
+model PartnerFloatFunding {
+  id        String    @id @default(uuid())
+  reference String    @unique
+  amount    Decimal   @db.Decimal(14, 2)
+  currency  String    @default("NGN")
+  reason    String
+  adminId   String
+  admin     AdminUser @relation(fields: [adminId], references: [id])
+  journalId String    @unique
+  createdAt DateTime  @default(now())
+
+  @@index([createdAt])
+  @@index([adminId, createdAt])
+}
+
+model PartnerPayout {
+  id                 String   @id @default(uuid())
+  partnerId          String
+  externalPayoutId   String   @unique
+  idempotencyKey     String   @unique
+  requestHash        String
+  amountKobo         BigInt
+  currency           String   @default("NGN")
+  bankCode           String
+  accountLast4       String
+  recipientCode      String?
+  reference          String   @unique
+  transferCode       String?
+  providerTransferId String?  @unique
+  providerFeeKobo    BigInt?
+  reservationJournalId String?
+  settlementJournalId String?
+  feeJournalId       String?
+  reversalJournalId  String?
+  status             String   @default("initiating")
+  providerStatus     String?
+  failureCode        String?
+  settledAt          DateTime?
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  @@index([partnerId, status, createdAt])
+  @@index([status, updatedAt])
+}
+
+model PartnerRequestNonce {
+  id        String   @id @default(uuid())
+  keyId     String
+  nonce     String   @unique
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  @@index([expiresAt])
 }
 
 model Transaction {
