@@ -14,6 +14,7 @@ describe('ReceiptVerificationService', () => {
   };
   let service: ReceiptVerificationService;
   const originalBaseUrl = process.env.RECEIPT_VERIFICATION_BASE_URL;
+  const originalBackendUrl = process.env.BACKEND_URL;
 
   beforeEach(() => {
     jest.clearAllMocks();
@@ -24,6 +25,8 @@ describe('ReceiptVerificationService', () => {
   afterAll(() => {
     if (originalBaseUrl === undefined) delete process.env.RECEIPT_VERIFICATION_BASE_URL;
     else process.env.RECEIPT_VERIFICATION_BASE_URL = originalBaseUrl;
+    if (originalBackendUrl === undefined) delete process.env.BACKEND_URL;
+    else process.env.BACKEND_URL = originalBackendUrl;
   });
 
   it('issues a high-entropy opaque token only for a transaction owned by the caller', async () => {
@@ -54,6 +57,7 @@ describe('ReceiptVerificationService', () => {
 
   it('requires a configured HTTPS public API base URL before creating a token', async () => {
     delete process.env.RECEIPT_VERIFICATION_BASE_URL;
+    delete process.env.BACKEND_URL;
     prisma.transaction.findFirst.mockResolvedValue({ id: 'txn-1' });
     await expect(service.issue('user-1', 'txn-1')).rejects.toBeInstanceOf(ServiceUnavailableException);
     expect(prisma.transactionReceiptVerification.create).not.toHaveBeenCalled();
