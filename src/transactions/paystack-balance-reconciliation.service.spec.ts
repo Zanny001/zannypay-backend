@@ -28,6 +28,7 @@ describe('PaystackBalanceReconciliationService', () => {
           .mockResolvedValue([
             { id: 'txn-1', providerTransferId: '860703114' },
           ]),
+        updateMany: jest.fn().mockResolvedValue({ count: 1 }),
       },
       paystackBalanceLedgerEntry: {
         createMany: jest.fn().mockResolvedValue({ count: 2 }),
@@ -98,6 +99,31 @@ describe('PaystackBalanceReconciliationService', () => {
       2,
       'FND-old-2',
     );
+  });
+
+  it('backs off provider verification errors without failing or crediting pending funding', async () => {
+    process.env.PAYSTACK_FUNDING_RECONCILIATION_ENABLED = 'true';
+    prisma.transaction.findMany.mockResolvedValue([
+      { reference: 'FND-provider-timeout' },
+    ]);
+    transactions.reconcilePendingFunding.mockRejectedValue(
+      new Error('Paystack request timed out'),
+    );
+
+    await service.reconcilePendingFundingTransactions();
+
+    expect(prisma.transaction.updateMany).toHaveBeenCalledWith({
+      where: {
+        reference: 'FND-provider-timeout',
+        category: 'funding',
+        type: 'credit',
+        status: 'pending',
+      },
+      data: {
+        providerStatus: 'verification_error',
+        providerLastCheckedAt: expect.any(Date),
+      },
+    });
   });
 
   it('does not query funding references when the dedicated flag is disabled', async () => {
