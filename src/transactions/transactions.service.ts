@@ -679,18 +679,19 @@ export class TransactionsService {
       returnedAccountNumber !== account
     ) {
       let errorCategory = 'provider_rejected';
-      if (returnedAccountNumber !== account) {
-        errorCategory = 'account_number_mismatch';
-      } else if (!accountName) {
-        errorCategory = 'account_name_missing';
-      } else if (response.status === 401 || response.status === 403) {
+      const providerMessage = String(payload?.message || '');
+      if (response.status === 401 || response.status === 403) {
         errorCategory = 'provider_auth_or_permission';
       } else if (response.status === 429 || response.status >= 500) {
         errorCategory = 'provider_unavailable';
-      } else if (/bank code|unsupported bank|invalid bank/i.test(String(payload?.message || ''))) {
+      } else if (/bank code|unsupported bank|invalid bank/i.test(providerMessage)) {
         errorCategory = 'bank_code_rejected';
-      } else if (/account|recipient/i.test(String(payload?.message || ''))) {
+      } else if (/account|recipient/i.test(providerMessage)) {
         errorCategory = 'account_not_resolved';
+      } else if (returnedAccountNumber !== account) {
+        errorCategory = 'account_number_mismatch';
+      } else if (!accountName) {
+        errorCategory = 'account_name_missing';
       }
 
       // Keep diagnostics useful without recording account numbers, bank codes,
