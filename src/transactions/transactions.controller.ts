@@ -26,14 +26,16 @@ import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { Throttle } from '@nestjs/throttler';
 import { ReceiptVerificationService } from './receipt-verification.service';
 
+const RECEIPT_HTML_ESCAPE: Record<string, string> = {
+  '&': '&amp;',
+  '<': '&lt;',
+  '>': '&gt;',
+  '"': '&quot;',
+  "'": '&#39;',
+};
+
 const escapeReceiptHtml = (value: unknown) =>
-  String(value ?? '').replace(/[&<>"']/g, (char) => ({
-    '&': '&amp;',
-    '<': '&lt;',
-    '>': '&gt;',
-    '"': '&quot;',
-    "'": '&#39;',
-  })[char]);
+  String(value ?? '').replace(/[&<>"']/g, (char) => RECEIPT_HTML_ESCAPE[char] || char);
 
 // Changed from 'transactions' to 'wallet' to match frontend WalletContext
 @Controller('wallet')
