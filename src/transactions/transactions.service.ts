@@ -678,6 +678,35 @@ export class TransactionsService {
       !accountName ||
       returnedAccountNumber !== account
     ) {
+      let errorCategory = 'provider_rejected';
+      const providerMessage = String(payload?.message || '');
+      if (response.status === 401 || response.status === 403) {
+        errorCategory = 'provider_auth_or_permission';
+      } else if (response.status === 429 || response.status >= 500) {
+        errorCategory = 'provider_unavailable';
+      } else if (/bank code|unsupported bank|invalid bank/i.test(providerMessage)) {
+        errorCategory = 'bank_code_rejected';
+      } else if (/account|recipient/i.test(providerMessage)) {
+        errorCategory = 'account_not_resolved';
+      } else if (returnedAccountNumber !== account) {
+        errorCategory = 'account_number_mismatch';
+      } else if (!accountName) {
+        errorCategory = 'account_name_missing';
+      }
+
+      // Keep diagnostics useful without recording account numbers, bank codes,
+      // recipient names, credentials, or the raw provider response.
+      console.warn(
+        JSON.stringify({
+          event: 'paystack_bank_account_resolution_rejected',
+          provider: 'paystack',
+          httpStatus: response.status,
+          providerStatus: payload?.status === true,
+          errorCategory,
+          accountNamePresent: Boolean(accountName),
+          accountNumberMatched: returnedAccountNumber === account,
+        }),
+      );
       throw new BadRequestException(
         payload?.message ||
           'We could not verify this account at the selected bank.',
