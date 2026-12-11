@@ -1387,7 +1387,12 @@ export class TransactionsService {
 
   async handlePaystackWebhook(
     reference: string,
-    providerData: { amount: number; currency: string },
+    providerData: {
+      amount: number;
+      currency: string;
+      providerTransactionId?: string | number;
+      providerStatus?: string;
+    },
   ) {
     const result = await this.completeFundingTransaction(
       reference,
