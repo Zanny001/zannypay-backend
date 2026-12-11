@@ -1360,6 +1360,13 @@ export class TransactionsService {
     }
     const data = payload.data;
     if (data.reference !== reference) {
+      await this.prisma.transaction.updateMany({
+        where: { id: local.id, status: 'pending' },
+        data: {
+          providerStatus: 'reference_mismatch',
+          providerLastCheckedAt: new Date(),
+        },
+      });
       return { success: false, status: 'provider_reference_mismatch' };
     }
 
