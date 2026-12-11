@@ -528,7 +528,7 @@ describe('PaystackTransfersService', () => {
       } as any);
 
       expect(result).toMatchObject({ status: 'pending' });
-      expect(cachedName).toHaveBeenCalledWith('0123456789', '058');
+      expect(cachedName).not.toHaveBeenCalled();
       expect(fetchMock).toHaveBeenCalledTimes(3);
       expect(fetchMock.mock.calls[0][0]).toContain('/bank/resolve?');
       expect(fetchMock.mock.calls[1][0]).toContain('/transferrecipient');
