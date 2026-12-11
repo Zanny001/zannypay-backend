@@ -704,13 +704,29 @@ export class AdminService {
         where: { id: transactionId },
       });
       if (!original) throw new NotFoundException('Transaction not found.');
-      if (original.status === 'reversed')
-        throw new BadRequestException(
-          'This transaction has already been reversed.',
-        );
       if (original.category === 'external_bank_transfer') {
         throw new BadRequestException(
           'External bank payouts can only be reversed after Paystack confirms a failed or reversed provider status. Use the provider verification flow; manual admin reversal is disabled.',
+        );
+      }
+      if (original.status !== 'completed') {
+        throw new BadRequestException(
+          'Only completed transactions can be reversed. Pending, failed and already reversed transactions cannot be adjusted.',
+        );
+      }
+
+      // Claim the completed transaction before touching the wallet. The
+      // conditional update is the concurrency guard: if another admin
+      // reversal wins first, this request updates zero rows and aborts.
+      // Because this runs inside the same DB transaction, any later failure
+      // rolls the claim back together with the wallet and ledger writes.
+      const claimed = await tx.transaction.updateMany({
+        where: { id: transactionId, status: 'completed' },
+        data: { status: 'reversed', reversalReason: reason },
+      });
+      if (claimed.count !== 1) {
+        throw new ConflictException(
+          'This transaction is no longer eligible for reversal. Refresh the transaction and review its current status.',
         );
       }
 
@@ -752,11 +768,6 @@ export class AdminService {
           LedgerAccountType.SYSTEM_ADMIN_ADJUSTMENT,
           tx,
         );
-
-      await tx.transaction.update({
-        where: { id: transactionId },
-        data: { status: 'reversed', reversalReason: reason },
-      });
 
       const reversal = await tx.transaction.create({
         data: {
