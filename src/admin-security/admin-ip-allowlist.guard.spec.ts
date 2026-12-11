@@ -64,16 +64,16 @@ describe('AdminIpAllowlistGuard', () => {
   });
 
   it('fails closed when enforcement is on but no entries exist', async () => {
-    await expect(
-      guard.canActivate(contextFor('203.0.113.10')),
-    ).rejects.toThrow(ForbiddenException);
+    await expect(guard.canActivate(contextFor('203.0.113.10'))).rejects.toThrow(
+      ForbiddenException,
+    );
   });
 
   it('blocks an IP outside the configured allowlist', async () => {
     process.env.ADMIN_IP_ALLOWLIST = '198.51.100.10';
 
-    await expect(
-      guard.canActivate(contextFor('203.0.113.10')),
-    ).rejects.toThrow(ForbiddenException);
+    await expect(guard.canActivate(contextFor('203.0.113.10'))).rejects.toThrow(
+      ForbiddenException,
+    );
   });
 });
