@@ -29,7 +29,7 @@ type PaystackTransferStatus =
   | 'rejected';
 
 const PAYSTACK_STARTER_BUSINESS_PAYOUT_MESSAGE =
-  'Your Paystack business account is on the Starter plan, which does not permit third-party bank payouts. Upgrade the Paystack business account with Paystack and complete any required verification. ZannyPay cannot override this provider restriction. No wallet funds were reserved for this rejected attempt, so no refund is due. Check your transaction history and wallet balance before trying again.';
+  'Your Paystack business account is on the Starter plan, which does not permit third-party bank payouts. Upgrade the Paystack business account with Paystack and complete any required verification. ZannyPay cannot override this provider restriction. Check your transaction history and wallet balance before trying again.';
 
 function getPaystackPayoutEligibilityMessage(providerMessage: unknown) {
   const message =
@@ -143,6 +143,47 @@ export class PaystackTransfersService {
       );
     }
     return { response, payload };
+  }
+
+  private async recordInitiationRejection(
+    transactionId: string,
+    httpStatus: number,
+    providerMessage: string,
+    transferCodePresent: boolean,
+  ) {
+    // Persist only an allowlisted diagnostic classification. Never store the
+    // provider response body, account details, credentials, or OTP material.
+    const errorCategory =
+      /starter business/i.test(providerMessage) &&
+      /third[ -]?party payouts?/i.test(providerMessage)
+        ? 'starter_business_restriction'
+        : 'provider_rejected';
+
+    try {
+      await this.prisma.auditLog.create({
+        data: {
+          actorType: 'SYSTEM',
+          action: 'PAYSTACK_TRANSFER_INITIATION_REJECTED',
+          targetType: 'Transaction',
+          targetId: transactionId,
+          metadata: {
+            provider: 'paystack',
+            outcome: 'synchronous_rejection',
+            httpStatus,
+            errorCategory,
+            transferCodePresent,
+          },
+        },
+      });
+    } catch (error) {
+      // Diagnostics must never prevent a definitive rejection from being
+      // settled/refunded or change the customer-visible transfer outcome.
+      console.error(
+        '[PaystackTransfer] Failed to record initiation rejection:',
+        transactionId,
+        error,
+      );
+    }
   }
 
   private async settle(
@@ -698,20 +739,26 @@ export class PaystackTransfersService {
             'Paystack is still confirming this transfer. Do not submit it again.',
         };
       }
-      // A definitive provider-side validation/funding rejection is safe to refund.
-      // This is a definitive synchronous Paystack validation rejection
-      // (not a webhook/verification result), so refund against the exact
-      // locally-created amount and NGN currency.
-      await this.settle(reference, 'failed', {
-        amount: amountInKobo,
-        currency: 'NGN',
-        // The transfer instruction was synchronously rejected before Paystack
-        // accepted a transfer, so no transfer-processing fee was incurred.
-        fee_charged: 0,
-      });
+      // A definitive provider-side rejection is logged with an allowlisted
+      // classification before the local reservation is refunded. This is a
+      // synchronous response (not an ambiguous timeout/5xx/429).
       const providerMessage = String(initiated.payload?.message || '');
       const eligibilityMessage =
         getPaystackPayoutEligibilityMessage(providerMessage);
+      await this.recordInitiationRejection(
+        txn.id,
+        initiated.response.status,
+        providerMessage,
+        Boolean(initiated.payload?.data?.transfer_code),
+      );
+      // Refund against the exact locally-created amount and NGN currency.
+      // No provider transfer was accepted, so no transfer-processing fee
+      // was incurred.
+      await this.settle(reference, 'failed', {
+        amount: amountInKobo,
+        currency: 'NGN',
+        fee_charged: 0,
+      });
       if (eligibilityMessage) {
         throw new ForbiddenException(eligibilityMessage);
       }

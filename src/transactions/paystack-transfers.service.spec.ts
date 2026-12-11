@@ -24,6 +24,7 @@ describe('PaystackTransfersService', () => {
     clearPaystackRecipientCacheForTests();
     jest.mocked(bcrypt.compare).mockReset();
     prisma = {
+      auditLog: { create: jest.fn().mockResolvedValue({ id: 'audit-1' }) },
       $transaction: jest.fn(async (callback) =>
         callback({
           transaction: {
@@ -335,13 +336,119 @@ describe('PaystackTransfersService', () => {
       expect(error.message).toContain(
         'Your Paystack business account is on the Starter plan',
       );
-      expect(error.message).toContain(
-        'No wallet funds were reserved for this rejected attempt',
-      );
+      expect(error.message).not.toContain('No wallet funds were reserved');
       expect(tx.wallet.updateMany).not.toHaveBeenCalled();
       expect(tx.transaction.create).not.toHaveBeenCalled();
       expect(prisma.$transaction).not.toHaveBeenCalled();
       expect(fetchMock).toHaveBeenCalledTimes(2);
+    } finally {
+      global.fetch = originalFetch;
+    }
+  });
+
+  it('records a redacted provider rejection and refunds a reserved transfer without changing OTP handling', async () => {
+    process.env.PAYSTACK_TRANSFERS_ENABLED = 'true';
+    process.env.PAYSTACK_SECRET_KEY = 'sk_test_only';
+
+    const sender = {
+      pin: 'verified-pin-hash',
+      isFrozen: false,
+      wallet: { balance: 5000 },
+    };
+    const transaction = {
+      id: 'txn-provider-rejected',
+      userId: 'user-1',
+      category: 'external_bank_transfer',
+      type: 'debit',
+      status: 'pending',
+      amount: 1000,
+    };
+    const tx = {
+      user: { findUnique: jest.fn().mockResolvedValue(sender) },
+      wallet: {
+        updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+        update: jest.fn(),
+      },
+      transaction: {
+        create: jest.fn().mockResolvedValue(transaction),
+        findUnique: jest.fn().mockResolvedValue(transaction),
+        updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+      },
+    };
+    prisma.user = { findUnique: jest.fn().mockResolvedValue(sender) };
+    prisma.transaction = { findUnique: jest.fn().mockResolvedValue(null) };
+    prisma.$transaction.mockImplementation(async (callback) => callback(tx));
+    jest.mocked(bcrypt.compare).mockResolvedValue(true);
+
+    const originalFetch = global.fetch;
+    const fetchMock = jest
+      .fn()
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => ({
+          status: true,
+          data: {
+            account_name: 'Test Recipient',
+            account_number: '0123456789',
+          },
+        }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => ({
+          status: true,
+          data: { recipient_code: 'RCP_test' },
+        }),
+      })
+      .mockResolvedValueOnce({
+        ok: false,
+        status: 400,
+        json: async () => ({
+          status: false,
+          message: 'Paystack rejected this transfer instruction',
+          data: { sensitive: 'must-not-be-logged' },
+        }),
+      });
+    global.fetch = fetchMock as any;
+
+    try {
+      await expect(
+        service.transfer('user-1', {
+          recipientAccount: '0123456789',
+          bank: 'Test Bank',
+          bankCode: '058',
+          amount: 1000,
+          pin: '1234',
+          idempotencyKey: 'provider-rejection-key-123',
+        } as any),
+      ).rejects.toThrow('Paystack rejected this transfer instruction');
+
+      expect(prisma.auditLog.create).toHaveBeenCalledWith({
+        data: {
+          actorType: 'SYSTEM',
+          action: 'PAYSTACK_TRANSFER_INITIATION_REJECTED',
+          targetType: 'Transaction',
+          targetId: 'txn-provider-rejected',
+          metadata: {
+            provider: 'paystack',
+            outcome: 'synchronous_rejection',
+            httpStatus: 400,
+            errorCategory: 'provider_rejected',
+            transferCodePresent: false,
+          },
+        },
+      });
+      expect(tx.wallet.updateMany).toHaveBeenCalledTimes(1);
+      expect(tx.wallet.update).toHaveBeenCalledWith({
+        where: { userId: 'user-1' },
+        data: { balance: { increment: 1000 } },
+      });
+      expect(ledger.reverseJournal).toHaveBeenCalledTimes(1);
+      expect(JSON.stringify(prisma.auditLog.create.mock.calls)).not.toContain(
+        'must-not-be-logged',
+      );
     } finally {
       global.fetch = originalFetch;
     }
