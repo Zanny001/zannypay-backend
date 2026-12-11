@@ -1213,6 +1213,13 @@ export class TransactionsService {
         return { success: false, status: 'provider_amount_mismatch' as const };
       }
 
+      if (
+        providerData?.providerStatus &&
+        providerData.providerStatus !== 'success'
+      ) {
+        return { success: false, status: 'provider_not_success' as const };
+      }
+
       // Compare-and-set prevents a webhook and a browser verification call
       // from both crediting the same pending funding transaction.
       const claimed = await tx.transaction.updateMany({
