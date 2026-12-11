@@ -34,10 +34,11 @@ export class PaystackBalanceReconciliationService {
   // failed or changes a wallet balance.
   @Cron('0 */15 * * * *')
   async reconcilePendingFundingTransactions() {
+    const paystackSecret = process.env.PAYSTACK_SECRET_KEY;
     if (
       !shouldRunScheduledJobs() ||
       process.env.PAYSTACK_FUNDING_RECONCILIATION_ENABLED !== 'true' ||
-      !process.env.PAYSTACK_SECRET_KEY
+      !paystackSecret?.startsWith('sk_live_')
     ) {
       return;
     }
