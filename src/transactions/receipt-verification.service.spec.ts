@@ -38,7 +38,7 @@ describe('ReceiptVerificationService', () => {
 
     const result = await service.issue('user-1', 'txn-1');
     const createArgs = prisma.transactionReceiptVerification.create.mock.calls[0][0];
-    const token = result.verificationUrl.split('/').pop();
+    const token = result.verificationUrl.split('#').pop();
 
     expect(result.id).toBe('verification-1');
     expect(token).toMatch(/^[A-Za-z0-9_-]{43}$/);
