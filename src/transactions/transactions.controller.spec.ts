@@ -164,7 +164,10 @@ describe('TransactionsController', () => {
     expect(html).toContain('window.history.replaceState');
     expect(html).toContain("fetch(window.location.pathname + '/verify'");
     expect(response.set).toHaveBeenCalledWith(
-      expect.objectContaining({ 'Cache-Control': 'no-store, max-age=0' }),
+      expect.objectContaining({
+        'Cache-Control': 'no-store, max-age=0',
+        'Content-Security-Policy': "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; form-action 'none'",
+      }),
     );
   });
 
