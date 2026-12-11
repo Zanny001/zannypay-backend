@@ -1,4 +1,10 @@
-import { Controller, Get, ServiceUnavailableException } from '@nestjs/common';
+import {
+  Controller,
+  Get,
+  ServiceUnavailableException,
+  Version,
+  VERSION_NEUTRAL,
+} from '@nestjs/common';
 import { SkipThrottle } from '@nestjs/throttler';
 import { AppService } from './app.service';
 import { PrismaService } from './prisma/prisma.service';
@@ -10,6 +16,9 @@ export class AppController {
     private readonly prisma: PrismaService,
   ) {}
 
+  // Keep the root response outside URI versioning so platform probes that
+  // request / (including HEAD requests) do not become unmatched API faults.
+  @Version(VERSION_NEUTRAL)
   @Get()
   getHello(): string {
     return this.appService.getHello();
