@@ -4,6 +4,7 @@ import { TransactionsService } from './transactions.service';
 import { VtpassClient } from './vtpass.client';
 import { VtpassPaymentsService } from './vtpass-payments.service';
 import { PaystackTransfersService } from './paystack-transfers.service';
+import { ReceiptVerificationService } from './receipt-verification.service';
 
 describe('TransactionsController', () => {
   let controller: TransactionsController;
@@ -32,6 +33,10 @@ describe('TransactionsController', () => {
         {
           provide: PaystackTransfersService,
           useValue: paystackTransfersMock,
+        },
+        {
+          provide: ReceiptVerificationService,
+          useValue: { issue: jest.fn(), verify: jest.fn(), revoke: jest.fn() },
         },
       ],
     }).compile();
