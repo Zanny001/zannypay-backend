@@ -75,6 +75,7 @@ export class ReceiptVerificationService {
     });
     if (!transaction) throw new NotFoundException('Transaction not found.');
 
+    const baseUrl = this.getVerificationBaseUrl();
     const token = randomBytes(32).toString('base64url');
     const expiresAt = new Date(
       Date.now() + TOKEN_TTL_DAYS * 24 * 60 * 60 * 1000,
@@ -90,7 +91,7 @@ export class ReceiptVerificationService {
     });
 
     const verificationUrl =
-      `${this.getVerificationBaseUrl()}/wallet/receipt-verifications/${token}`;
+      `${baseUrl}/wallet/receipt-verifications/${token}`;
 
     return {
       id: record.id,
