@@ -201,8 +201,21 @@ describe('PaystackBalanceReconciliationService', () => {
     await service.reconcileRecentBalanceLedger();
 
     expect(prisma.transaction.findMany).toHaveBeenCalledWith({
-      where: { providerTransferId: { in: ['860703114'] } },
-      select: { id: true, providerTransferId: true },
+      where: {
+        OR: [
+          { providerTransferId: { in: ['860703114'] } },
+          {
+            providerTransactionId: { in: ['1073891448'] },
+            category: 'funding',
+            type: 'credit',
+          },
+        ],
+      },
+      select: {
+        id: true,
+        providerTransferId: true,
+        providerTransactionId: true,
+      },
     });
     const rows =
       prisma.paystackBalanceLedgerEntry.createMany.mock.calls[0][0].data;
@@ -262,6 +275,71 @@ describe('PaystackBalanceReconciliationService', () => {
       data: {
         matchedTransactionId: 'txn-1',
         reconciliationStatus: 'matched_transfer_fee',
+      },
+    });
+  });
+
+  it('matches Paystack wallet-top-up ledger rows to verified local funding transactions', async () => {
+    global.fetch = jest.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        status: true,
+        data: [
+          {
+            id: 149411617,
+            currency: 'NGN',
+            difference: 1000000,
+            balance: 2078228468,
+            reason: 'Wallet top-up',
+            model_responsible: 'Transaction',
+            model_row: 6837735014,
+            createdAt: '2026-12-07T13:35:36.000Z',
+          },
+        ],
+        meta: { page: 1, pageCount: 1, perPage: 100, total: 1, skipped: 0 },
+      }),
+    } as any);
+    prisma.transaction.findMany.mockResolvedValue([
+      {
+        id: 'funding-1',
+        providerTransferId: null,
+        providerTransactionId: '6837735014',
+      },
+    ]);
+
+    await service.reconcileRecentBalanceLedger();
+
+    expect(prisma.transaction.findMany).toHaveBeenCalledWith({
+      where: {
+        OR: [
+          {
+            providerTransactionId: { in: ['6837735014'] },
+            category: 'funding',
+            type: 'credit',
+          },
+        ],
+      },
+      select: {
+        id: true,
+        providerTransferId: true,
+        providerTransactionId: true,
+      },
+    });
+    const rows =
+      prisma.paystackBalanceLedgerEntry.createMany.mock.calls[0][0].data;
+    expect(rows[0]).toEqual(
+      expect.objectContaining({
+        providerEntryId: '149411617',
+        modelRow: '6837735014',
+        matchedTransactionId: 'funding-1',
+        reconciliationStatus: 'matched_funding',
+      }),
+    );
+    expect(prisma.paystackBalanceLedgerEntry.updateMany).toHaveBeenCalledWith({
+      where: { providerEntryId: '149411617' },
+      data: {
+        matchedTransactionId: 'funding-1',
+        reconciliationStatus: 'matched_funding',
       },
     });
   });
