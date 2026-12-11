@@ -1170,7 +1170,12 @@ export class TransactionsService {
   // no-op thanks to the status check, so a payment is never credited twice.
   private async completeFundingTransaction(
     reference: string,
-    providerData?: { amount: number; currency: string },
+    providerData?: {
+      amount: number;
+      currency: string;
+      providerTransactionId?: string | number;
+      providerStatus?: string;
+    },
   ) {
     const result = await this.prisma.$transaction(async (tx) => {
       const transaction = await tx.transaction.findUnique({
@@ -1217,7 +1222,15 @@ export class TransactionsService {
           type: 'credit',
           status: 'pending',
         },
-        data: { status: 'completed' },
+        data: {
+          status: 'completed',
+          providerStatus: providerData?.providerStatus || 'success',
+          providerTransactionId:
+            providerData?.providerTransactionId != null
+              ? String(providerData.providerTransactionId)
+              : undefined,
+          providerLastCheckedAt: providerData ? new Date() : undefined,
+        },
       });
       if (claimed.count !== 1) {
         const current = await tx.transaction.findUnique({
@@ -1301,6 +1314,77 @@ export class TransactionsService {
     };
   }
 
+  // Scheduled reconciliation calls Paystack's authenticated verification
+  // endpoint for an existing local funding reference. It never discovers
+  // customers from balance-ledger rows and never creates a funding record.
+  // Only a provider-confirmed success with an exact reference, amount and
+  // currency can reach the same atomic wallet-credit path used by webhooks.
+  async reconcilePendingFunding(reference: string) {
+    const local = await this.prisma.transaction.findUnique({
+      where: { reference },
+      select: { id: true, category: true, type: true, status: true },
+    });
+    if (
+      !local ||
+      local.category !== 'funding' ||
+      local.type !== 'credit' ||
+      local.status !== 'pending'
+    ) {
+      return { success: false, status: 'not_pending' };
+    }
+
+    const secret = process.env.PAYSTACK_SECRET_KEY;
+    if (!secret) {
+      throw new ServiceUnavailableException(
+        'Paystack verification is not configured.',
+      );
+    }
+
+    const response = await fetch(
+      `https://api.paystack.co/transaction/verify/${encodeURIComponent(reference)}`,
+      {
+        headers: { Authorization: `Bearer ${secret}` },
+        signal: AbortSignal.timeout(15000),
+      },
+    );
+    const payload = await response.json();
+    if (!response.ok || !payload?.status || !payload.data) {
+      throw new Error('Paystack funding verification returned an invalid response.');
+    }
+    const data = payload.data;
+    if (data.reference !== reference) {
+      return { success: false, status: 'provider_reference_mismatch' };
+    }
+
+    const providerStatus =
+      typeof data.status === 'string' ? data.status : 'unknown';
+    const providerTransactionId =
+      typeof data.id === 'string' || typeof data.id === 'number'
+        ? String(data.id)
+        : undefined;
+
+    if (providerStatus !== 'success') {
+      await this.prisma.transaction.updateMany({
+        where: { id: local.id, status: 'pending' },
+        data: {
+          providerStatus,
+          providerTransactionId,
+          providerLastCheckedAt: new Date(),
+        },
+      });
+      // A non-success response is retained for investigation. This worker
+      // deliberately does not fail the local instruction or move money.
+      return { success: false, status: providerStatus };
+    }
+
+    return this.completeFundingTransaction(reference, {
+      amount: data.amount,
+      currency: data.currency,
+      providerTransactionId,
+      providerStatus,
+    });
+  }
+
   async handlePaystackWebhook(
     reference: string,
     providerData: { amount: number; currency: string },
@@ -1364,6 +1448,8 @@ export class TransactionsService {
         const result = await this.completeFundingTransaction(reference, {
           amount: verifyData.data.amount,
           currency: verifyData.data.currency,
+          providerTransactionId: verifyData.data.id,
+          providerStatus: verifyData.data.status,
         });
         return { success: result.success, status: result.status };
       }
@@ -1371,7 +1457,23 @@ export class TransactionsService {
       // Paystack hasn't confirmed success yet (still processing, or the
       // user actually abandoned/failed the checkout) — report the real
       // state back rather than pretending it worked.
-      return { success: false, status: verifyData.data?.status || 'pending' };
+      const providerStatus =
+        typeof verifyData.data?.status === 'string'
+          ? verifyData.data.status
+          : 'pending';
+      await this.prisma.transaction.updateMany({
+        where: { id: localTxn.id, status: 'pending' },
+        data: {
+          providerStatus,
+          providerTransactionId:
+            typeof verifyData.data?.id === 'string' ||
+            typeof verifyData.data?.id === 'number'
+              ? String(verifyData.data.id)
+              : undefined,
+          providerLastCheckedAt: new Date(),
+        },
+      });
+      return { success: false, status: providerStatus };
     } catch {
       return {
         success: false,
