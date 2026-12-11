@@ -288,6 +288,46 @@ describe('TransactionsService', () => {
     fetchSpy.mockRestore();
   });
 
+  it('logs redacted diagnostics when Paystack rejects bank account resolution', async () => {
+    const originalSecret = process.env.PAYSTACK_SECRET_KEY;
+    process.env.PAYSTACK_SECRET_KEY = 'sk_test_unit_test_only';
+    const warnSpy = jest.spyOn(console, 'warn').mockImplementation();
+    const fetchSpy = jest.spyOn(globalThis, 'fetch').mockResolvedValue({
+      ok: false,
+      status: 400,
+      json: async () => ({
+        status: false,
+        message: 'Could not resolve account',
+        data: null,
+      }),
+    } as Response);
+
+    try {
+      await expect(
+        service.resolvePaystackBankAccount('0123456789', '057'),
+      ).rejects.toBeInstanceOf(BadRequestException);
+
+      expect(warnSpy).toHaveBeenCalledTimes(1);
+      const diagnostic = JSON.parse(String(warnSpy.mock.calls[0][0]));
+      expect(diagnostic).toEqual({
+        event: 'paystack_bank_account_resolution_rejected',
+        provider: 'paystack',
+        httpStatus: 400,
+        providerStatus: false,
+        errorCategory: 'account_not_resolved',
+        accountNamePresent: false,
+        accountNumberMatched: true,
+      });
+      expect(JSON.stringify(diagnostic)).not.toContain('0123456789');
+      expect(JSON.stringify(diagnostic)).not.toContain('057');
+    } finally {
+      fetchSpy.mockRestore();
+      warnSpy.mockRestore();
+      if (originalSecret === undefined) delete process.env.PAYSTACK_SECRET_KEY;
+      else process.env.PAYSTACK_SECRET_KEY = originalSecret;
+    }
+  });
+
   it('rejects an empty or whitespace-only Paystack account name', async () => {
     const originalSecret = process.env.PAYSTACK_SECRET_KEY;
     process.env.PAYSTACK_SECRET_KEY = 'sk_test_unit_test_only';
