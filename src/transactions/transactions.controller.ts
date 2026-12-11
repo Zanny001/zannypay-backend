@@ -3,7 +3,6 @@ import {
   Get,
   Post,
   Delete,
-  NotFoundException,
   Body,
   Param,
   Req,
@@ -36,6 +35,8 @@ const RECEIPT_HTML_ESCAPE: Record<string, string> = {
 
 const escapeReceiptHtml = (value: string | number) =>
   String(value ?? '').replace(/[&<>"']/g, (char) => RECEIPT_HTML_ESCAPE[char] || char);
+
+const RECEIPT_VERIFICATION_PAGE = "<!doctype html>\n<html lang=\"en\">\n<head>\n  <meta charset=\"utf-8\">\n  <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n  <meta name=\"robots\" content=\"noindex,nofollow\">\n  <meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; form-action 'none'\">\n  <title>ZannyPay receipt verification</title>\n  <style>\n    * { box-sizing: border-box; }\n    body { margin: 0; min-height: 100vh; background: #06194A; color: #F4F9FF; font-family: Arial, sans-serif; display: flex; align-items: center; justify-content: center; padding: 24px; }\n    main { width: 100%; max-width: 440px; background: #0B1D33; border: 1px solid #1B3B57; border-radius: 24px; padding: 28px; }\n    .brand { display: flex; align-items: center; gap: 12px; margin-bottom: 28px; }\n    .mark { width: 42px; height: 42px; border-radius: 13px; background: #22B8E6; color: #06194A; display: grid; place-items: center; font-size: 23px; font-weight: 900; }\n    .brand-name { font-size: 17px; font-weight: 800; }\n    .eyebrow { font-size: 9px; letter-spacing: 2px; color: #8FB8D8; margin-top: 4px; }\n    .summary { border: 1px solid #22B8E6; border-radius: 20px; padding: 20px; text-align: center; }\n    .summary-label { font-size: 11px; color: #B8D9F5; }\n    .amount { font-size: 30px; font-weight: 900; margin-top: 10px; }\n    .status { display: inline-block; margin-top: 14px; padding: 7px 14px; border-radius: 20px; font-size: 12px; font-weight: 800; background: #22B8E622; color: #22B8E6; }\n    .row { display: flex; justify-content: space-between; gap: 14px; padding: 13px 0; border-bottom: 1px solid #1B3B57; }\n    .row:last-child { border: 0; }\n    .label { color: #9AAEC4; font-size: 12px; }\n    .value { font-size: 12px; font-weight: 700; text-align: right; overflow-wrap: anywhere; }\n    .disclaimer { color: #8FB8D8; font-size: 11px; line-height: 1.6; text-align: center; margin: 22px 0 0; }\n    .message { color: #B8D9F5; font-size: 13px; line-height: 1.6; text-align: center; margin: 20px 0 0; }\n    [hidden] { display: none !important; }\n  </style>\n</head>\n<body>\n  <main>\n    <div class=\"brand\"><div class=\"mark\">Z</div><div><div class=\"brand-name\">ZannyPay</div><div class=\"eyebrow\">SECURE RECEIPT CHECK</div></div></div>\n    <section id=\"receipt\" hidden>\n      <div class=\"summary\">\n        <div class=\"summary-label\">VERIFIED TRANSACTION</div>\n        <div id=\"amount\" class=\"amount\"></div>\n        <div id=\"status\" class=\"status\"></div>\n      </div>\n      <div style=\"padding-top:20px\">\n        <div class=\"row\"><span class=\"label\">Transaction type</span><strong id=\"type\" class=\"value\"></strong></div>\n        <div class=\"row\"><span class=\"label\">Reference</span><strong id=\"reference\" class=\"value\"></strong></div>\n        <div class=\"row\"><span class=\"label\">Transaction date</span><strong id=\"date\" class=\"value\"></strong></div>\n      </div>\n      <p class=\"disclaimer\">This page verifies the transaction status currently recorded by ZannyPay. It does not expose account numbers, payer identity or recipient contact details.</p>\n    </section>\n    <p id=\"message\" class=\"message\">Checking this receipt securely…</p>\n  </main>\n  <script>\n    (async function () {\n      const token = window.location.hash.slice(1);\n      window.history.replaceState(null, '', window.location.pathname);\n      const message = document.getElementById('message');\n      const receiptView = document.getElementById('receipt');\n      if (!/^[A-Za-z0-9_-]{43}$/.test(token)) {\n        message.textContent = 'This verification link is invalid, expired or revoked.';\n        return;\n      }\n      try {\n        const response = await fetch(window.location.pathname + '/verify', {\n          method: 'POST',\n          headers: { 'Content-Type': 'application/json' },\n          credentials: 'omit',\n          cache: 'no-store',\n          body: JSON.stringify({ token: token })\n        });\n        if (!response.ok) throw new Error('unavailable');\n        const receipt = await response.json();\n        const labels = { completed: 'Completed', pending: 'Pending', failed: 'Failed', reversed: 'Reversed', refunded: 'Refunded' };\n        const colors = { completed: '#22B8E6', pending: '#E6B85C', failed: '#E07878', reversed: '#E6B85C', refunded: '#22B8E6' };\n        const status = labels[receipt.status] || 'Pending';\n        document.getElementById('amount').textContent = new Intl.NumberFormat('en-NG', { style: 'currency', currency: 'NGN', minimumFractionDigits: 2 }).format(Number(receipt.amount));\n        document.getElementById('status').textContent = status;\n        document.getElementById('status').style.color = colors[receipt.status] || '#B8D9F5';\n        document.getElementById('status').style.backgroundColor = (colors[receipt.status] || '#B8D9F5') + '22';\n        document.getElementById('type').textContent = String(receipt.transactionType || 'ZannyPay transaction');\n        document.getElementById('reference').textContent = String(receipt.reference || '');\n        document.getElementById('date').textContent = new Date(receipt.createdAt).toLocaleString('en-NG', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Africa/Lagos' });\n        receiptView.hidden = false;\n        message.hidden = true;\n      } catch (_) {\n        message.textContent = 'This verification link is invalid, expired or revoked. Open the original receipt in ZannyPay to request a fresh code.';\n      }\n    })();\n  </script>\n</body>\n</html>";
 
 // Changed from 'transactions' to 'wallet' to match frontend WalletContext
 @Controller('wallet')
@@ -176,87 +177,27 @@ export class TransactionsController {
     return this.receiptVerification.revoke(userId, id);
   }
 
-  // Public scan target. The 256-bit opaque token is hashed at rest, expires,
-  // can be revoked by the owner, and resolves only a minimal receipt summary.
+  // Public scan page. The bearer token is carried only in the URL fragment,
+  // which browsers do not send to the server or include in HTTP referrers.
+  @Get('receipt-verifications')
+  async receiptVerificationPage(@Res() res: Response) {
+    return res
+      .set({
+        'Cache-Control': 'no-store, max-age=0',
+        'Referrer-Policy': 'no-referrer',
+        'X-Content-Type-Options': 'nosniff',
+        'X-Frame-Options': 'DENY',
+        'X-Robots-Tag': 'noindex, nofollow',
+      })
+      .status(200)
+      .type('html')
+      .send(RECEIPT_VERIFICATION_PAGE);
+  }
+
   @Throttle({ default: { limit: 10, ttl: 60000 } })
-  @Get('receipt-verifications/:token')
-  async verifyReceipt(@Param('token') token: string, @Res() res: Response) {
-    try {
-      const receipt = await this.receiptVerification.verify(token);
-      const labels: Record<string, string> = {
-        completed: 'Completed',
-        pending: 'Pending',
-        failed: 'Failed',
-        reversed: 'Reversed',
-        refunded: 'Refunded',
-      };
-      const colors: Record<string, string> = {
-        completed: '#22B8E6',
-        pending: '#E6B85C',
-        failed: '#E07878',
-        reversed: '#E6B85C',
-        refunded: '#22B8E6',
-      };
-      const amount = new Intl.NumberFormat('en-NG', {
-        style: 'currency',
-        currency: 'NGN',
-        minimumFractionDigits: 2,
-      }).format(receipt.amount);
-      const html = `<!doctype html>
-<html lang="en">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="robots" content="noindex,nofollow">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
-  <title>ZannyPay receipt verification</title>
-</head>
-<body style="margin:0;min-height:100vh;background:#06194A;color:#F4F9FF;font-family:Arial,sans-serif;display:flex;align-items:center;justify-content:center;padding:24px;box-sizing:border-box">
-  <main style="width:100%;max-width:440px;background:#0B1D33;border:1px solid #1B3B57;border-radius:24px;padding:28px;box-sizing:border-box">
-    <div style="display:flex;align-items:center;gap:12px;margin-bottom:28px">
-      <div style="width:42px;height:42px;border-radius:13px;background:#22B8E6;color:#06194A;display:flex;align-items:center;justify-content:center;font-size:23px;font-weight:900">Z</div>
-      <div><div style="font-size:17px;font-weight:800">ZannyPay</div><div style="font-size:9px;letter-spacing:2px;color:#8FB8D8;margin-top:4px">SECURE RECEIPT CHECK</div></div>
-    </div>
-    <div style="border:1px solid ${colors[receipt.status]};border-radius:20px;padding:20px;text-align:center">
-      <div style="font-size:11px;color:#B8D9F5">VERIFIED TRANSACTION</div>
-      <div style="font-size:30px;font-weight:900;margin-top:10px">${amount}</div>
-      <div style="display:inline-block;margin-top:14px;padding:7px 14px;border-radius:20px;background:${colors[receipt.status]}22;color:${colors[receipt.status]};font-size:12px;font-weight:800">${labels[receipt.status]}</div>
-    </div>
-    <div style="padding-top:20px">
-      <div style="display:flex;justify-content:space-between;gap:14px;padding:13px 0;border-bottom:1px solid #1B3B57"><span style="color:#9AAEC4;font-size:12px">Transaction type</span><strong style="font-size:12px;text-align:right">${escapeReceiptHtml(receipt.transactionType)}</strong></div>
-      <div style="display:flex;justify-content:space-between;gap:14px;padding:13px 0;border-bottom:1px solid #1B3B57"><span style="color:#9AAEC4;font-size:12px">Reference</span><strong style="font-size:12px;text-align:right;overflow-wrap:anywhere">${escapeReceiptHtml(receipt.reference)}</strong></div>
-      <div style="display:flex;justify-content:space-between;gap:14px;padding:13px 0"><span style="color:#9AAEC4;font-size:12px">Transaction date</span><strong style="font-size:12px;text-align:right">${new Date(receipt.createdAt).toLocaleString('en-NG', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Africa/Lagos' })}</strong></div>
-    </div>
-    <p style="color:#8FB8D8;font-size:11px;line-height:1.6;text-align:center;margin:22px 0 0">This page verifies the transaction status currently recorded by ZannyPay. It does not expose account numbers, payer identity or recipient contact details.</p>
-  </main>
-</body>
-</html>`;
-      return res
-        .set({
-          'Cache-Control': 'no-store, max-age=0',
-          'Referrer-Policy': 'no-referrer',
-          'X-Content-Type-Options': 'nosniff',
-          'X-Frame-Options': 'DENY',
-          'X-Robots-Tag': 'noindex, nofollow',
-        })
-        .status(200)
-        .type('html')
-        .send(html);
-    } catch (error) {
-      if (!(error instanceof NotFoundException)) throw error;
-      const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>Receipt unavailable</title></head><body style="margin:0;min-height:100vh;background:#06194A;color:#F4F9FF;font-family:Arial,sans-serif;display:grid;place-items:center;padding:24px;box-sizing:border-box"><main style="max-width:420px;background:#0B1D33;border:1px solid #1B3B57;border-radius:20px;padding:28px;text-align:center"><div style="color:#22B8E6;font-size:13px;font-weight:800;letter-spacing:1px">ZANNYPAY</div><h1 style="font-size:21px">Receipt link unavailable</h1><p style="color:#B8D9F5;font-size:13px;line-height:1.6">This verification link may have expired or been revoked. Open the original receipt in ZannyPay to request a fresh verification code.</p></main></body></html>`;
-      return res
-        .set({
-          'Cache-Control': 'no-store, max-age=0',
-          'Referrer-Policy': 'no-referrer',
-          'X-Content-Type-Options': 'nosniff',
-          'X-Frame-Options': 'DENY',
-          'X-Robots-Tag': 'noindex, nofollow',
-        })
-        .status(404)
-        .type('html')
-        .send(html);
-    }
+  @Post('receipt-verifications/verify')
+  async verifyReceiptToken(@Body('token') token: string) {
+    return this.receiptVerification.verify(token);
   }
 
   @UseGuards(JwtAuthGuard)
