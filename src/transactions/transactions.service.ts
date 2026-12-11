@@ -537,12 +537,16 @@ export class TransactionsService {
         .map((bank: any) => ({
           name: String(bank.name).trim(),
           code: String(bank.code).trim(),
-          ...(typeof bank.logo_url === 'string' && /^https:\/\//i.test(bank.logo_url)
+          ...(typeof bank.logo_url === 'string' &&
+          /^https:\/\//i.test(bank.logo_url)
             ? { logoUrl: bank.logo_url }
             : {}),
         }))
-        .filter((bank: { name: string; code: string }) => bank.name && bank.code);
-      if (!banks.length) throw new Error('Bank directory returned no active banks.');
+        .filter(
+          (bank: { name: string; code: string }) => bank.name && bank.code,
+        );
+      if (!banks.length)
+        throw new Error('Bank directory returned no active banks.');
 
       const refreshedAt = new Date().toISOString();
       this.bankDirectoryCache = {
@@ -572,7 +576,10 @@ export class TransactionsService {
 
   async getPaystackBankNetworkStatus() {
     const now = Date.now();
-    if (this.bankNetworkProbeCache && this.bankNetworkProbeCache.expiresAt > now) {
+    if (
+      this.bankNetworkProbeCache &&
+      this.bankNetworkProbeCache.expiresAt > now
+    ) {
       const { expiresAt: _expiresAt, ...cached } = this.bankNetworkProbeCache;
       return cached;
     }
@@ -605,9 +612,16 @@ export class TransactionsService {
         );
         const payload = await response.json();
         const latencyMs = Date.now() - startedAt;
-        const healthy = response.ok && payload?.status === true && Array.isArray(payload.data);
+        const healthy =
+          response.ok &&
+          payload?.status === true &&
+          Array.isArray(payload.data);
         result = {
-          status: healthy ? (latencyMs > 2000 ? 'degraded' : 'operational') : 'unavailable',
+          status: healthy
+            ? latencyMs > 2000
+              ? 'degraded'
+              : 'operational'
+            : 'unavailable',
           latencyMs,
           checkedAt,
           expiresAt: now + 30_000,

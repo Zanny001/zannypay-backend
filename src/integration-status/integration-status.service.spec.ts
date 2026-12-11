@@ -41,7 +41,8 @@ describe('IntegrationStatusService', () => {
   it('reports bank provider network unavailable when Paystack credentials are missing', async () => {
     const fetchSpy = jest.spyOn(globalThis, 'fetch');
     try {
-      const result = await new IntegrationStatusService().getBankNetworkStatus();
+      const result =
+        await new IntegrationStatusService().getBankNetworkStatus();
       expect(result.status).toBe('unavailable');
       expect(result.latencyMs).toBeNull();
       expect(fetchSpy).not.toHaveBeenCalled();

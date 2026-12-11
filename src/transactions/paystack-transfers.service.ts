@@ -469,9 +469,7 @@ export class PaystackTransfersService {
       const resolve = await this.paystack(
         `/bank/resolve?account_number=${encodeURIComponent(accountNumber)}&bank_code=${encodeURIComponent(bankCode)}`,
       );
-      resolvedName = String(
-        resolve.payload?.data?.account_name || '',
-      ).trim();
+      resolvedName = String(resolve.payload?.data?.account_name || '').trim();
       if (!resolve.response.ok || !resolve.payload?.status || !resolvedName) {
         throw new BadRequestException(
           resolve.payload?.message ||

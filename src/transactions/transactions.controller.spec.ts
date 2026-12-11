@@ -12,8 +12,15 @@ describe('TransactionsController', () => {
   let paystackTransfersMock: { transfer: jest.Mock; verify: jest.Mock };
 
   beforeEach(async () => {
-    transactionsServiceMock = { transferFunds: jest.fn().mockResolvedValue({ success: true, isInternal: true }) };
-    paystackTransfersMock = { transfer: jest.fn().mockResolvedValue({ success: true }), verify: jest.fn() };
+    transactionsServiceMock = {
+      transferFunds: jest
+        .fn()
+        .mockResolvedValue({ success: true, isInternal: true }),
+    };
+    paystackTransfersMock = {
+      transfer: jest.fn().mockResolvedValue({ success: true }),
+      verify: jest.fn(),
+    };
     const module: TestingModule = await Test.createTestingModule({
       controllers: [TransactionsController],
       providers: [
@@ -92,7 +99,6 @@ describe('TransactionsController', () => {
     }
   });
 
-
   it('keeps ZannyPay-to-ZannyPay transfers on the existing customer wallet service', async () => {
     const req = { user: { sub: 'sender-user-id' } };
     const dto = {
@@ -103,7 +109,10 @@ describe('TransactionsController', () => {
       idempotencyKey: 'internal-transfer-test',
     };
     await controller.transferFunds(req, dto);
-    expect(transactionsServiceMock.transferFunds).toHaveBeenCalledWith('sender-user-id', dto);
+    expect(transactionsServiceMock.transferFunds).toHaveBeenCalledWith(
+      'sender-user-id',
+      dto,
+    );
     expect(paystackTransfersMock.transfer).not.toHaveBeenCalled();
   });
 
@@ -118,7 +127,10 @@ describe('TransactionsController', () => {
       idempotencyKey: 'external-transfer-test',
     };
     await controller.transferFunds(req, dto);
-    expect(paystackTransfersMock.transfer).toHaveBeenCalledWith('sender-user-id', dto);
+    expect(paystackTransfersMock.transfer).toHaveBeenCalledWith(
+      'sender-user-id',
+      dto,
+    );
     expect(transactionsServiceMock.transferFunds).not.toHaveBeenCalled();
   });
 

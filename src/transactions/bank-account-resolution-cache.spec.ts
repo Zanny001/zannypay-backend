@@ -11,7 +11,9 @@ describe('bank account resolution cache', () => {
   it('reuses a verified name only for the exact account and bank code', () => {
     rememberVerifiedBankAccount('2123456789', '057', 'Ada Example');
 
-    expect(getRecentlyVerifiedBankAccount('2123456789', '057')).toBe('Ada Example');
+    expect(getRecentlyVerifiedBankAccount('2123456789', '057')).toBe(
+      'Ada Example',
+    );
     expect(getRecentlyVerifiedBankAccount('2123456789', '058')).toBeNull();
     expect(getRecentlyVerifiedBankAccount('1123456789', '057')).toBeNull();
   });
@@ -20,7 +22,9 @@ describe('bank account resolution cache', () => {
     jest.useFakeTimers();
     rememberVerifiedBankAccount('1123456789', '057', 'Ada Example');
 
-    expect(getRecentlyVerifiedBankAccount('1123456789', '057')).toBe('Ada Example');
+    expect(getRecentlyVerifiedBankAccount('1123456789', '057')).toBe(
+      'Ada Example',
+    );
     jest.advanceTimersByTime(60_001);
     expect(getRecentlyVerifiedBankAccount('1123456789', '057')).toBeNull();
   });

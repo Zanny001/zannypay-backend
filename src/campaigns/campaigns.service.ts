@@ -534,7 +534,9 @@ export class CampaignsService {
   async permanentlyDeleteArchivedCampaign(id: string) {
     const current = await this.requireCampaign(id);
     if (current.status !== CampaignStatus.ARCHIVED) {
-      throw new BadRequestException('Only archived campaigns can be permanently deleted. Archive the campaign first.');
+      throw new BadRequestException(
+        'Only archived campaigns can be permanently deleted. Archive the campaign first.',
+      );
     }
     await this.prisma.campaign.delete({ where: { id } });
     return { success: true, id };
