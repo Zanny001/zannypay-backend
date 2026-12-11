@@ -34,7 +34,7 @@ const RECEIPT_HTML_ESCAPE: Record<string, string> = {
   "'": '&#39;',
 };
 
-const escapeReceiptHtml = (value: unknown) =>
+const escapeReceiptHtml = (value: string | number) =>
   String(value ?? '').replace(/[&<>"']/g, (char) => RECEIPT_HTML_ESCAPE[char] || char);
 
 // Changed from 'transactions' to 'wallet' to match frontend WalletContext
