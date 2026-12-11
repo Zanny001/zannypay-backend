@@ -93,7 +93,7 @@ export class ReceiptVerificationService {
     });
 
     const verificationUrl =
-      `${baseUrl}/wallet/receipt-verifications/${token}`;
+      `${baseUrl}/wallet/receipt-verifications#${token}`;
 
     return {
       id: record.id,
