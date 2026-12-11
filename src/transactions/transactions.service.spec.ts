@@ -50,6 +50,100 @@ describe('TransactionsService', () => {
   it('should be defined', () => {
     expect(service).toBeDefined();
   });
+  it('records non-success Paystack verification without crediting or failing the funding intent', async () => {
+    const originalSecret = process.env.PAYSTACK_SECRET_KEY;
+    process.env.PAYSTACK_SECRET_KEY = 'sk_test_unit_test_only';
+    prismaMock.transaction = {
+      findUnique: jest.fn().mockResolvedValue({
+        id: 'funding-1',
+        category: 'funding',
+        type: 'credit',
+        status: 'pending',
+      }),
+      updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+    };
+    const fetchSpy = jest.spyOn(globalThis, 'fetch').mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        status: true,
+        data: {
+          id: 12345,
+          reference: 'FND-test-1',
+          status: 'pending',
+          amount: 250000,
+          currency: 'NGN',
+        },
+      }),
+    } as Response);
+
+    try {
+      const result = await service.reconcilePendingFunding('FND-test-1');
+
+      expect(result).toEqual({ success: false, status: 'pending' });
+      expect(prismaMock.transaction.updateMany).toHaveBeenCalledWith({
+        where: { id: 'funding-1', status: 'pending' },
+        data: {
+          providerStatus: 'pending',
+          providerTransactionId: '12345',
+          providerLastCheckedAt: expect.any(Date),
+        },
+      });
+      expect(prismaMock.$transaction).toBeUndefined();
+    } finally {
+      fetchSpy.mockRestore();
+      if (originalSecret === undefined) delete process.env.PAYSTACK_SECRET_KEY;
+      else process.env.PAYSTACK_SECRET_KEY = originalSecret;
+    }
+  });
+
+  it('does not update a funding intent when Paystack returns a different reference', async () => {
+    const originalSecret = process.env.PAYSTACK_SECRET_KEY;
+    process.env.PAYSTACK_SECRET_KEY = 'sk_test_unit_test_only';
+    prismaMock.transaction = {
+      findUnique: jest.fn().mockResolvedValue({
+        id: 'funding-2',
+        category: 'funding',
+        type: 'credit',
+        status: 'pending',
+      }),
+      updateMany: jest.fn(),
+    };
+    const fetchSpy = jest.spyOn(globalThis, 'fetch').mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        status: true,
+        data: {
+          id: 67890,
+          reference: 'some-other-reference',
+          status: 'success',
+          amount: 250000,
+          currency: 'NGN',
+        },
+      }),
+    } as Response);
+
+    try {
+      const result = await service.reconcilePendingFunding('FND-test-2');
+
+      expect(result).toEqual({
+        success: false,
+        status: 'provider_reference_mismatch',
+      });
+      expect(prismaMock.transaction.updateMany).toHaveBeenCalledWith({
+        where: { id: 'funding-2', status: 'pending' },
+        data: {
+          providerStatus: 'reference_mismatch',
+          providerLastCheckedAt: expect.any(Date),
+        },
+      });
+    } finally {
+      fetchSpy.mockRestore();
+      if (originalSecret === undefined) delete process.env.PAYSTACK_SECRET_KEY;
+      else process.env.PAYSTACK_SECRET_KEY = originalSecret;
+    }
+  });
+
+
   it('rejects bill payments before any database or wallet mutation without a biller adapter', async () => {
     await expect(service.payBill('user-1', {} as any)).rejects.toBeInstanceOf(
       ServiceUnavailableException,

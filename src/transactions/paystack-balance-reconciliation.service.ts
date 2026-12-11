@@ -2,6 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
 import { PrismaService } from '../prisma/prisma.service';
 import { shouldRunScheduledJobs } from '../common/scheduled-jobs.util';
+import { TransactionsService } from './transactions.service';
 
 type PaystackBalanceLedgerRow = {
   id: number;
@@ -21,7 +22,86 @@ export class PaystackBalanceReconciliationService {
     PaystackBalanceReconciliationService.name,
   );
 
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly transactions: TransactionsService,
+  ) {}
+
+  // Recheck old local funding intents against Paystack's authenticated
+  // transaction-verification endpoint. This is intentionally opt-in through
+  // its own flag, separate from balance-ledger importing. It never creates
+  // funding instructions and never marks a non-success provider response
+  // failed or changes a wallet balance.
+  @Cron('0 */15 * * * *')
+  async reconcilePendingFundingTransactions() {
+    if (
+      !shouldRunScheduledJobs() ||
+      process.env.PAYSTACK_FUNDING_RECONCILIATION_ENABLED !== 'true' ||
+      !process.env.PAYSTACK_SECRET_KEY
+    ) {
+      return;
+    }
+
+    const now = Date.now();
+    const createdBefore = new Date(now - 10 * 60 * 1000);
+    const checkedBefore = new Date(now - 60 * 60 * 1000);
+    const pending = await this.prisma.transaction.findMany({
+      where: {
+        category: 'funding',
+        type: 'credit',
+        status: 'pending',
+        createdAt: { lt: createdBefore },
+        OR: [
+          { providerLastCheckedAt: null },
+          { providerLastCheckedAt: { lt: checkedBefore } },
+        ],
+      },
+      select: { reference: true },
+      orderBy: { createdAt: 'asc' },
+      take: 50,
+    });
+
+    let checked = 0;
+    for (const transaction of pending) {
+      try {
+        await this.transactions.reconcilePendingFunding(transaction.reference);
+        checked += 1;
+      } catch (error) {
+        const message =
+          error instanceof Error ? error.message : 'Unknown verification error';
+        // Back off failed lookups for one hour so a provider outage cannot
+        // pin the first page of 50 pending references indefinitely.
+        try {
+          await this.prisma.transaction.updateMany({
+            where: {
+              reference: transaction.reference,
+              category: 'funding',
+              type: 'credit',
+              status: 'pending',
+            },
+            data: {
+              providerStatus: 'verification_error',
+              providerLastCheckedAt: new Date(),
+            },
+          });
+        } catch (recordError) {
+          const recordMessage =
+            recordError instanceof Error
+              ? recordError.message
+              : 'Unknown metadata update error';
+          this.logger.error(
+            `Could not record Paystack funding recheck failure for ${transaction.reference}: ${recordMessage}`,
+          );
+        }
+        this.logger.warn(
+          `Paystack funding recheck failed for ${transaction.reference}: ${message}`,
+        );
+      }
+    }
+    this.logger.log(
+      `Paystack pending-funding recheck complete: ${checked}/${pending.length} references checked.`,
+    );
+  }
 
   // Import-only reconciliation. It never creates ledger journals or changes
   // customer balances; unmatched provider deductions require finance review.

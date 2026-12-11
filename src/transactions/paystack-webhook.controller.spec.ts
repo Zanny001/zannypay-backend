@@ -63,7 +63,7 @@ describe('PaystackWebhookController', () => {
       },
       body: {
         event: 'charge.success',
-        data: { reference: 'FND-test', amount: 10000, currency: 'NGN' },
+        data: { id: 812345, reference: 'FND-test', amount: 10000, currency: 'NGN', status: 'success' },
       },
     };
 
@@ -71,7 +71,7 @@ describe('PaystackWebhookController', () => {
 
     expect(transactionsService.handlePaystackWebhook).toHaveBeenCalledWith(
       'FND-test',
-      { amount: 10000, currency: 'NGN' },
+      { amount: 10000, currency: 'NGN', providerTransactionId: 812345, providerStatus: 'success' },
     );
     expect(response.status).toHaveBeenCalledWith(200);
     expect(response.send).toHaveBeenCalledWith('Event Acknowledged');
@@ -195,7 +195,7 @@ describe('PaystackWebhookController', () => {
       },
       body: {
         event: 'charge.success',
-        data: { reference: 'FND-legacy', amount: 10000, currency: 'NGN' },
+        data: { id: 987654, reference: 'FND-legacy', amount: 10000, currency: 'NGN', status: 'success' },
       },
     };
 
@@ -203,7 +203,7 @@ describe('PaystackWebhookController', () => {
 
     expect(transactionsService.handlePaystackWebhook).toHaveBeenCalledWith(
       'FND-legacy',
-      { amount: 10000, currency: 'NGN' },
+      { amount: 10000, currency: 'NGN', providerTransactionId: 987654, providerStatus: 'success' },
     );
   });
 

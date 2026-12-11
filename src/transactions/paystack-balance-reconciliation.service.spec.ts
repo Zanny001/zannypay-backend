@@ -6,16 +6,21 @@ describe('PaystackBalanceReconciliationService', () => {
   const originalReconciliation =
     process.env.PAYSTACK_BALANCE_RECONCILIATION_ENABLED;
   const originalSecret = process.env.PAYSTACK_SECRET_KEY;
+  const originalFundingReconciliation =
+    process.env.PAYSTACK_FUNDING_RECONCILIATION_ENABLED;
   const originalScheduledJobs = process.env.ENABLE_DEV_SCHEDULED_JOBS;
   const originalFetch = global.fetch;
   let prisma: any;
   let service: PaystackBalanceReconciliationService;
+  let transactions: { reconcilePendingFunding: jest.Mock };
 
   beforeEach(() => {
     process.env.ENABLE_DEV_SCHEDULED_JOBS = 'true';
     process.env.PAYSTACK_TRANSFERS_ENABLED = 'true';
     process.env.PAYSTACK_BALANCE_RECONCILIATION_ENABLED = 'true';
     process.env.PAYSTACK_SECRET_KEY = 'sk_test_fixture';
+    process.env.PAYSTACK_FUNDING_RECONCILIATION_ENABLED = 'false';
+    transactions = { reconcilePendingFunding: jest.fn() };
     prisma = {
       transaction: {
         findMany: jest
@@ -23,13 +28,17 @@ describe('PaystackBalanceReconciliationService', () => {
           .mockResolvedValue([
             { id: 'txn-1', providerTransferId: '860703114' },
           ]),
+        updateMany: jest.fn().mockResolvedValue({ count: 1 }),
       },
       paystackBalanceLedgerEntry: {
         createMany: jest.fn().mockResolvedValue({ count: 2 }),
         updateMany: jest.fn().mockResolvedValue({ count: 1 }),
       },
     };
-    service = new PaystackBalanceReconciliationService(prisma as PrismaService);
+    service = new PaystackBalanceReconciliationService(
+      prisma as PrismaService,
+      transactions as any,
+    );
   });
 
   afterAll(() => {
@@ -44,9 +53,86 @@ describe('PaystackBalanceReconciliationService', () => {
         originalReconciliation;
     if (originalSecret === undefined) delete process.env.PAYSTACK_SECRET_KEY;
     else process.env.PAYSTACK_SECRET_KEY = originalSecret;
+    if (originalFundingReconciliation === undefined)
+      delete process.env.PAYSTACK_FUNDING_RECONCILIATION_ENABLED;
+    else
+      process.env.PAYSTACK_FUNDING_RECONCILIATION_ENABLED =
+        originalFundingReconciliation;
     if (originalScheduledJobs === undefined)
       delete process.env.ENABLE_DEV_SCHEDULED_JOBS;
     else process.env.ENABLE_DEV_SCHEDULED_JOBS = originalScheduledJobs;
+  });
+
+  it('rechecks bounded stale funding references only when the dedicated flag is enabled', async () => {
+    process.env.PAYSTACK_FUNDING_RECONCILIATION_ENABLED = 'true';
+    prisma.transaction.findMany.mockResolvedValue([
+      { reference: 'FND-old-1' },
+      { reference: 'FND-old-2' },
+    ]);
+    transactions.reconcilePendingFunding.mockResolvedValue({
+      success: false,
+      status: 'pending',
+    });
+
+    await service.reconcilePendingFundingTransactions();
+
+    expect(prisma.transaction.findMany).toHaveBeenCalledWith({
+      where: {
+        category: 'funding',
+        type: 'credit',
+        status: 'pending',
+        createdAt: { lt: expect.any(Date) },
+        OR: [
+          { providerLastCheckedAt: null },
+          { providerLastCheckedAt: { lt: expect.any(Date) } },
+        ],
+      },
+      select: { reference: true },
+      orderBy: { createdAt: 'asc' },
+      take: 50,
+    });
+    expect(transactions.reconcilePendingFunding).toHaveBeenNthCalledWith(
+      1,
+      'FND-old-1',
+    );
+    expect(transactions.reconcilePendingFunding).toHaveBeenNthCalledWith(
+      2,
+      'FND-old-2',
+    );
+  });
+
+  it('backs off provider verification errors without failing or crediting pending funding', async () => {
+    process.env.PAYSTACK_FUNDING_RECONCILIATION_ENABLED = 'true';
+    prisma.transaction.findMany.mockResolvedValue([
+      { reference: 'FND-provider-timeout' },
+    ]);
+    transactions.reconcilePendingFunding.mockRejectedValue(
+      new Error('Paystack request timed out'),
+    );
+
+    await service.reconcilePendingFundingTransactions();
+
+    expect(prisma.transaction.updateMany).toHaveBeenCalledWith({
+      where: {
+        reference: 'FND-provider-timeout',
+        category: 'funding',
+        type: 'credit',
+        status: 'pending',
+      },
+      data: {
+        providerStatus: 'verification_error',
+        providerLastCheckedAt: expect.any(Date),
+      },
+    });
+  });
+
+  it('does not query funding references when the dedicated flag is disabled', async () => {
+    process.env.PAYSTACK_FUNDING_RECONCILIATION_ENABLED = 'false';
+
+    await service.reconcilePendingFundingTransactions();
+
+    expect(prisma.transaction.findMany).not.toHaveBeenCalled();
+    expect(transactions.reconcilePendingFunding).not.toHaveBeenCalled();
   });
 
   it('matches transfer principal, transfer fee and stamp duty while leaving unrelated balance movements for review', async () => {

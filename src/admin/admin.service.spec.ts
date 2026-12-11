@@ -1,4 +1,4 @@
-import { BadRequestException } from '@nestjs/common';
+import { BadRequestException, ConflictException } from '@nestjs/common';
 import { AdminService } from './admin.service';
 
 describe('AdminService external bank payout reversal safety', () => {
@@ -37,6 +37,118 @@ describe('AdminService external bank payout reversal safety', () => {
       expect(wallet.findUnique).not.toHaveBeenCalled();
     },
   );
+});
+
+describe('AdminService manual reversal state safety', () => {
+  it.each(['pending', 'failed', 'reversed'])(
+    'refuses to reverse a %s transaction before touching the wallet',
+    async (status) => {
+      const updateMany = jest.fn();
+      const wallet = { findUnique: jest.fn() };
+      const prisma = {
+        $transaction: jest.fn(async (callback) =>
+          callback({
+            transaction: {
+              findUnique: jest.fn().mockResolvedValue({
+                id: 'txn-1',
+                userId: 'customer-1',
+                category: 'wallet_transfer',
+                type: 'debit',
+                amount: 500,
+                title: 'Transfer',
+                status,
+              }),
+              updateMany,
+            },
+            wallet,
+          }),
+        ),
+      };
+      const service = Object.create(AdminService.prototype) as AdminService;
+      Object.assign(service, { prisma });
+
+      await expect(
+        service.reverseTransaction('admin-1', 'txn-1', 'Correction'),
+      ).rejects.toBeInstanceOf(BadRequestException);
+
+      expect(updateMany).not.toHaveBeenCalled();
+      expect(wallet.findUnique).not.toHaveBeenCalled();
+    },
+  );
+
+  it('refuses to reverse a completed credit when available balance is insufficient', async () => {
+    const transactionUpdateMany = jest.fn().mockResolvedValue({ count: 1 });
+    const walletUpdateMany = jest.fn().mockResolvedValue({ count: 0 });
+    const prisma = {
+      $transaction: jest.fn(async (callback) =>
+        callback({
+          transaction: {
+            findUnique: jest.fn().mockResolvedValue({
+              id: 'txn-credit-1',
+              userId: 'customer-1',
+              category: 'funding',
+              type: 'credit',
+              amount: 500,
+              title: 'Wallet funding',
+              status: 'completed',
+            }),
+            updateMany: transactionUpdateMany,
+          },
+          wallet: {
+            findUnique: jest.fn().mockResolvedValue({ balance: 100 }),
+            updateMany: walletUpdateMany,
+          },
+        }),
+      ),
+    };
+    const service = Object.create(AdminService.prototype) as AdminService;
+    Object.assign(service, { prisma });
+
+    await expect(
+      service.reverseTransaction('admin-1', 'txn-credit-1', 'Chargeback'),
+    ).rejects.toBeInstanceOf(BadRequestException);
+
+    expect(walletUpdateMany).toHaveBeenCalledWith({
+      where: { userId: 'customer-1', balance: { gte: 500 } },
+      data: { balance: { decrement: 500 } },
+    });
+  });
+
+  it('aborts when another admin has already claimed the completed transaction', async () => {
+    const updateMany = jest.fn().mockResolvedValue({ count: 0 });
+    const wallet = { findUnique: jest.fn() };
+    const prisma = {
+      $transaction: jest.fn(async (callback) =>
+        callback({
+          transaction: {
+            findUnique: jest.fn().mockResolvedValue({
+              id: 'txn-2',
+              userId: 'customer-1',
+              category: 'wallet_transfer',
+              type: 'debit',
+              amount: 500,
+              title: 'Transfer',
+              status: 'completed',
+            }),
+            updateMany,
+          },
+          wallet,
+        }),
+      ),
+    };
+    const service = Object.create(AdminService.prototype) as AdminService;
+    Object.assign(service, { prisma });
+
+    await expect(
+      service.reverseTransaction('admin-1', 'txn-2', 'Correction'),
+    ).rejects.toBeInstanceOf(ConflictException);
+
+    expect(updateMany).toHaveBeenCalledWith({
+      where: { id: 'txn-2', status: 'completed' },
+      data: { status: 'reversed', reversalReason: 'Correction' },
+    });
+    expect(wallet.findUnique).not.toHaveBeenCalled();
+  });
 });
 
 describe('AdminService transaction data minimization', () => {
