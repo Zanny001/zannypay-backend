@@ -525,7 +525,7 @@ describe('PaystackTransfersService', () => {
         amount: 1000,
         pin: '1234',
         idempotencyKey: 'cache-bypass-test-123',
-      } as any);
+      });
 
       expect(result).toMatchObject({ status: 'pending' });
       expect(cachedName).not.toHaveBeenCalled();
