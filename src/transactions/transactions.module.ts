@@ -8,6 +8,7 @@ import { VtpassClient } from './vtpass.client';
 import { VtpassPaymentsService } from './vtpass-payments.service';
 import { PaystackTransfersService } from './paystack-transfers.service';
 import { PaystackBalanceReconciliationService } from './paystack-balance-reconciliation.service';
+import { ReceiptVerificationService } from './receipt-verification.service';
 import { PartnerPayoutsModule } from '../partner-payouts/partner-payouts.module';
 
 @Module({
@@ -19,6 +20,7 @@ import { PartnerPayoutsModule } from '../partner-payouts/partner-payouts.module'
     VtpassPaymentsService,
     PaystackTransfersService,
     PaystackBalanceReconciliationService,
+    ReceiptVerificationService,
   ],
   exports: [PaystackTransfersService],
 })

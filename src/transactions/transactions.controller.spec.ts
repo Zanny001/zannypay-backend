@@ -4,16 +4,19 @@ import { TransactionsService } from './transactions.service';
 import { VtpassClient } from './vtpass.client';
 import { VtpassPaymentsService } from './vtpass-payments.service';
 import { PaystackTransfersService } from './paystack-transfers.service';
+import { ReceiptVerificationService } from './receipt-verification.service';
 
 describe('TransactionsController', () => {
   let controller: TransactionsController;
   let vtpassClient: VtpassClient;
   let transactionsServiceMock: { transferFunds: jest.Mock };
   let paystackTransfersMock: { transfer: jest.Mock; verify: jest.Mock };
+  let receiptVerificationMock: { issue: jest.Mock; verify: jest.Mock; revoke: jest.Mock };
 
   beforeEach(async () => {
     transactionsServiceMock = { transferFunds: jest.fn().mockResolvedValue({ success: true, isInternal: true }) };
     paystackTransfersMock = { transfer: jest.fn().mockResolvedValue({ success: true }), verify: jest.fn() };
+    receiptVerificationMock = { issue: jest.fn(), verify: jest.fn(), revoke: jest.fn() };
     const module: TestingModule = await Test.createTestingModule({
       controllers: [TransactionsController],
       providers: [
@@ -32,6 +35,10 @@ describe('TransactionsController', () => {
         {
           provide: PaystackTransfersService,
           useValue: paystackTransfersMock,
+        },
+        {
+          provide: ReceiptVerificationService,
+          useValue: receiptVerificationMock,
         },
       ],
     }).compile();
@@ -120,6 +127,55 @@ describe('TransactionsController', () => {
     await controller.transferFunds(req, dto);
     expect(paystackTransfersMock.transfer).toHaveBeenCalledWith('sender-user-id', dto);
     expect(transactionsServiceMock.transferFunds).not.toHaveBeenCalled();
+  });
+
+  it('issues receipt verification only through the owner-scoped service', async () => {
+    const req = { user: { sub: 'receipt-owner' } };
+    receiptVerificationMock.issue.mockResolvedValue({ id: 'verification-1' });
+
+    await expect(controller.createReceiptVerification(req, 'txn-1')).resolves.toEqual({
+      id: 'verification-1',
+    });
+    expect(receiptVerificationMock.issue).toHaveBeenCalledWith('receipt-owner', 'txn-1');
+  });
+
+  it('verifies public receipt tokens through the sanitizing service', async () => {
+    receiptVerificationMock.verify.mockResolvedValue({ status: 'completed', amount: 100 });
+
+    await expect(controller.verifyReceiptToken('opaque-token')).resolves.toEqual({
+      status: 'completed',
+      amount: 100,
+    });
+    expect(receiptVerificationMock.verify).toHaveBeenCalledWith('opaque-token');
+  });
+
+  it('serves a no-store verification page that keeps the token in the URL fragment', async () => {
+    const response = {
+      set: jest.fn().mockReturnThis(),
+      status: jest.fn().mockReturnThis(),
+      type: jest.fn().mockReturnThis(),
+      send: jest.fn().mockReturnValue('sent'),
+    };
+
+    await controller.receiptVerificationPage(response as any);
+
+    const html = response.send.mock.calls[0][0] as string;
+    expect(html).toContain('window.location.hash');
+    expect(html).toContain('window.history.replaceState');
+    expect(html).toContain("fetch(window.location.pathname + '/verify'");
+    expect(response.set).toHaveBeenCalledWith(
+      expect.objectContaining({ 'Cache-Control': 'no-store, max-age=0' }),
+    );
+  });
+
+  it('revokes a receipt verification token only for the owner', async () => {
+    const req = { user: { sub: 'receipt-owner' } };
+    receiptVerificationMock.revoke.mockResolvedValue({ success: true });
+
+    await expect(controller.revokeReceiptVerification(req, 'verification-1')).resolves.toEqual({
+      success: true,
+    });
+    expect(receiptVerificationMock.revoke).toHaveBeenCalledWith('receipt-owner', 'verification-1');
   });
 
   it('should be defined', () => {

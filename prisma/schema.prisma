@@ -348,6 +348,18 @@ model AnalyticsEvent {
   @@index([userId, createdAt])
 }
 
+model TransactionReceiptVerification {
+  id            String      @id @default(uuid())
+  transactionId String
+  tokenHash     String      @unique
+  expiresAt     DateTime
+  revokedAt     DateTime?
+  createdAt     DateTime    @default(now())
+  transaction   Transaction @relation(fields: [transactionId], references: [id], onDelete: Cascade)
+
+  @@index([transactionId, expiresAt])
+}
+
 model User {
   id            String        @id @default(uuid())
   name          String
@@ -671,6 +683,7 @@ model Transaction {
   createdAt DateTime @default(now())
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   ledgerEntries LedgerEntry[] // the balanced journal(s) that actually moved money for this transaction — see LedgerService
+  receiptVerifications TransactionReceiptVerification[]
 
   @@index([userId, createdAt]) // hot path for the fraud engine's per-user velocity window scans
   @@index([category, status, providerLastCheckedAt, createdAt]) // pending biller reconciliation
