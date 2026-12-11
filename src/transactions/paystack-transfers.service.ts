@@ -505,7 +505,15 @@ export class PaystackTransfersService {
     // for up to 60 seconds; if it is absent or expired, resolve again here.
     // This removes one sequential Paystack round trip without trusting a
     // client-supplied recipient name or weakening server-side verification.
-    let resolvedName = getRecentlyVerifiedBankAccount(accountNumber, bankCode);
+    // Set PAYSTACK_BANK_RESOLUTION_CACHE_ENABLED=false to force a fresh
+    // Paystack account-resolution request for every transfer. This is a
+    // diagnostic escape hatch; all provider response and account-match checks
+    // below remain mandatory. The cache stays enabled by default.
+    const bankResolutionCacheEnabled =
+      process.env.PAYSTACK_BANK_RESOLUTION_CACHE_ENABLED !== 'false';
+    let resolvedName = bankResolutionCacheEnabled
+      ? getRecentlyVerifiedBankAccount(accountNumber, bankCode)
+      : null;
     if (!resolvedName) {
       const resolve = await this.paystack(
         `/bank/resolve?account_number=${encodeURIComponent(accountNumber)}&bank_code=${encodeURIComponent(bankCode)}`,
