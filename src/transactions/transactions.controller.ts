@@ -26,6 +26,15 @@ import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { Throttle } from '@nestjs/throttler';
 import { ReceiptVerificationService } from './receipt-verification.service';
 
+const escapeReceiptHtml = (value: unknown) =>
+  String(value ?? '').replace(/[&<>"']/g, (char) => ({
+    '&': '&amp;',
+    '<': '&lt;',
+    '>': '&gt;',
+    '"': '&quot;',
+    "'": '&#39;',
+  })[char]);
+
 // Changed from 'transactions' to 'wallet' to match frontend WalletContext
 @Controller('wallet')
 export class TransactionsController {
@@ -212,8 +221,8 @@ export class TransactionsController {
       <div style="display:inline-block;margin-top:14px;padding:7px 14px;border-radius:20px;background:${colors[receipt.status]}22;color:${colors[receipt.status]};font-size:12px;font-weight:800">${labels[receipt.status]}</div>
     </div>
     <div style="padding-top:20px">
-      <div style="display:flex;justify-content:space-between;gap:14px;padding:13px 0;border-bottom:1px solid #1B3B57"><span style="color:#9AAEC4;font-size:12px">Transaction type</span><strong style="font-size:12px;text-align:right">${receipt.transactionType}</strong></div>
-      <div style="display:flex;justify-content:space-between;gap:14px;padding:13px 0;border-bottom:1px solid #1B3B57"><span style="color:#9AAEC4;font-size:12px">Reference</span><strong style="font-size:12px;text-align:right;overflow-wrap:anywhere">${receipt.reference}</strong></div>
+      <div style="display:flex;justify-content:space-between;gap:14px;padding:13px 0;border-bottom:1px solid #1B3B57"><span style="color:#9AAEC4;font-size:12px">Transaction type</span><strong style="font-size:12px;text-align:right">${escapeReceiptHtml(receipt.transactionType)}</strong></div>
+      <div style="display:flex;justify-content:space-between;gap:14px;padding:13px 0;border-bottom:1px solid #1B3B57"><span style="color:#9AAEC4;font-size:12px">Reference</span><strong style="font-size:12px;text-align:right;overflow-wrap:anywhere">${escapeReceiptHtml(receipt.reference)}</strong></div>
       <div style="display:flex;justify-content:space-between;gap:14px;padding:13px 0"><span style="color:#9AAEC4;font-size:12px">Transaction date</span><strong style="font-size:12px;text-align:right">${new Date(receipt.createdAt).toLocaleString('en-NG', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Africa/Lagos' })}</strong></div>
     </div>
     <p style="color:#8FB8D8;font-size:11px;line-height:1.6;text-align:center;margin:22px 0 0">This page verifies the transaction status currently recorded by ZannyPay. It does not expose account numbers, payer identity or recipient contact details.</p>
