@@ -5,7 +5,11 @@ import {
   assertProductionReadiness,
   shouldEnforceProductionReadiness,
 } from './config/production-readiness';
-import { ValidationPipe, VersioningType } from '@nestjs/common';
+import {
+  RequestMethod,
+  ValidationPipe,
+  VersioningType,
+} from '@nestjs/common';
 import helmet from 'helmet';
 import compression from 'compression';
 import { json, urlencoded } from 'express';
@@ -104,13 +108,16 @@ async function bootstrap() {
     }),
   );
 
-  // API Versioning (/api/v1/...)
+  // API Versioning (/api/v1/...). Keep the root probe outside the global
+  // prefix; otherwise requests to / are reported as unmatched_route faults.
   app.enableVersioning({
     type: VersioningType.URI,
     defaultVersion: '1',
   });
 
-  app.setGlobalPrefix('api');
+  app.setGlobalPrefix('api', {
+    exclude: [{ path: '', method: RequestMethod.ALL }],
+  });
 
   const port = process.env.PORT || 10000;
   await app.listen(port);
