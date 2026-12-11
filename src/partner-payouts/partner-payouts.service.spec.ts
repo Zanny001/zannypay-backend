@@ -1,7 +1,4 @@
-import {
-  BadRequestException,
-  ConflictException,
-} from '@nestjs/common';
+import { BadRequestException, ConflictException } from '@nestjs/common';
 import { LedgerAccountType } from '@prisma/client';
 import { PartnerPayoutsService } from './partner-payouts.service';
 
@@ -49,13 +46,19 @@ describe('PartnerPayoutsService', () => {
       $queryRaw: jest.fn().mockResolvedValue([]),
       partnerPayout: {
         findUnique: jest.fn().mockResolvedValue(payoutRow),
-        update: jest.fn().mockImplementation(({ data }) => Promise.resolve({ ...payoutRow, ...data })),
+        update: jest
+          .fn()
+          .mockImplementation(({ data }) =>
+            Promise.resolve({ ...payoutRow, ...data }),
+          ),
         updateMany: jest.fn().mockResolvedValue({ count: 1 }),
       },
       ledgerEntry: {
-        aggregate: jest.fn().mockImplementation(({ where }) => Promise.resolve({
-          _sum: { amount: where.direction === 'CREDIT' ? 10000 : 0 },
-        })),
+        aggregate: jest.fn().mockImplementation(({ where }) =>
+          Promise.resolve({
+            _sum: { amount: where.direction === 'CREDIT' ? 10000 : 0 },
+          }),
+        ),
         findMany: jest.fn().mockResolvedValue([]),
       },
     };
@@ -74,28 +77,38 @@ describe('PartnerPayoutsService', () => {
         }),
       },
       partnerPayout: {
-        findUnique: jest.fn()
+        findUnique: jest
+          .fn()
           .mockResolvedValueOnce(null)
           .mockResolvedValue(payoutRow),
-        create: jest.fn().mockResolvedValue({ ...payoutRow, status: 'initiating' }),
-        update: jest.fn().mockImplementation(({ data }) => Promise.resolve({ ...payoutRow, ...data })),
+        create: jest
+          .fn()
+          .mockResolvedValue({ ...payoutRow, status: 'initiating' }),
+        update: jest
+          .fn()
+          .mockImplementation(({ data }) =>
+            Promise.resolve({ ...payoutRow, ...data }),
+          ),
         findFirst: jest.fn().mockResolvedValue(payoutRow),
       },
       wallet: undefined,
     };
 
     ledger = {
-      getOrCreateSystemAccount: jest.fn().mockImplementation(async (type: LedgerAccountType) => ({
-        id: type === LedgerAccountType.SYSTEM_ZANNYCHAT_PARTNER_FLOAT
-          ? 'partner-float'
-          : type === LedgerAccountType.SYSTEM_EXTERNAL_PAYOUT_CLEARING
-            ? 'external-payout-clearing'
-            : type === LedgerAccountType.SYSTEM_PAYSTACK_CLEARING
-              ? 'paystack-clearing'
-              : type === LedgerAccountType.SYSTEM_PROCESSOR_FEE_EXPENSE
-                ? 'processor-fee-expense'
-                : 'admin-adjustment',
-      })),
+      getOrCreateSystemAccount: jest
+        .fn()
+        .mockImplementation(async (type: LedgerAccountType) => ({
+          id:
+            type === LedgerAccountType.SYSTEM_ZANNYCHAT_PARTNER_FLOAT
+              ? 'partner-float'
+              : type === LedgerAccountType.SYSTEM_EXTERNAL_PAYOUT_CLEARING
+                ? 'external-payout-clearing'
+                : type === LedgerAccountType.SYSTEM_PAYSTACK_CLEARING
+                  ? 'paystack-clearing'
+                  : type === LedgerAccountType.SYSTEM_PROCESSOR_FEE_EXPENSE
+                    ? 'processor-fee-expense'
+                    : 'admin-adjustment',
+        })),
       postJournal: jest.fn().mockResolvedValue('journal-reserve'),
     };
 
@@ -138,9 +151,15 @@ describe('PartnerPayoutsService', () => {
       tx,
       [
         { accountId: 'partner-float', direction: 'DEBIT', amount: 5000 },
-        { accountId: 'external-payout-clearing', direction: 'CREDIT', amount: 5000 },
+        {
+          accountId: 'external-payout-clearing',
+          direction: 'CREDIT',
+          amount: 5000,
+        },
       ],
-      expect.objectContaining({ memo: expect.stringContaining('payout-123456') }),
+      expect.objectContaining({
+        memo: expect.stringContaining('payout-123456'),
+      }),
     );
     expect(global.fetch).toHaveBeenCalledTimes(1);
   });
@@ -149,13 +168,19 @@ describe('PartnerPayoutsService', () => {
     tx.ledgerEntry.aggregate.mockImplementation(async ({ where }) => ({
       _sum: { amount: where.direction === 'CREDIT' ? 0 : 0 },
     }));
-    await expect(service.create(payload)).rejects.toBeInstanceOf(BadRequestException);
+    await expect(service.create(payload)).rejects.toBeInstanceOf(
+      BadRequestException,
+    );
     expect(global.fetch).not.toHaveBeenCalled();
-    expect(prisma.partnerPayout.update).toHaveBeenCalledWith(expect.objectContaining({
-      data: expect.objectContaining({ status: 'failed', failureCode: 'partner_float_insufficient' }),
-    }));
+    expect(prisma.partnerPayout.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          status: 'failed',
+          failureCode: 'partner_float_insufficient',
+        }),
+      }),
+    );
   });
-
 
   it('posts payout settlement and processor fee as separate balanced journals', async () => {
     tx.partnerPayout.findUnique.mockResolvedValueOnce({
@@ -163,21 +188,31 @@ describe('PartnerPayoutsService', () => {
       status: 'pending',
       reservationJournalId: 'journal-reserve',
     });
-    const result = await (service as any).settlePartnerPayout('row-1', 'success', {
-      fee_charged: 2500,
-      transfer_code: 'TRF_test',
-      id: 123,
-    });
+    const result = await (service as any).settlePartnerPayout(
+      'row-1',
+      'success',
+      {
+        fee_charged: 2500,
+        transfer_code: 'TRF_test',
+        id: 123,
+      },
+    );
     expect(result).toEqual({ success: true, status: 'completed' });
     expect(ledger.postJournal).toHaveBeenCalledTimes(2);
     expect(ledger.postJournal).toHaveBeenNthCalledWith(
       1,
       tx,
       [
-        { accountId: 'external-payout-clearing', direction: 'DEBIT', amount: 5000 },
+        {
+          accountId: 'external-payout-clearing',
+          direction: 'DEBIT',
+          amount: 5000,
+        },
         { accountId: 'paystack-clearing', direction: 'CREDIT', amount: 5000 },
       ],
-      expect.objectContaining({ memo: expect.stringContaining('Settle ZannyChat creator payout') }),
+      expect.objectContaining({
+        memo: expect.stringContaining('Settle ZannyChat creator payout'),
+      }),
     );
     expect(ledger.postJournal).toHaveBeenNthCalledWith(
       2,
@@ -186,7 +221,9 @@ describe('PartnerPayoutsService', () => {
         { accountId: 'processor-fee-expense', direction: 'DEBIT', amount: 25 },
         { accountId: 'paystack-clearing', direction: 'CREDIT', amount: 25 },
       ],
-      expect.objectContaining({ memo: expect.stringContaining('Paystack fee') }),
+      expect.objectContaining({
+        memo: expect.stringContaining('Paystack fee'),
+      }),
     );
   });
 
@@ -199,16 +236,40 @@ describe('PartnerPayoutsService', () => {
       feeJournalId: 'journal-fee',
     });
     tx.ledgerEntry.findMany.mockResolvedValueOnce([
-      { ledgerAccountId: 'external-payout-clearing', direction: 'DEBIT', amount: 5000, journalId: 'journal-settlement' },
-      { ledgerAccountId: 'paystack-clearing', direction: 'CREDIT', amount: 5000, journalId: 'journal-settlement' },
-      { ledgerAccountId: 'partner-float', direction: 'DEBIT', amount: 5000, journalId: 'journal-reserve' },
-      { ledgerAccountId: 'external-payout-clearing', direction: 'CREDIT', amount: 5000, journalId: 'journal-reserve' },
+      {
+        ledgerAccountId: 'external-payout-clearing',
+        direction: 'DEBIT',
+        amount: 5000,
+        journalId: 'journal-settlement',
+      },
+      {
+        ledgerAccountId: 'paystack-clearing',
+        direction: 'CREDIT',
+        amount: 5000,
+        journalId: 'journal-settlement',
+      },
+      {
+        ledgerAccountId: 'partner-float',
+        direction: 'DEBIT',
+        amount: 5000,
+        journalId: 'journal-reserve',
+      },
+      {
+        ledgerAccountId: 'external-payout-clearing',
+        direction: 'CREDIT',
+        amount: 5000,
+        journalId: 'journal-reserve',
+      },
     ]);
-    const result = await (service as any).settlePartnerPayout('row-1', 'reversed', {
-      fee_charged: 2500,
-      transfer_code: 'TRF_test',
-      id: 123,
-    });
+    const result = await (service as any).settlePartnerPayout(
+      'row-1',
+      'reversed',
+      {
+        fee_charged: 2500,
+        transfer_code: 'TRF_test',
+        id: 123,
+      },
+    );
     expect(result).toEqual({ success: true, status: 'failed' });
     expect(tx.ledgerEntry.findMany).toHaveBeenCalledWith({
       where: { journalId: { in: ['journal-settlement', 'journal-reserve'] } },
@@ -223,7 +284,9 @@ describe('PartnerPayoutsService', () => {
       externalPayoutId: 'payout-123456',
       requestHash: 'different',
     });
-    await expect(service.create(payload)).rejects.toBeInstanceOf(ConflictException);
+    await expect(service.create(payload)).rejects.toBeInstanceOf(
+      ConflictException,
+    );
     expect(prisma.partnerBeneficiary.findFirst).not.toHaveBeenCalled();
   });
 

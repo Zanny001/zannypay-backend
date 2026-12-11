@@ -12,9 +12,13 @@ describe('AdminService ZannyChat partner float funding', () => {
   beforeEach(() => {
     auditLog = { record: jest.fn().mockResolvedValue(undefined) };
     ledger = {
-      getOrCreateSystemAccount: jest.fn().mockImplementation(async (type: string) => ({
-        id: type.includes('PARTNER_FLOAT') ? 'partner-float' : 'admin-adjustment',
-      })),
+      getOrCreateSystemAccount: jest
+        .fn()
+        .mockImplementation(async (type: string) => ({
+          id: type.includes('PARTNER_FLOAT')
+            ? 'partner-float'
+            : 'admin-adjustment',
+        })),
       getAccountBalance: jest.fn().mockResolvedValue(25000),
       postJournal: jest.fn().mockResolvedValue('journal-1'),
     };
@@ -22,11 +26,13 @@ describe('AdminService ZannyChat partner float funding', () => {
       $queryRaw: jest.fn().mockResolvedValue([]),
       partnerFloatFunding: {
         findUnique: jest.fn().mockResolvedValue(null),
-        create: jest.fn().mockImplementation(({ data }) => Promise.resolve({
-          id: 'funding-1',
-          ...data,
-          createdAt: new Date(),
-        })),
+        create: jest.fn().mockImplementation(({ data }) =>
+          Promise.resolve({
+            id: 'funding-1',
+            ...data,
+            createdAt: new Date(),
+          }),
+        ),
         findMany: jest.fn().mockResolvedValue([]),
       },
     };
@@ -52,12 +58,16 @@ describe('AdminService ZannyChat partner float funding', () => {
   });
 
   it('records a verified incoming float funding as a balanced journal and audit event', async () => {
-    const result = await service.fundZannyChatPartnerFloat('admin-1', {
-      amountKobo: 2500000,
-      reference: 'BANK-TRANSFER-REF-2026-001',
-      reason: 'Verified incoming platform float transfer',
-      confirmedReceived: true,
-    }, '127.0.0.1');
+    const result = await service.fundZannyChatPartnerFloat(
+      'admin-1',
+      {
+        amountKobo: 2500000,
+        reference: 'BANK-TRANSFER-REF-2026-001',
+        reason: 'Verified incoming platform float transfer',
+        confirmedReceived: true,
+      },
+      '127.0.0.1',
+    );
 
     expect(result.success).toBe(true);
     expect(ledger.postJournal).toHaveBeenCalledWith(
@@ -66,30 +76,38 @@ describe('AdminService ZannyChat partner float funding', () => {
         { accountId: 'admin-adjustment', direction: 'DEBIT', amount: 25000 },
         { accountId: 'partner-float', direction: 'CREDIT', amount: 25000 },
       ],
-      expect.objectContaining({ memo: expect.stringContaining('BANK-TRANSFER-REF-2026-001') }),
+      expect.objectContaining({
+        memo: expect.stringContaining('BANK-TRANSFER-REF-2026-001'),
+      }),
     );
-    expect(auditLog.record).toHaveBeenCalledWith(expect.objectContaining({
-      action: 'ZANNYCHAT_PARTNER_FLOAT_FUNDED',
-      targetId: 'funding-1',
-    }));
+    expect(auditLog.record).toHaveBeenCalledWith(
+      expect.objectContaining({
+        action: 'ZANNYCHAT_PARTNER_FLOAT_FUNDED',
+        targetId: 'funding-1',
+      }),
+    );
   });
 
   it('requires an explicit independent-funds-received attestation', async () => {
-    await expect(service.fundZannyChatPartnerFloat('admin-1', {
-      amountKobo: 2500000,
-      reference: 'BANK-TRANSFER-REF-2026-002',
-      reason: 'Funding',
-      confirmedReceived: false,
-    })).rejects.toBeInstanceOf(BadRequestException);
+    await expect(
+      service.fundZannyChatPartnerFloat('admin-1', {
+        amountKobo: 2500000,
+        reference: 'BANK-TRANSFER-REF-2026-002',
+        reason: 'Funding',
+        confirmedReceived: false,
+      }),
+    ).rejects.toBeInstanceOf(BadRequestException);
   });
 
   it('rejects a duplicate external funding reference', async () => {
     tx.partnerFloatFunding.findUnique.mockResolvedValueOnce({ id: 'existing' });
-    await expect(service.fundZannyChatPartnerFloat('admin-1', {
-      amountKobo: 2500000,
-      reference: 'BANK-TRANSFER-REF-2026-003',
-      reason: 'Funding',
-      confirmedReceived: true,
-    })).rejects.toBeInstanceOf(ConflictException);
+    await expect(
+      service.fundZannyChatPartnerFloat('admin-1', {
+        amountKobo: 2500000,
+        reference: 'BANK-TRANSFER-REF-2026-003',
+        reason: 'Funding',
+        confirmedReceived: true,
+      }),
+    ).rejects.toBeInstanceOf(ConflictException);
   });
 });

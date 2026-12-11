@@ -1,4 +1,12 @@
-import { IsBoolean, IsInt, IsString, Length, Matches, Max, Min } from 'class-validator';
+import {
+  IsBoolean,
+  IsInt,
+  IsString,
+  Length,
+  Matches,
+  Max,
+  Min,
+} from 'class-validator';
 
 export class FundPartnerFloatDto {
   @IsInt()

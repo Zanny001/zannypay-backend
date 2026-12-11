@@ -106,14 +106,23 @@ export class AdminService {
 
   async fundZannyChatPartnerFloat(
     actingAdminId: string,
-    input: { amountKobo: number; reference: string; reason: string; confirmedReceived: boolean },
+    input: {
+      amountKobo: number;
+      reference: string;
+      reason: string;
+      confirmedReceived: boolean;
+    },
     ip?: string,
   ) {
     if (input.confirmedReceived !== true) {
-      throw new BadRequestException('Confirm that the incoming funds have been independently verified before recording the float credit.');
+      throw new BadRequestException(
+        'Confirm that the incoming funds have been independently verified before recording the float credit.',
+      );
     }
     if (!Number.isSafeInteger(input.amountKobo) || input.amountKobo < 10000) {
-      throw new BadRequestException('Partner float funding must be at least ₦100.00.');
+      throw new BadRequestException(
+        'Partner float funding must be at least ₦100.00.',
+      );
     }
     const amount = input.amountKobo / 100;
     const funding = await this.prisma.$transaction(async (tx) => {
@@ -122,7 +131,9 @@ export class AdminService {
         where: { reference: input.reference },
       });
       if (existing) {
-        throw new ConflictException('This incoming funding reference has already been recorded.');
+        throw new ConflictException(
+          'This incoming funding reference has already been recorded.',
+        );
       }
       const float = await this.ledgerService.getOrCreateSystemAccount(
         LedgerAccountType.SYSTEM_ZANNYCHAT_PARTNER_FLOAT,
@@ -135,10 +146,16 @@ export class AdminService {
       const journalId = await this.ledgerService.postJournal(
         tx,
         [
-          { accountId: adjustment.id, direction: LedgerDirection.DEBIT, amount },
+          {
+            accountId: adjustment.id,
+            direction: LedgerDirection.DEBIT,
+            amount,
+          },
           { accountId: float.id, direction: LedgerDirection.CREDIT, amount },
         ],
-        { memo: `Verified ZannyChat partner float funding: ${input.reference}` },
+        {
+          memo: `Verified ZannyChat partner float funding: ${input.reference}`,
+        },
       );
       return tx.partnerFloatFunding.create({
         data: {

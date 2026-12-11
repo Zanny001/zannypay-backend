@@ -429,9 +429,9 @@ describe('CampaignsService', () => {
         status: 'ARCHIVED',
       });
 
-      await expect(
-        service.archive(campaign.id),
-      ).resolves.toEqual(expect.objectContaining({ status: 'ARCHIVED' }));
+      await expect(service.archive(campaign.id)).resolves.toEqual(
+        expect.objectContaining({ status: 'ARCHIVED' }),
+      );
 
       expect(prisma.campaign.update).toHaveBeenCalledWith({
         where: { id: campaign.id },

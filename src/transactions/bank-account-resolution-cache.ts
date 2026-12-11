@@ -27,7 +27,11 @@ export function rememberVerifiedBankAccount(
   bankCode: string,
   accountName: string,
 ) {
-  if (!/^\d{10}$/.test(accountNumber) || !/^\d{2,8}$/.test(bankCode) || !accountName.trim()) {
+  if (
+    !/^\d{10}$/.test(accountNumber) ||
+    !/^\d{2,8}$/.test(bankCode) ||
+    !accountName.trim()
+  ) {
     return;
   }
   const now = Date.now();

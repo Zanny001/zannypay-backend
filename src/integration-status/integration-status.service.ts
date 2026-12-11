@@ -11,7 +11,6 @@ type IntegrationReadiness = {
 
 @Injectable()
 export class IntegrationStatusService {
-
   private bankNetworkCache: {
     status: 'operational' | 'degraded' | 'unavailable';
     latencyMs: number | null;
@@ -42,15 +41,24 @@ export class IntegrationStatusService {
         const response = await fetch(
           'https://api.paystack.co/bank?currency=NGN&perPage=1&page=1',
           {
-            headers: { Authorization: `Bearer ${process.env.PAYSTACK_SECRET_KEY}` },
+            headers: {
+              Authorization: `Bearer ${process.env.PAYSTACK_SECRET_KEY}`,
+            },
             signal: AbortSignal.timeout(5000),
           },
         );
         const payload = await response.json();
         const latencyMs = Date.now() - startedAt;
-        const healthy = response.ok && payload?.status === true && Array.isArray(payload.data);
+        const healthy =
+          response.ok &&
+          payload?.status === true &&
+          Array.isArray(payload.data);
         result = {
-          status: healthy ? (latencyMs > 2000 ? 'degraded' : 'operational') : 'unavailable',
+          status: healthy
+            ? latencyMs > 2000
+              ? 'degraded'
+              : 'operational'
+            : 'unavailable',
           latencyMs,
           checkedAt,
           expiresAt: now + 30_000,

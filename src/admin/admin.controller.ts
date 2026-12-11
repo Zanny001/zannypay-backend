@@ -44,7 +44,6 @@ export class AdminController {
     private readonly paystackTransfers: PaystackTransfersService,
   ) {}
 
-
   @Roles('SUPER_ADMIN', 'FINANCE_OFFICER')
   @Get('partner-payout-float')
   async getPartnerPayoutFloat() {
