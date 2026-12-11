@@ -113,7 +113,19 @@ export class PaystackWebhookController {
 
       const result = await this.transactionsService.handlePaystackWebhook(
         reference,
-        { amount, currency },
+        {
+          amount,
+          currency,
+          providerTransactionId:
+            typeof body.data?.id === 'string' ||
+            typeof body.data?.id === 'number'
+              ? body.data.id
+              : undefined,
+          providerStatus:
+            typeof body.data?.status === 'string'
+              ? body.data.status
+              : 'success',
+        },
       );
       if (!result.success) {
         throw new UnprocessableEntityException(
