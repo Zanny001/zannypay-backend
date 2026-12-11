@@ -461,7 +461,7 @@ describe('PaystackTransfersService', () => {
     process.env.PAYSTACK_BANK_RESOLUTION_CACHE_ENABLED = 'false';
 
     const cachedName = jest.spyOn(
-      bankResolutionCache,
+      bankAccountResolutionCache,
       'getRecentlyVerifiedBankAccount',
     ).mockReturnValue('Cached Recipient Name');
     const sender = {
