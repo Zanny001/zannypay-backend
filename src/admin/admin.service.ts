@@ -737,14 +737,24 @@ export class AdminService {
         throw new NotFoundException("The user's wallet could not be found.");
 
       const isReversingADebit = original.type === 'debit';
-      await tx.wallet.update({
-        where: { userId: original.userId },
+      const walletAdjustment = await tx.wallet.updateMany({
+        where: isReversingADebit
+          ? { userId: original.userId }
+          : {
+              userId: original.userId,
+              balance: { gte: original.amount },
+            },
         data: {
           balance: isReversingADebit
             ? { increment: original.amount }
             : { decrement: original.amount },
         },
       });
+      if (walletAdjustment.count !== 1) {
+        throw new BadRequestException(
+          'This reversal cannot be completed because the customer no longer has sufficient available wallet balance.',
+        );
+      }
 
       // Deliberately a one-sided adjustment against SYSTEM_ADMIN_ADJUSTMENT
       // rather than LedgerService.reverseJournal() inverting whatever the
