@@ -65,6 +65,7 @@ describe('PaystackBalanceReconciliationService', () => {
 
   it('rechecks bounded stale funding references only when the dedicated flag is enabled', async () => {
     process.env.PAYSTACK_FUNDING_RECONCILIATION_ENABLED = 'true';
+    process.env.PAYSTACK_SECRET_KEY = 'sk_live_fixture';
     prisma.transaction.findMany.mockResolvedValue([
       { reference: 'FND-old-1' },
       { reference: 'FND-old-2' },
@@ -103,6 +104,7 @@ describe('PaystackBalanceReconciliationService', () => {
 
   it('backs off provider verification errors without failing or crediting pending funding', async () => {
     process.env.PAYSTACK_FUNDING_RECONCILIATION_ENABLED = 'true';
+    process.env.PAYSTACK_SECRET_KEY = 'sk_live_fixture';
     prisma.transaction.findMany.mockResolvedValue([
       { reference: 'FND-provider-timeout' },
     ]);
@@ -128,6 +130,16 @@ describe('PaystackBalanceReconciliationService', () => {
 
   it('does not query funding references when the dedicated flag is disabled', async () => {
     process.env.PAYSTACK_FUNDING_RECONCILIATION_ENABLED = 'false';
+
+    await service.reconcilePendingFundingTransactions();
+
+    expect(prisma.transaction.findMany).not.toHaveBeenCalled();
+    expect(transactions.reconcilePendingFunding).not.toHaveBeenCalled();
+  });
+
+  it('does not recheck funding references with a test-mode Paystack secret', async () => {
+    process.env.PAYSTACK_FUNDING_RECONCILIATION_ENABLED = 'true';
+    process.env.PAYSTACK_SECRET_KEY = 'sk_test_fixture';
 
     await service.reconcilePendingFundingTransactions();
 
