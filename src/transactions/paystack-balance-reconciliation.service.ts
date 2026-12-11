@@ -69,6 +69,30 @@ export class PaystackBalanceReconciliationService {
       } catch (error) {
         const message =
           error instanceof Error ? error.message : 'Unknown verification error';
+        // Back off failed lookups for one hour so a provider outage cannot
+        // pin the first page of 50 pending references indefinitely.
+        try {
+          await this.prisma.transaction.updateMany({
+            where: {
+              reference: transaction.reference,
+              category: 'funding',
+              type: 'credit',
+              status: 'pending',
+            },
+            data: {
+              providerStatus: 'verification_error',
+              providerLastCheckedAt: new Date(),
+            },
+          });
+        } catch (recordError) {
+          const recordMessage =
+            recordError instanceof Error
+              ? recordError.message
+              : 'Unknown metadata update error';
+          this.logger.error(
+            `Could not record Paystack funding recheck failure for ${transaction.reference}: ${recordMessage}`,
+          );
+        }
         this.logger.warn(
           `Paystack funding recheck failed for ${transaction.reference}: ${message}`,
         );
