@@ -159,20 +159,55 @@ export class PaystackBalanceReconciliationService {
             String(row.model_responsible || ''),
           ) && row.model_row != null,
       );
+      const fundingRows = rows.filter(
+        (row) =>
+          row.model_responsible === 'Transaction' && row.model_row != null,
+      );
       const transferIds = [
         ...new Set(transferRows.map((row) => String(row.model_row))),
       ];
-      const transactions = transferIds.length
+      const fundingTransactionIds = [
+        ...new Set(fundingRows.map((row) => String(row.model_row))),
+      ];
+      const transactionLookup = [
+        ...(transferIds.length
+          ? [{ providerTransferId: { in: transferIds } }]
+          : []),
+        ...(fundingTransactionIds.length
+          ? [
+              {
+                providerTransactionId: { in: fundingTransactionIds },
+                category: 'funding',
+                type: 'credit',
+              },
+            ]
+          : []),
+      ];
+      const transactions = transactionLookup.length
         ? await this.prisma.transaction.findMany({
-            where: { providerTransferId: { in: transferIds } },
-            select: { id: true, providerTransferId: true },
+            where: { OR: transactionLookup },
+            select: {
+              id: true,
+              providerTransferId: true,
+              providerTransactionId: true,
+            },
           })
         : [];
-      const transactionByProviderId = new Map(
-        transactions.map((transaction) => [
-          transaction.providerTransferId,
-          transaction.id,
-        ]),
+      const transactionByProviderTransferId = new Map(
+        transactions
+          .filter((transaction) => transaction.providerTransferId)
+          .map((transaction) => [
+            transaction.providerTransferId,
+            transaction.id,
+          ]),
+      );
+      const transactionByProviderTransactionId = new Map(
+        transactions
+          .filter((transaction) => transaction.providerTransactionId)
+          .map((transaction) => [
+            transaction.providerTransactionId,
+            transaction.id,
+          ]),
       );
 
       const records = rows.map((row) => {
@@ -194,20 +229,27 @@ export class PaystackBalanceReconciliationService {
           'TransferFee',
           'StampDuty',
         ].includes(String(row.model_responsible || ''));
-        const matchedTransactionId =
-          recognizedTransferModel && modelRow
-            ? transactionByProviderId.get(modelRow) || null
-            : null;
+        const recognizedFundingModel =
+          row.model_responsible === 'Transaction';
+        const matchedTransactionId = !modelRow
+          ? null
+          : recognizedFundingModel
+            ? transactionByProviderTransactionId.get(modelRow) || null
+            : recognizedTransferModel
+              ? transactionByProviderTransferId.get(modelRow) || null
+              : null;
         const reason = row.reason || null;
         const reconciliationStatus = !matchedTransactionId
           ? 'unmatched'
-          : row.model_responsible === 'StampDuty' ||
-              /stamp\s*duty/i.test(reason || '')
-            ? 'matched_stamp_duty'
-            : row.model_responsible === 'TransferFee' ||
-                /transfer\s*fee/i.test(reason || '')
-              ? 'matched_transfer_fee'
-              : 'matched_transfer';
+          : recognizedFundingModel
+            ? 'matched_funding'
+            : row.model_responsible === 'StampDuty' ||
+                /stamp\s*duty/i.test(reason || '')
+              ? 'matched_stamp_duty'
+              : row.model_responsible === 'TransferFee' ||
+                  /transfer\s*fee/i.test(reason || '')
+                ? 'matched_transfer_fee'
+                : 'matched_transfer';
         return {
           providerEntryId: String(row.id),
           modelResponsible: row.model_responsible || null,
