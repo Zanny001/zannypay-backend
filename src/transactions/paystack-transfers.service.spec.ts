@@ -7,6 +7,7 @@ import { PaystackTransfersService } from './paystack-transfers.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { LedgerService } from '../ledger/ledger.service';
 import { clearPaystackRecipientCacheForTests } from './paystack-recipient-cache';
+import * as bankAccountResolutionCache from './bank-account-resolution-cache';
 jest.mock('bcrypt', () => ({ compare: jest.fn() }));
 import * as bcrypt from 'bcrypt';
 
@@ -451,6 +452,92 @@ describe('PaystackTransfersService', () => {
       );
     } finally {
       global.fetch = originalFetch;
+    }
+  });
+
+  it('bypasses a populated verified-account cache when the diagnostic flag is false', async () => {
+    process.env.PAYSTACK_TRANSFERS_ENABLED = 'true';
+    process.env.PAYSTACK_SECRET_KEY = 'sk_test_only';
+    process.env.PAYSTACK_BANK_RESOLUTION_CACHE_ENABLED = 'false';
+
+    const cachedName = jest.spyOn(
+      bankResolutionCache,
+      'getRecentlyVerifiedBankAccount',
+    ).mockReturnValue('Cached Recipient Name');
+    const sender = {
+      pin: 'verified-pin-hash',
+      isFrozen: false,
+      wallet: { balance: 5000 },
+    };
+    const transaction = {
+      id: 'txn-cache-bypass',
+      userId: 'user-1',
+      category: 'external_bank_transfer',
+      type: 'debit',
+      status: 'pending',
+      amount: 1000,
+    };
+    const tx = {
+      user: { findUnique: jest.fn().mockResolvedValue(sender) },
+      wallet: { updateMany: jest.fn().mockResolvedValue({ count: 1 }) },
+      transaction: {
+        create: jest.fn().mockResolvedValue(transaction),
+        findUnique: jest.fn().mockResolvedValue(transaction),
+        updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+      },
+    };
+    prisma.user = { findUnique: jest.fn().mockResolvedValue(sender) };
+    prisma.transaction = { findUnique: jest.fn().mockResolvedValue(null) };
+    prisma.$transaction.mockImplementation(async (callback) => callback(tx));
+    jest.mocked(bcrypt.compare).mockResolvedValue(true);
+
+    const originalFetch = global.fetch;
+    const fetchMock = jest
+      .fn()
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => ({
+          status: true,
+          data: {
+            account_name: 'Fresh Provider Name',
+            account_number: '0123456789',
+          },
+        }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => ({ status: true, data: { recipient_code: 'RCP_fresh' } }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => ({ status: true, data: { status: 'pending' } }),
+      });
+    global.fetch = fetchMock as any;
+
+    try {
+      const result = await service.transfer('user-1', {
+        recipientAccount: '0123456789',
+        bank: 'Test Bank',
+        bankCode: '058',
+        amount: 1000,
+        pin: '1234',
+        idempotencyKey: 'cache-bypass-test-123',
+      } as any);
+
+      expect(result).toMatchObject({ status: 'pending' });
+      expect(cachedName).toHaveBeenCalledWith('0123456789', '058');
+      expect(fetchMock).toHaveBeenCalledTimes(3);
+      expect(fetchMock.mock.calls[0][0]).toContain('/bank/resolve?');
+      expect(fetchMock.mock.calls[1][0]).toContain('/transferrecipient');
+      expect(fetchMock.mock.calls[1][1]?.body).toContain('Fresh Provider Name');
+      expect(fetchMock.mock.calls[2][0]).toContain('/transfer');
+    } finally {
+      cachedName.mockRestore();
+      global.fetch = originalFetch;
+      delete process.env.PAYSTACK_BANK_RESOLUTION_CACHE_ENABLED;
     }
   });
 
