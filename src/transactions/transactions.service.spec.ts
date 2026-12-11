@@ -129,7 +129,13 @@ describe('TransactionsService', () => {
         success: false,
         status: 'provider_reference_mismatch',
       });
-      expect(prismaMock.transaction.updateMany).not.toHaveBeenCalled();
+      expect(prismaMock.transaction.updateMany).toHaveBeenCalledWith({
+        where: { id: 'funding-2', status: 'pending' },
+        data: {
+          providerStatus: 'reference_mismatch',
+          providerLastCheckedAt: expect.any(Date),
+        },
+      });
     } finally {
       fetchSpy.mockRestore();
       if (originalSecret === undefined) delete process.env.PAYSTACK_SECRET_KEY;
