@@ -76,6 +76,44 @@ describe('AdminService manual reversal state safety', () => {
     },
   );
 
+  it('refuses to reverse a completed credit when available balance is insufficient', async () => {
+    const transactionUpdateMany = jest.fn().mockResolvedValue({ count: 1 });
+    const walletUpdateMany = jest.fn().mockResolvedValue({ count: 0 });
+    const prisma = {
+      $transaction: jest.fn(async (callback) =>
+        callback({
+          transaction: {
+            findUnique: jest.fn().mockResolvedValue({
+              id: 'txn-credit-1',
+              userId: 'customer-1',
+              category: 'funding',
+              type: 'credit',
+              amount: 500,
+              title: 'Wallet funding',
+              status: 'completed',
+            }),
+            updateMany: transactionUpdateMany,
+          },
+          wallet: {
+            findUnique: jest.fn().mockResolvedValue({ balance: 100 }),
+            updateMany: walletUpdateMany,
+          },
+        }),
+      ),
+    };
+    const service = Object.create(AdminService.prototype) as AdminService;
+    Object.assign(service, { prisma });
+
+    await expect(
+      service.reverseTransaction('admin-1', 'txn-credit-1', 'Chargeback'),
+    ).rejects.toBeInstanceOf(BadRequestException);
+
+    expect(walletUpdateMany).toHaveBeenCalledWith({
+      where: { userId: 'customer-1', balance: { gte: 500 } },
+      data: { balance: { decrement: 500 } },
+    });
+  });
+
   it('aborts when another admin has already claimed the completed transaction', async () => {
     const updateMany = jest.fn().mockResolvedValue({ count: 0 });
     const wallet = { findUnique: jest.fn() };
