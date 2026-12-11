@@ -38,7 +38,7 @@ export class ReceiptVerificationService {
 
   private getVerificationBaseUrl(): string {
     const configured = String(
-      process.env.RECEIPT_VERIFICATION_BASE_URL || '',
+      process.env.RECEIPT_VERIFICATION_BASE_URL || process.env.BACKEND_URL || '',
     ).trim();
     if (!configured) {
       throw new ServiceUnavailableException(
@@ -61,7 +61,9 @@ export class ReceiptVerificationService {
         'Receipt verification requires a secure HTTPS base URL.',
       );
     }
-    return parsed.toString().replace(/\/+$/, '');
+    const path = parsed.pathname.replace(/\/+$/, '');
+    const apiPath = path.endsWith('/api/v1') ? path : `${path}/api/v1`;
+    return `${parsed.origin}${apiPath}`;
   }
 
   async issue(userId: string, transactionId: string) {
