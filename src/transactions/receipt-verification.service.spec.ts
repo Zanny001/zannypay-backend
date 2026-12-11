@@ -46,7 +46,7 @@ describe('ReceiptVerificationService', () => {
       createHash('sha256').update(token).digest('hex'),
     );
     expect(createArgs.data.tokenHash).not.toBe(token);
-    expect(result.verificationUrl).toContain('/wallet/receipt-verifications/');
+    expect(result.verificationUrl).toContain('/wallet/receipt-verifications#');
   });
 
   it('does not issue a token for another user transaction', async () => {
