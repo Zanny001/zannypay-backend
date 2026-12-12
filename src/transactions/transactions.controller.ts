@@ -13,6 +13,7 @@ import {
 import type { Response } from 'express';
 import { TransactionsService } from './transactions.service';
 import { PaystackTransfersService } from './paystack-transfers.service';
+import { MonnifyClient } from './monnify.client';
 import { VtpassClient } from './vtpass.client';
 import { VtpassCustomerVerifyDto } from './dto/vtpass-customer-verify.dto';
 import { VtpassBillPurchaseDto } from './dto/vtpass-bill-purchase.dto';
@@ -35,6 +36,7 @@ export class TransactionsController {
     private readonly vtpassClient: VtpassClient,
     private readonly vtpassPayments: VtpassPaymentsService,
     private readonly paystackTransfers: PaystackTransfersService,
+    private readonly monnifyClient: MonnifyClient,
     private readonly receiptVerification: ReceiptVerificationService,
   ) {}
 
@@ -99,6 +101,28 @@ export class TransactionsController {
   async getBillTransaction(@Req() req, @Param('id') id: string) {
     const userId = req.user.sub || req.user.userId;
     return this.vtpassPayments.getTransaction(userId, id);
+  }
+
+  // Monnify's catalogue and name-enquiry routes are read-only. They do not
+  // reserve wallet funds or initiate a payout; Paystack remains the active
+  // transfer provider until the separately reviewed Monnify payout lifecycle
+  // is complete and explicitly selected.
+  @UseGuards(JwtAuthGuard)
+  @Get('monnify/banks')
+  async listMonnifyBanks() {
+    return this.monnifyClient.listBanks();
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @Get('monnify/resolve-bank-account')
+  async resolveMonnifyBankAccount(
+    @Query('accountNumber') accountNumber: string,
+    @Query('bankCode') bankCode: string,
+  ) {
+    return this.monnifyClient.resolveBankAccount(
+      String(accountNumber || '').trim(),
+      String(bankCode || '').trim(),
+    );
   }
 
   @UseGuards(JwtAuthGuard)
