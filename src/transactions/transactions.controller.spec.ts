@@ -13,11 +13,13 @@ describe('TransactionsController', () => {
   let vtpassClient: VtpassClient;
   let transactionsServiceMock: { transferFunds: jest.Mock };
   let paystackTransfersMock: { transfer: jest.Mock; verify: jest.Mock };
+  let monnifyTransfersMock: { transfer: jest.Mock; verify: jest.Mock; verifyByIdempotencyKey: jest.Mock };
   let receiptVerificationMock: { issue: jest.Mock; verify: jest.Mock; revoke: jest.Mock };
 
   beforeEach(async () => {
     transactionsServiceMock = { transferFunds: jest.fn().mockResolvedValue({ success: true, isInternal: true }) };
     paystackTransfersMock = { transfer: jest.fn().mockResolvedValue({ success: true }), verify: jest.fn() };
+    monnifyTransfersMock = { transfer: jest.fn().mockResolvedValue({ success: true }), verify: jest.fn(), verifyByIdempotencyKey: jest.fn() };
     receiptVerificationMock = { issue: jest.fn(), verify: jest.fn(), revoke: jest.fn() };
     const module: TestingModule = await Test.createTestingModule({
       controllers: [TransactionsController],
@@ -44,7 +46,7 @@ describe('TransactionsController', () => {
         },
         {
           provide: MonnifyTransfersService,
-          useValue: { transfer: jest.fn(), verify: jest.fn(), verifyByIdempotencyKey: jest.fn() },
+          useValue: monnifyTransfersMock,
         },
         {
           provide: ReceiptVerificationService,
@@ -137,6 +139,34 @@ describe('TransactionsController', () => {
     await controller.transferFunds(req, dto);
     expect(paystackTransfersMock.transfer).toHaveBeenCalledWith('sender-user-id', dto);
     expect(transactionsServiceMock.transferFunds).not.toHaveBeenCalled();
+  });
+
+  it('routes external bank transfers to Monnify only behind its explicit routing flag', async () => {
+    const previous = process.env.MONNIFY_TRANSFER_ROUTING_ENABLED;
+    const req = { user: { sub: 'sender-user-id' } };
+    const dto = {
+      recipientAccount: '0123456789',
+      bank: 'Access Bank',
+      bankCode: '044',
+      amount: 2500,
+      pin: '1234',
+      idempotencyKey: 'monnify-routing-test',
+    };
+    try {
+      process.env.MONNIFY_TRANSFER_ROUTING_ENABLED = 'true';
+      await controller.transferFunds(req, dto);
+      expect(monnifyTransfersMock.transfer).toHaveBeenCalledWith(
+        'sender-user-id',
+        dto,
+      );
+      expect(paystackTransfersMock.transfer).not.toHaveBeenCalled();
+    } finally {
+      if (previous === undefined) {
+        delete process.env.MONNIFY_TRANSFER_ROUTING_ENABLED;
+      } else {
+        process.env.MONNIFY_TRANSFER_ROUTING_ENABLED = previous;
+      }
+    }
   });
 
   it('issues receipt verification only through the owner-scoped service', async () => {
