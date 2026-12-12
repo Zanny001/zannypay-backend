@@ -147,6 +147,30 @@ describe('LedgerService', () => {
       expect(account.id).toBe('sysacct-loan-pool');
     });
 
+    it('uses a dedicated deterministic system account for Monnify clearing', async () => {
+      prisma.ledgerAccount.upsert.mockResolvedValue({
+        id: 'sysacct-monnify-clearing',
+        type: LedgerAccountType.SYSTEM_MONNIFY_CLEARING,
+        userId: null,
+      });
+
+      const account = await service.getOrCreateSystemAccount(
+        LedgerAccountType.SYSTEM_MONNIFY_CLEARING,
+      );
+
+      expect(prisma.ledgerAccount.upsert).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { id: 'sysacct-monnify-clearing' },
+          create: {
+            id: 'sysacct-monnify-clearing',
+            type: LedgerAccountType.SYSTEM_MONNIFY_CLEARING,
+            userId: null,
+          },
+        }),
+      );
+      expect(account.id).toBe('sysacct-monnify-clearing');
+    });
+
     it('resolves to the same fixed id every time for a given type, regardless of how many times it is called', async () => {
       prisma.ledgerAccount.upsert.mockResolvedValue({
         id: 'sysacct-biller-clearing',
