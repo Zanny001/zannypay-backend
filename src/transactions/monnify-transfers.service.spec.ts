@@ -193,18 +193,18 @@ describe('MonnifyTransfersService', () => {
     prisma.transaction.findFirst.mockResolvedValue({
       id: 'txn-1',
       userId: 'user-1',
-      reference: 'zp-mny-reference-123',
+      reference: 'zp-mny-123e4567-e89b-12d3-a456-426614174000',
       amount: 100,
       status: 'pending',
     });
     monnify.getSingleTransferStatus.mockResolvedValue({
-      reference: 'zp-mny-reference-123',
+      reference: 'zp-mny-123e4567-e89b-12d3-a456-426614174000',
       status: 'PENDING_AUTHORIZATION',
     });
     prisma.transaction.updateMany.mockResolvedValue({ count: 1 });
 
     await expect(
-      service.verify('user-1', 'zp-mny-reference-123'),
+      service.verify('user-1', 'zp-mny-123e4567-e89b-12d3-a456-426614174000'),
     ).resolves.toEqual({
       success: false,
       status: 'pending_authorization',
@@ -241,7 +241,7 @@ describe('MonnifyTransfersService', () => {
       service.handleWebhook(
         'SUCCESSFUL_DISBURSEMENT',
         {
-          reference: 'zp-mny-reference-123',
+          reference: 'zp-mny-123e4567-e89b-12d3-a456-426614174000',
           status: 'SUCCESS',
         },
         Buffer.from('{"eventType":"SUCCESSFUL_DISBURSEMENT"}'),
