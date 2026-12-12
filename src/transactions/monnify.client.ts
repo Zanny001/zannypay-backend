@@ -13,6 +13,8 @@ type MonnifyEnvelope<T> = {
 
 type MonnifyToken = { value: string; expiresAt: number };
 
+export class MonnifyDefinitiveRejectionException extends ServiceUnavailableException {}
+
 @Injectable()
 export class MonnifyClient {
   private token: MonnifyToken | null = null;
@@ -84,15 +86,27 @@ export class MonnifyClient {
         'Monnify could not be reached. Check the transaction status before retrying.',
       );
     }
+    if (!response.ok) {
+      // A timeout, 5xx or rate-limit response can be ambiguous. Do not treat
+      // those as a definitive rejection because Monnify may have accepted the
+      // payout before the connection failed.
+      if (response.status >= 500 || response.status === 429) {
+        throw new ServiceUnavailableException(
+          'Monnify response is uncertain. Check the transfer status before retrying.',
+        );
+      }
+      throw new MonnifyDefinitiveRejectionException(
+        'Monnify rejected the request before accepting the transfer.',
+      );
+    }
     if (
-      !response.ok ||
       payload?.requestSuccessful !== true ||
       payload.responseCode !== '0'
     ) {
-      // Provider response bodies can contain personal or financial data.
-      // Do not return or log them to clients.
-      throw new ServiceUnavailableException(
-        'Monnify did not accept the request. Check provider configuration and transaction status.',
+      // A provider-level rejection envelope is definitive; never expose its
+      // raw body, which may contain personal or financial information.
+      throw new MonnifyDefinitiveRejectionException(
+        'Monnify rejected the request before accepting the transfer.',
       );
     }
     return payload.responseBody;
