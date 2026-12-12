@@ -1,4 +1,4 @@
-import { BadRequestException, ConflictException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ServiceUnavailableException } from '@nestjs/common';
 import { AdminService } from './admin.service';
 
 describe('AdminService external bank payout reversal safety', () => {
@@ -385,5 +385,69 @@ describe('AdminService user search privacy', () => {
     expect(result.users[0].phone).toBe('•••••••5678');
     expect(JSON.stringify(result)).not.toContain('1234567890');
     expect(JSON.stringify(result)).not.toContain('08012345678');
+  });
+});
+
+describe('AdminService KYC approval safety', () => {
+  const originalNodeEnv = process.env.NODE_ENV;
+
+  afterEach(() => {
+    process.env.NODE_ENV = originalNodeEnv;
+  });
+
+  function buildService(screeningResult: { isMatch: boolean }) {
+    const user = {
+      id: 'kyc-user-1',
+      name: 'Test Customer',
+      dateOfBirth: null,
+      nationality: 'NG',
+      kycStatus: 'pending',
+    };
+    const prisma = {
+      user: {
+        findUnique: jest.fn().mockResolvedValue(user),
+        update: jest.fn().mockResolvedValue({
+          id: user.id,
+          kycStatus: 'approved',
+          kycTier: 2,
+        }),
+      },
+    };
+    const sanctionsScreening = {
+      providerName: 'mock',
+      screenAndRecord: jest.fn().mockResolvedValue(screeningResult),
+    };
+    const service = Object.create(AdminService.prototype) as AdminService;
+    Object.assign(service, {
+      prisma,
+      sanctionsScreening,
+      auditLog: { record: jest.fn() },
+      notifications: { create: jest.fn() },
+      analyticsService: { track: jest.fn() },
+    });
+    return { service, prisma, sanctionsScreening };
+  }
+
+  it('refuses production KYC approval while only mock sanctions screening is configured', async () => {
+    process.env.NODE_ENV = 'production';
+    const { service, prisma, sanctionsScreening } = buildService({ isMatch: false });
+
+    await expect(
+      service.decideKyc('admin-1', 'kyc-user-1', 'approve'),
+    ).rejects.toBeInstanceOf(ServiceUnavailableException);
+
+    expect(sanctionsScreening.screenAndRecord).not.toHaveBeenCalled();
+    expect(prisma.user.update).not.toHaveBeenCalled();
+  });
+
+  it('blocks approval when screening reports a possible match', async () => {
+    process.env.NODE_ENV = 'test';
+    const { service, prisma } = buildService({ isMatch: true });
+
+    await expect(
+      service.decideKyc('admin-1', 'kyc-user-1', 'approve'),
+    ).rejects.toBeInstanceOf(ConflictException);
+
+    expect(prisma.user.update).not.toHaveBeenCalled();
   });
 });

@@ -15,6 +15,7 @@ import { PrismaService } from '../prisma/prisma.service';
 const SYSTEM_ACCOUNT_IDS: Partial<Record<LedgerAccountType, string>> = {
   [LedgerAccountType.SYSTEM_LOAN_POOL]: 'sysacct-loan-pool',
   [LedgerAccountType.SYSTEM_PAYSTACK_CLEARING]: 'sysacct-paystack-clearing',
+  [LedgerAccountType.SYSTEM_MONNIFY_CLEARING]: 'sysacct-monnify-clearing',
   [LedgerAccountType.SYSTEM_EXTERNAL_PAYOUT_CLEARING]:
     'sysacct-external-payout-clearing',
   [LedgerAccountType.SYSTEM_BILLER_CLEARING]: 'sysacct-biller-clearing',

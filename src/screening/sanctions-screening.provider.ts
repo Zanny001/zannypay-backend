@@ -67,6 +67,10 @@ export class SanctionsScreeningService {
     private readonly provider: SanctionsScreeningProvider,
   ) {}
 
+  get providerName(): string {
+    return this.provider.name;
+  }
+
   async screenAndRecord(
     userId: string,
     fullName: string,
