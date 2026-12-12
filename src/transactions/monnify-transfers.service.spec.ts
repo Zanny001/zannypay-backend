@@ -64,9 +64,7 @@ describe('MonnifyTransfersService', () => {
       providerStatus: 'PENDING_AUTHORIZATION',
     });
     monnify.authorizeSingleTransfer.mockResolvedValue({});
-    const verify = jest
-      .spyOn(service, 'verify')
-      .mockResolvedValue({ success: false, status: 'pending' } as any);
+    const verify = jest.spyOn(service, 'verify').mockResolvedValue({ success: false, status: 'pending' });
 
     const result = await service.authorizePendingTransfer(reference, '123456');
 
@@ -248,9 +246,7 @@ describe('MonnifyTransfersService', () => {
       providerStatus: 'OTP_EMAIL_DISPATCH_FAILED',
     });
     monnify.resendSingleTransferOtp.mockResolvedValue({});
-    const verify = jest
-      .spyOn(service, 'verify')
-      .mockResolvedValue({ success: false, status: 'pending_authorization' } as any);
+    const verify = jest.spyOn(service, 'verify').mockResolvedValue({ success: false, status: 'pending_authorization' });
 
     await expect(service.resendPendingTransferOtp(reference)).resolves.toEqual({
       success: false,
