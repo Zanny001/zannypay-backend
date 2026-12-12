@@ -1,3 +1,4 @@
+import { ServiceUnavailableException } from '@nestjs/common';
 import {
   MonnifyClient,
   MonnifyDefinitiveRejectionException,
@@ -102,6 +103,49 @@ describe('MonnifyClient', () => {
         destinationAccountName: 'Test Recipient',
       }),
     ).rejects.toBeInstanceOf(MonnifyDefinitiveRejectionException);
+  });
+
+  it('keeps provider code 99 ambiguous until status verification', async () => {
+    process.env.MONNIFY_DISBURSEMENTS_ENABLED = 'true';
+    process.env.MONNIFY_SOURCE_ACCOUNT_NUMBER = '9999999999';
+    (global.fetch as jest.Mock)
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          requestSuccessful: true,
+          responseCode: '0',
+          responseBody: { accessToken: 'sandbox-token', expiresIn: 3600 },
+        }),
+      })
+      .mockResolvedValueOnce({
+        ok: false,
+        status: 400,
+        json: async () => ({
+          requestSuccessful: false,
+          responseCode: '99',
+        }),
+      });
+
+    await expect(
+      service.initiateSingleTransfer({
+        amount: 100,
+        reference: 'zp-test-reference-123',
+        narration: 'Sandbox test',
+        destinationBankCode: '058',
+        destinationAccountNumber: '0123456789',
+        destinationAccountName: 'Test Recipient',
+      }),
+    ).rejects.toBeInstanceOf(ServiceUnavailableException);
+    await expect(
+      service.initiateSingleTransfer({
+        amount: 100,
+        reference: 'zp-test-reference-123',
+        narration: 'Sandbox test',
+        destinationBankCode: '058',
+        destinationAccountNumber: '0123456789',
+        destinationAccountName: 'Test Recipient',
+      }),
+    ).rejects.not.toBeInstanceOf(MonnifyDefinitiveRejectionException);
   });
 
   it('rejects environment and base URL mismatches before making a request', async () => {
