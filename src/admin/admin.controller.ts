@@ -9,6 +9,8 @@ import {
   Req,
   Res,
   UseGuards,
+  Optional,
+  ServiceUnavailableException,
 } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import type { Response } from 'express';
@@ -27,6 +29,8 @@ import { UpdateDisputeDto } from './dto/update-dispute.dto';
 import { ReverseTransactionDto } from './dto/reverse-transaction.dto';
 import { toCsv } from '../common/csv.util';
 import { PaystackTransfersService } from '../transactions/paystack-transfers.service';
+import { MonnifyTransfersService } from '../transactions/monnify-transfers.service';
+import { FinalizeMonnifyTransferDto } from '../transactions/dto/finalize-monnify-transfer.dto';
 import { FinalizePaystackTransferDto } from '../transactions/dto/finalize-paystack-transfer.dto';
 import { FundPartnerFloatDto } from './dto/fund-partner-float.dto';
 
@@ -42,6 +46,7 @@ export class AdminController {
     private readonly adminService: AdminService,
     private readonly auditLogService: AuditLogService,
     private readonly paystackTransfers: PaystackTransfersService,
+    @Optional() private readonly monnifyTransfers?: MonnifyTransfersService,
   ) {}
 
 
@@ -190,6 +195,65 @@ export class AdminController {
       action: result.success
         ? 'PAYSTACK_TRANSFER_BUSINESS_OTP_FINALIZED'
         : 'PAYSTACK_TRANSFER_BUSINESS_OTP_NOT_CONFIRMED',
+      targetType: 'TRANSACTION',
+      targetId: reference,
+      metadata: {
+        status: result.status,
+        success: result.success,
+        outcome: result.success ? 'confirmed' : 'pending_or_unconfirmed',
+      },
+      ipAddress: req.ip,
+    });
+    return result;
+  }
+
+  // Monnify merchant OTP is never exposed to customers. This endpoint is
+  // protected by admin IP allowlisting, JWT, finance/super-admin RBAC, 2FA,
+  // fresh step-up authentication, and a strict per-minute throttle.
+  @Roles('SUPER_ADMIN', 'FINANCE_OFFICER')
+  @Post('monnify/transfers/:reference/authorize')
+  @UseGuards(StepUpGuard)
+  @Throttle({ default: { limit: 5, ttl: 60000 } })
+  async authorizeMonnifyTransfer(
+    @Req() req,
+    @Param('reference') reference: string,
+    @Body() dto: FinalizeMonnifyTransferDto,
+  ) {
+    if (!this.monnifyTransfers) {
+      throw new ServiceUnavailableException('Monnify authorization is unavailable.');
+    }
+    await this.auditLogService.record({
+      adminId: req.user.adminId,
+      action: 'MONNIFY_TRANSFER_MERCHANT_OTP_ATTEMPTED',
+      targetType: 'TRANSACTION',
+      targetId: reference,
+      metadata: { outcome: 'submitted' },
+      ipAddress: req.ip,
+    });
+
+    let result;
+    try {
+      result = await this.monnifyTransfers.authorizePendingTransfer(
+        reference,
+        dto.otp,
+      );
+    } catch (error) {
+      await this.auditLogService.record({
+        adminId: req.user.adminId,
+        action: 'MONNIFY_TRANSFER_MERCHANT_OTP_NOT_CONFIRMED',
+        targetType: 'TRANSACTION',
+        targetId: reference,
+        metadata: { outcome: 'rejected_or_uncertain' },
+        ipAddress: req.ip,
+      });
+      throw error;
+    }
+
+    await this.auditLogService.record({
+      adminId: req.user.adminId,
+      action: result.success
+        ? 'MONNIFY_TRANSFER_MERCHANT_OTP_AUTHORIZED'
+        : 'MONNIFY_TRANSFER_MERCHANT_OTP_NOT_CONFIRMED',
       targetType: 'TRANSACTION',
       targetId: reference,
       metadata: {
