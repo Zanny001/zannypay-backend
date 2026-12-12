@@ -31,6 +31,7 @@ describe('MonnifyTransfersService', () => {
     initiateSingleTransfer: jest.fn(),
     getSingleTransferStatus: jest.fn(),
     authorizeSingleTransfer: jest.fn(),
+    resendSingleTransferOtp: jest.fn(),
   };
   let service: MonnifyTransfersService;
 
@@ -237,6 +238,38 @@ describe('MonnifyTransfersService', () => {
 
     expect(result).toMatchObject({ status: 'pending' });
     expect(settle).not.toHaveBeenCalled();
+  });
+
+  it('resends merchant OTP only for an OTP email dispatch failure and verifies the same reference', async () => {
+    const reference = 'zp-mny-123e4567-e89b-12d3-a456-426614174000';
+    prisma.transaction.findFirst.mockResolvedValue({
+      userId: 'user-1',
+      status: 'pending',
+      providerStatus: 'OTP_EMAIL_DISPATCH_FAILED',
+    });
+    monnify.resendSingleTransferOtp.mockResolvedValue({});
+    const verify = jest
+      .spyOn(service, 'verify')
+      .mockResolvedValue({ success: false, status: 'pending_authorization' } as any);
+
+    await expect(service.resendPendingTransferOtp(reference)).resolves.toEqual({
+      success: false,
+      status: 'pending_authorization',
+    });
+    expect(monnify.resendSingleTransferOtp).toHaveBeenCalledWith(reference);
+    expect(verify).toHaveBeenCalledWith('user-1', reference);
+  });
+
+  it('refuses OTP resend when Monnify has not reported an email dispatch failure', async () => {
+    prisma.transaction.findFirst.mockResolvedValue({
+      userId: 'user-1',
+      status: 'pending',
+      providerStatus: 'PENDING_AUTHORIZATION',
+    });
+    await expect(
+      service.resendPendingTransferOtp('zp-mny-123e4567-e89b-12d3-a456-426614174000'),
+    ).rejects.toThrow('available only when Monnify reports OTP email dispatch failure');
+    expect(monnify.resendSingleTransferOtp).not.toHaveBeenCalled();
   });
 
   it('keeps a transfer pending while Monnify reports merchant OTP authorization is required', async () => {
