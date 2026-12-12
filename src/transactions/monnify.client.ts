@@ -273,6 +273,20 @@ export class MonnifyClient {
     );
   }
 
+  async resendSingleTransferOtp(reference: string) {
+    this.assertDisbursementsEnabled();
+    if (!/^[A-Za-z0-9_-]{8,100}$/.test(reference)) {
+      throw new BadRequestException('Monnify reference is invalid.');
+    }
+    return this.authorized<Record<string, unknown>>(
+      '/api/v2/disbursements/single/resend-otp',
+      {
+        method: 'POST',
+        body: JSON.stringify({ reference }),
+      },
+    );
+  }
+
   async getSingleTransferStatus(reference: string) {
     if (!/^[A-Za-z0-9_-]{8,100}$/.test(reference)) {
       throw new ServiceUnavailableException('Monnify reference is invalid.');
