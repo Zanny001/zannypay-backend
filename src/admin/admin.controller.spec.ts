@@ -77,3 +77,34 @@ describe('AdminController Paystack business OTP audit', () => {
     );
   });
 });
+
+describe('AdminController Monnify merchant OTP audit', () => {
+  it('audits the protected authorization result without recording the merchant OTP', async () => {
+    const controller = Object.create(
+      AdminController.prototype,
+    ) as AdminController;
+    const auditLogService = { record: jest.fn().mockResolvedValue(undefined) };
+    const monnifyTransfers = {
+      authorizePendingTransfer: jest
+        .fn()
+        .mockResolvedValue({ success: false, status: 'pending' }),
+    };
+    Object.assign(controller, { auditLogService, monnifyTransfers });
+
+    const result = await controller.authorizeMonnifyTransfer(
+      { user: { adminId: 'admin-1' }, ip: '127.0.0.1' },
+      'zp-mny-123e4567-e89b-12d3-a456-426614174000',
+      { otp: '123456' },
+    );
+
+    expect(result).toEqual({ success: false, status: 'pending' });
+    expect(monnifyTransfers.authorizePendingTransfer).toHaveBeenCalledWith(
+      'zp-mny-123e4567-e89b-12d3-a456-426614174000',
+      '123456',
+    );
+    expect(auditLogService.record).toHaveBeenCalledTimes(2);
+    expect(JSON.stringify(auditLogService.record.mock.calls)).not.toContain(
+      '123456',
+    );
+  });
+});
