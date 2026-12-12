@@ -42,8 +42,11 @@ export function productionReadinessErrors(env: Env = process.env): string[] {
     env.MONNIFY_API_BASE_URL === 'https://api.monnify.com' &&
     !!env.MONNIFY_API_KEY &&
     !env.MONNIFY_API_KEY.startsWith('MK_TEST_') &&
+    !env.MONNIFY_API_KEY.startsWith('REPLACE_') &&
     !!env.MONNIFY_SECRET_KEY &&
-    /^\\d{10}$/.test(env.MONNIFY_SOURCE_ACCOUNT_NUMBER?.trim() || '') &&
+    !env.MONNIFY_SECRET_KEY.startsWith('REPLACE_') &&
+    /^\d{10}$/.test(env.MONNIFY_SOURCE_ACCOUNT_NUMBER?.trim() || '') &&
+    env.MONNIFY_TRANSFER_ROUTING_ENABLED === 'true' &&
     env.MONNIFY_DISBURSEMENTS_ENABLED === 'true' &&
     env.MONNIFY_LIVE_DISBURSEMENTS_ENABLED === 'true' &&
     env.MONNIFY_LIVE_VERIFIED === 'true' &&
