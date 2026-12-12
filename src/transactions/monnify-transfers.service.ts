@@ -586,8 +586,7 @@ export class MonnifyTransfersService {
     }
     const providerStatus = String(txn.providerStatus || '').toUpperCase();
     if (
-      providerStatus !== 'PENDING_AUTHORIZATION' &&
-      providerStatus !== 'OTP_EMAIL_DISPATCH_FAILED'
+      providerStatus !== 'PENDING_AUTHORIZATION'
     ) {
       throw new BadRequestException(
         'This Monnify transfer is not awaiting merchant authorization. Check its status before retrying.',
