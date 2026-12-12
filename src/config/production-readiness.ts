@@ -153,9 +153,12 @@ export function productionReadinessErrors(env: Env = process.env): string[] {
       'ADMIN_2FA_ENCRYPTION_KEY and CUSTOMER_PII_ENCRYPTION_KEY must be different.',
     );
   }
-  if (!/^sk_live_[A-Za-z0-9]+$/.test(env.PAYSTACK_SECRET_KEY || '')) {
+  if (
+    !monnifyLivePayoutsReady &&
+    !/^sk_live_[A-Za-z0-9]+$/.test(env.PAYSTACK_SECRET_KEY || '')
+  ) {
     errors.push(
-      'PAYSTACK_SECRET_KEY must be a validly shaped live secret key for production.',
+      'PAYSTACK_SECRET_KEY must be a validly shaped live secret key when Monnify is not the approved live payout provider.',
     );
   }
   if (env.STORAGE_DRIVER !== 's3') {
