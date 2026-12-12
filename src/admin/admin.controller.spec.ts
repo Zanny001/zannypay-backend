@@ -108,3 +108,29 @@ describe('AdminController Monnify merchant OTP audit', () => {
     );
   });
 });
+
+describe('AdminController Monnify merchant OTP resend audit', () => {
+  it('records the resend result without any OTP material', async () => {
+    const controller = Object.create(AdminController.prototype) as AdminController;
+    const auditLogService = { record: jest.fn().mockResolvedValue(undefined) };
+    const monnifyTransfers = {
+      resendPendingTransferOtp: jest.fn().mockResolvedValue({
+        success: false,
+        status: 'pending_authorization',
+      }),
+    };
+    Object.assign(controller, { auditLogService, monnifyTransfers });
+
+    const result = await controller.resendMonnifyTransferOtp(
+      { user: { adminId: 'admin-1' }, ip: '127.0.0.1' },
+      'zp-mny-123e4567-e89b-12d3-a456-426614174000',
+    );
+
+    expect(result.status).toBe('pending_authorization');
+    expect(monnifyTransfers.resendPendingTransferOtp).toHaveBeenCalledWith(
+      'zp-mny-123e4567-e89b-12d3-a456-426614174000',
+    );
+    expect(auditLogService.record).toHaveBeenCalledTimes(2);
+    expect(JSON.stringify(auditLogService.record.mock.calls)).not.toContain('otp');
+  });
+});
