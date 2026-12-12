@@ -1,4 +1,7 @@
-import { MonnifyClient } from './monnify.client';
+import {
+  MonnifyClient,
+  MonnifyDefinitiveRejectionException,
+} from './monnify.client';
 
 describe('MonnifyClient', () => {
   const original = { ...process.env };
@@ -66,6 +69,39 @@ describe('MonnifyClient', () => {
     expect(
       (global.fetch as jest.Mock).mock.calls[1][1].headers.Authorization,
     ).toBe('Bearer sandbox-token');
+  });
+
+  it('classifies a provider 4xx response as a definitive rejection', async () => {
+    process.env.MONNIFY_DISBURSEMENTS_ENABLED = 'true';
+    process.env.MONNIFY_SOURCE_ACCOUNT_NUMBER = '9999999999';
+    (global.fetch as jest.Mock)
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          requestSuccessful: true,
+          responseCode: '0',
+          responseBody: { accessToken: 'sandbox-token', expiresIn: 3600 },
+        }),
+      })
+      .mockResolvedValueOnce({
+        ok: false,
+        status: 400,
+        json: async () => ({
+          requestSuccessful: false,
+          responseCode: 'D04',
+        }),
+      });
+
+    await expect(
+      service.initiateSingleTransfer({
+        amount: 100,
+        reference: 'zp-test-reference-123',
+        narration: 'Sandbox test',
+        destinationBankCode: '058',
+        destinationAccountNumber: '0123456789',
+        destinationAccountName: 'Test Recipient',
+      }),
+    ).rejects.toBeInstanceOf(MonnifyDefinitiveRejectionException);
   });
 
   it('rejects environment and base URL mismatches before making a request', async () => {
