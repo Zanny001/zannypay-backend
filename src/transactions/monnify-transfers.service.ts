@@ -666,7 +666,7 @@ export class MonnifyTransfersService {
     const reference = typeof eventData.reference === 'string' ? eventData.reference : '';
     const status = this.normalizeStatus(eventData.status);
     if (
-      !reference ||
+      !/^zp-mny-[0-9a-f-]{36}$/i.test(reference) ||
       !['SUCCESSFUL_DISBURSEMENT', 'FAILED_DISBURSEMENT', 'REVERSED_DISBURSEMENT'].includes(eventType)
     ) {
       return { success: false, status: 'unsupported_event' };
