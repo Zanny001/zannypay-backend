@@ -1,7 +1,7 @@
-import { createHash, createHmac, timingSafeEqual } from 'crypto';
+import { createHmac, timingSafeEqual } from 'crypto';
 
 /**
- * Monnify disbursement webhooks use SHA-512(secret + raw JSON body).
+ * Monnify production webhooks use HMAC-SHA512(raw JSON body, client secret).
  * The production signature header is monnify-signature. Sandbox webhooks
  * may omit it; callers must never use that omission to authorize live events.
  */
@@ -23,10 +23,7 @@ export function verifyMonnifyWebhookSignature(
   ) {
     return false;
   }
-  const expected = createHash('sha512')
-    .update(secret, 'utf8')
-    .update(rawBody)
-    .digest();
+  const expected = createHmac('sha512', secret).update(rawBody).digest();
   const supplied = Buffer.from(signature, 'hex');
   return (
     supplied.length === expected.length && timingSafeEqual(supplied, expected)
