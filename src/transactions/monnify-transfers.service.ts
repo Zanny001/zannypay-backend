@@ -8,11 +8,13 @@ import {
 } from '@nestjs/common';
 import { LedgerAccountType, LedgerDirection } from '@prisma/client';
 import { createHash, randomUUID } from 'crypto';
+import { Cron } from '@nestjs/schedule';
 import * as bcrypt from 'bcrypt';
 import { PrismaService } from '../prisma/prisma.service';
 import { LedgerService } from '../ledger/ledger.service';
 import { TransferDto } from './dto/transfer.dto';
 import { MonnifyClient } from './monnify.client';
+import { shouldRunScheduledJobs } from '../common/scheduled-jobs.util';
 
 type MonnifyPayoutStatus =
   | 'PENDING'
@@ -574,6 +576,52 @@ export class MonnifyTransfersService {
         status: txn.status === 'completed' ? 'completed' : 'pending',
         verificationPending: true,
       };
+    }
+  }
+
+
+  // Reconcile only Monnify-owned pending references. The provider status
+  // endpoint is authoritative; a timeout never releases a reservation.
+  @Cron('*/5 * * * *')
+  async reconcilePendingTransfers() {
+    if (
+      !shouldRunScheduledJobs() ||
+      process.env.MONNIFY_TRANSFER_ROUTING_ENABLED !== 'true' ||
+      process.env.MONNIFY_DISBURSEMENTS_ENABLED !== 'true'
+    ) {
+      return;
+    }
+    const pending = await this.prisma.transaction.findMany({
+      where: {
+        category: 'external_bank_transfer',
+        type: 'debit',
+        status: 'pending',
+        OR: [
+          { providerStatus: { startsWith: 'monnify_' } },
+          {
+            providerStatus: {
+              in: [
+                'PENDING',
+                'PENDING_AUTHORIZATION',
+                'AWAITING_PROCESSING',
+                'IN_PROGRESS',
+                'OTP_EMAIL_DISPATCH_FAILED',
+              ],
+            },
+          },
+        ],
+      },
+      select: { reference: true, userId: true },
+      orderBy: { createdAt: 'asc' },
+      take: 50,
+    });
+    for (const transaction of pending) {
+      try {
+        await this.verify(transaction.userId, transaction.reference);
+      } catch {
+        // Keep pending and let the next scheduled pass retry. Never refund
+        // based on a provider lookup failure or an ambiguous network outcome.
+      }
     }
   }
 
