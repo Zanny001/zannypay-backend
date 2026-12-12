@@ -126,26 +126,18 @@ describe('MonnifyClient', () => {
         }),
       });
 
-    await expect(
-      service.initiateSingleTransfer({
-        amount: 100,
-        reference: 'zp-test-reference-123',
-        narration: 'Sandbox test',
-        destinationBankCode: '058',
-        destinationAccountNumber: '0123456789',
-        destinationAccountName: 'Test Recipient',
-      }),
-    ).rejects.toBeInstanceOf(ServiceUnavailableException);
-    await expect(
-      service.initiateSingleTransfer({
-        amount: 100,
-        reference: 'zp-test-reference-123',
-        narration: 'Sandbox test',
-        destinationBankCode: '058',
-        destinationAccountNumber: '0123456789',
-        destinationAccountName: 'Test Recipient',
-      }),
-    ).rejects.not.toBeInstanceOf(MonnifyDefinitiveRejectionException);
+    const request = service.initiateSingleTransfer({
+      amount: 100,
+      reference: 'zp-test-reference-123',
+      narration: 'Sandbox test',
+      destinationBankCode: '058',
+      destinationAccountNumber: '0123456789',
+      destinationAccountName: 'Test Recipient',
+    });
+    await expect(request).rejects.toBeInstanceOf(ServiceUnavailableException);
+    await expect(request).rejects.not.toBeInstanceOf(
+      MonnifyDefinitiveRejectionException,
+    );
   });
 
   it('rejects environment and base URL mismatches before making a request', async () => {
