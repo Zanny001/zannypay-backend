@@ -239,6 +239,7 @@ enum LedgerAccountType {
   CUSTOMER_SAVINGS            // one per user — mirrors the sum of that user's SavingsGoal.saved
   SYSTEM_LOAN_POOL            // ZannyPay's lending capital — debited on disbursement, credited on repayment
   SYSTEM_PAYSTACK_CLEARING    // funds received via Paystack, pending settlement to ZannyPay's own bank account (out of scope here)
+  SYSTEM_MONNIFY_CLEARING     // Monnify external bank payouts, kept separate from Paystack clearing
   SYSTEM_EXTERNAL_PAYOUT_CLEARING // funds sent to an external bank via a transfer, pending payout confirmation from the processor
   SYSTEM_BILLER_CLEARING      // funds owed to bill/airtime billers (VTPass/Reloadly-style — see the mock integration note in transactions.service.ts)
   SYSTEM_OPENING_BALANCE_EQUITY // the counter-account for the one-time opening-balance journal that brings a pre-existing Wallet.balance into the ledger at go-live — see LedgerService.seedOpeningBalances
