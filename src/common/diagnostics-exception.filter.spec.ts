@@ -56,6 +56,49 @@ describe('DiagnosticsExceptionFilter', () => {
     expect(JSON.stringify(record)).not.toContain('Invalid transfer request');
   });
 
+  it('logs only allowlisted Paystack diagnostics from a structured provider exception', () => {
+    const response = {
+      headersSent: false,
+      status: jest.fn().mockReturnThis(),
+      json: jest.fn(),
+    };
+    const host = {
+      switchToHttp: () => ({
+        getRequest: () => ({
+          requestId: 'zp-paystack-diagnostic-123',
+          method: 'GET',
+          route: { path: '/wallet/resolve-bank-account' },
+        }),
+        getResponse: () => response,
+      }),
+    } as any;
+    const log = jest
+      .spyOn(console, 'error')
+      .mockImplementation(() => undefined);
+
+    new DiagnosticsExceptionFilter().catch(
+      new BadRequestException({
+        message: 'Could not resolve account 0123456789',
+        diagnosticCode: 'PAYSTACK_BANK_ACCOUNT_RESOLUTION_REJECTED',
+        providerHttpStatus: 400,
+        providerErrorCategory: 'account_not_resolved',
+        rawProviderResponse: 'must-not-be-logged',
+      }),
+      host,
+    );
+
+    const record = JSON.parse(log.mock.calls[0][0]);
+    expect(record).toMatchObject({
+      event: 'api_fault',
+      diagnosticCode: 'PAYSTACK_BANK_ACCOUNT_RESOLUTION_REJECTED',
+      providerHttpStatus: 400,
+      providerErrorCategory: 'account_not_resolved',
+    });
+    expect(JSON.stringify(record)).not.toContain('0123456789');
+    expect(JSON.stringify(record)).not.toContain('must-not-be-logged');
+    expect(JSON.stringify(record)).not.toContain('Could not resolve account');
+  });
+
   it('does not write a second response when headers have already been sent', () => {
     const response = {
       headersSent: true,
