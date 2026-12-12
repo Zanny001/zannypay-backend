@@ -31,6 +31,15 @@ type MonnifyPayoutStatus =
   | 'REVERSED'
   | 'EXPIRED';
 
+function parseProviderFee(value: unknown): number {
+  if (typeof value === 'number' && Number.isFinite(value)) return value;
+  if (typeof value === 'string' && value.trim().length > 0) {
+    const parsed = Number(value);
+    return Number.isFinite(parsed) ? parsed : Number.NaN;
+  }
+  return Number.NaN;
+}
+
 const PENDING = [
   'PENDING',
   'PENDING_AUTHORIZATION',
@@ -594,7 +603,7 @@ export class MonnifyTransfersService {
         {
           amount: Number(data.amount),
           currency: typeof data.currency === 'string' ? data.currency : '',
-          fee: Number(data.fee ?? data.totalFee),
+          fee: parseProviderFee(data.fee ?? data.totalFee),
           ...(typeof data.transactionReference === 'string'
             ? { transactionReference: data.transactionReference }
             : {}),
@@ -744,7 +753,7 @@ export class MonnifyTransfersService {
         amount: Number(eventData.amount),
         currency:
           typeof eventData.currency === 'string' ? eventData.currency : '',
-        fee: Number(eventData.fee),
+        fee: parseProviderFee(eventData.fee),
         ...(typeof eventData.transactionReference === 'string'
           ? { transactionReference: eventData.transactionReference }
           : {}),
