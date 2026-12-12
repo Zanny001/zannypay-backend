@@ -604,6 +604,42 @@ export class MonnifyTransfersService {
     return this.verify(txn.userId, reference);
   }
 
+  // Monnify requires a separate resend request when its merchant email OTP
+  // dispatch fails. This can only target the same pending transfer reference.
+  async resendPendingTransferOtp(reference: string) {
+    if (!/^zp-mny-[0-9a-f-]{36}$/i.test(reference)) {
+      throw new BadRequestException('Monnify transfer reference is invalid.');
+    }
+    const txn = await this.prisma.transaction.findFirst({
+      where: {
+        reference,
+        category: 'external_bank_transfer',
+        type: 'debit',
+      },
+    });
+    if (!txn) throw new NotFoundException('Monnify transfer not found.');
+    if (txn.status !== 'pending') {
+      return {
+        success: txn.status === 'completed',
+        status: txn.status,
+        alreadyProcessed: true,
+      };
+    }
+    if (String(txn.providerStatus || '').toUpperCase() !== 'OTP_EMAIL_DISPATCH_FAILED') {
+      throw new BadRequestException(
+        'A merchant OTP resend is available only when Monnify reports OTP email dispatch failure.',
+      );
+    }
+
+    try {
+      await this.monnify.resendSingleTransferOtp(reference);
+    } catch {
+      // A resend timeout is ambiguous; verify the same reference and do not
+      // initiate a new payout or release the reserved wallet balance.
+    }
+    return this.verify(txn.userId, reference);
+  }
+
   async verify(userId: string, reference: string) {
     const txn = await this.prisma.transaction.findFirst({
       where: { reference, userId, category: 'external_bank_transfer' },
