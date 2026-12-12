@@ -90,6 +90,7 @@ export class MonnifyTransfersService {
       amount: unknown;
       recipientAccount: string | null;
       subtitle: string;
+      reference: string;
     },
     userId: string,
     amount: number,
@@ -99,6 +100,7 @@ export class MonnifyTransfersService {
     if (
       existing.userId !== userId ||
       existing.category !== 'external_bank_transfer' ||
+      !existing.reference.startsWith('zp-mny-') ||
       Number(existing.amount) !== amount ||
       existing.recipientAccount !== accountNumber ||
       existing.subtitle !== `${bankCode} ••••${accountNumber.slice(-4)}`
@@ -693,6 +695,7 @@ export class MonnifyTransfersService {
         userId,
         idempotencyKey: key,
         category: 'external_bank_transfer',
+        reference: { startsWith: 'zp-mny-' },
       },
     });
     if (!txn) throw new NotFoundException('Bank transfer not found.');
