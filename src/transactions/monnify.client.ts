@@ -95,7 +95,7 @@ export class MonnifyClient {
         'Monnify did not accept the request. Check provider configuration and transaction status.',
       );
     }
-    return payload.responseBody as T;
+    return payload.responseBody;
   }
 
   private async accessToken(): Promise<string> {
@@ -226,8 +226,13 @@ export class MonnifyClient {
 
   async authorizeSingleTransfer(reference: string, authorizationCode: string) {
     this.assertDisbursementsEnabled();
-    if (!/^[A-Za-z0-9_-]{8,100}$/.test(reference) || !/^\d{4,8}$/.test(authorizationCode)) {
-      throw new ServiceUnavailableException('Monnify authorization details are invalid.');
+    if (
+      !/^[A-Za-z0-9_-]{8,100}$/.test(reference) ||
+      !/^\d{4,8}$/.test(authorizationCode)
+    ) {
+      throw new ServiceUnavailableException(
+        'Monnify authorization details are invalid.',
+      );
     }
     return this.authorized<Record<string, unknown>>(
       '/api/v2/disbursements/single/validate-otp',
