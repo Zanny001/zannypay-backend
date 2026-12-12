@@ -832,6 +832,12 @@ export class MonnifyTransfersService {
         where: { eventKey },
       });
       if (!event) throw error;
+      if (event.payloadHash !== payloadHash) {
+        // The same provider event identity must never be accepted with a
+        // different signed payload. Keep the original event record intact
+        // and force investigation instead of silently acknowledging it.
+        return { success: false, status: 'payload_conflict' };
+      }
       if (event.status === 'processed') {
         return { success: true, status: 'duplicate' };
       }
