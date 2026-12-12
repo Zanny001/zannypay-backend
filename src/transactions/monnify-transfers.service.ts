@@ -21,6 +21,7 @@ type MonnifyPayoutStatus =
   | 'PENDING_AUTHORIZATION'
   | 'AWAITING_PROCESSING'
   | 'IN_PROGRESS'
+  | 'OTP_EMAIL_DISPATCH_FAILED'
   | 'SUCCESS'
   | 'COMPLETED'
   | 'FAILED'
@@ -504,6 +505,7 @@ export class MonnifyTransfersService {
         'PENDING_AUTHORIZATION',
         'AWAITING_PROCESSING',
         'IN_PROGRESS',
+        'OTP_EMAIL_DISPATCH_FAILED',
         'SUCCESS',
         'COMPLETED',
         'FAILED',
@@ -557,7 +559,7 @@ export class MonnifyTransfersService {
         {
           amount: Number(data.amount),
           currency: String(data.currency || ''),
-          fee: Number(data.fee ?? data.totalFee ?? 0),
+          fee: Number(data.fee ?? data.totalFee),
           ...(typeof data.transactionReference === 'string'
             ? { transactionReference: data.transactionReference }
             : {}),
@@ -688,7 +690,7 @@ export class MonnifyTransfersService {
       {
         amount: Number(eventData.amount),
         currency: String(eventData.currency || ''),
-        fee: Number(eventData.fee ?? 0),
+        fee: Number(eventData.fee),
         ...(typeof eventData.transactionReference === 'string'
           ? { transactionReference: eventData.transactionReference }
           : {}),
