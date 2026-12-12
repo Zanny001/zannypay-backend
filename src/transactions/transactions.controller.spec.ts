@@ -5,6 +5,7 @@ import { VtpassClient } from './vtpass.client';
 import { VtpassPaymentsService } from './vtpass-payments.service';
 import { PaystackTransfersService } from './paystack-transfers.service';
 import { MonnifyClient } from './monnify.client';
+import { MonnifyTransfersService } from './monnify-transfers.service';
 import { ReceiptVerificationService } from './receipt-verification.service';
 
 describe('TransactionsController', () => {
@@ -40,6 +41,10 @@ describe('TransactionsController', () => {
         {
           provide: MonnifyClient,
           useValue: { listBanks: jest.fn(), resolveBankAccount: jest.fn() },
+        },
+        {
+          provide: MonnifyTransfersService,
+          useValue: { transfer: jest.fn(), verify: jest.fn(), verifyByIdempotencyKey: jest.fn() },
         },
         {
           provide: ReceiptVerificationService,
