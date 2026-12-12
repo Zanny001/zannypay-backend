@@ -22,8 +22,7 @@ describe('Monnify signature verification', () => {
 
   it('rejects changed bodies and malformed signatures for production webhooks', () => {
     const raw = Buffer.from('{"reference":"zp-test-123"}');
-    const signature = createHash('sha512')
-      .update(secret, 'utf8')
+    const signature = createHmac('sha512', secret)
       .update(raw)
       .digest('hex');
 
