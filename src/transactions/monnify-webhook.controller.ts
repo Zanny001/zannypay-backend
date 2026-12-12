@@ -24,8 +24,9 @@ export class MonnifyWebhookController {
     if (process.env.MONNIFY_WEBHOOKS_ENABLED !== 'true') {
       throw new ServiceUnavailableException('Monnify webhooks are disabled.');
     }
-    const environment =
-      (process.env.MONNIFY_ENVIRONMENT || 'sandbox').trim().toLowerCase();
+    const environment = (process.env.MONNIFY_ENVIRONMENT || 'sandbox')
+      .trim()
+      .toLowerCase();
     if (environment !== 'sandbox' && environment !== 'live') {
       throw new ServiceUnavailableException('Monnify environment is invalid.');
     }
@@ -35,19 +36,21 @@ export class MonnifyWebhookController {
       environment === 'live' ||
       process.env.MONNIFY_WEBHOOK_IP_ALLOWLIST_ENABLED === 'true';
     if (allowlistRequired && ip !== MONNIFY_WEBHOOK_IP) {
-      throw new UnauthorizedException('Monnify webhook source IP is not allowed.');
+      throw new UnauthorizedException(
+        'Monnify webhook source IP is not allowed.',
+      );
     }
 
     const rawBody: unknown = req.rawBody;
     if (!Buffer.isBuffer(rawBody)) {
-      throw new BadRequestException('Raw Monnify webhook payload is unavailable.');
+      throw new BadRequestException(
+        'Raw Monnify webhook payload is unavailable.',
+      );
     }
     const signature = req.headers['monnify-signature'];
     const secret = process.env.MONNIFY_SECRET_KEY || '';
     if (environment === 'live') {
-      if (
-        !verifyMonnifyWebhookSignature(rawBody, signature, secret, 'live')
-      ) {
+      if (!verifyMonnifyWebhookSignature(rawBody, signature, secret, 'live')) {
         throw new UnauthorizedException('Invalid Monnify webhook signature.');
       }
     } else if (

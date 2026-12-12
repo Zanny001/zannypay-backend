@@ -11,20 +11,16 @@ describe('Monnify signature verification', () => {
     const raw = Buffer.from(
       '{"eventType":"SUCCESSFUL_DISBURSEMENT","eventData":{"reference":"zp-test-123"}}',
     );
-    const signature = createHmac('sha512', secret)
-      .update(raw)
-      .digest('hex');
+    const signature = createHmac('sha512', secret).update(raw).digest('hex');
 
-    expect(
-      verifyMonnifyWebhookSignature(raw, signature, secret, 'live'),
-    ).toBe(true);
+    expect(verifyMonnifyWebhookSignature(raw, signature, secret, 'live')).toBe(
+      true,
+    );
   });
 
   it('rejects changed bodies and malformed signatures for production webhooks', () => {
     const raw = Buffer.from('{"reference":"zp-test-123"}');
-    const signature = createHmac('sha512', secret)
-      .update(raw)
-      .digest('hex');
+    const signature = createHmac('sha512', secret).update(raw).digest('hex');
 
     expect(
       verifyMonnifyWebhookSignature(
@@ -34,12 +30,12 @@ describe('Monnify signature verification', () => {
         'live',
       ),
     ).toBe(false);
-    expect(
-      verifyMonnifyWebhookSignature(raw, 'invalid', secret, 'live'),
-    ).toBe(false);
-    expect(
-      verifyMonnifyWebhookSignature(raw, undefined, secret, 'live'),
-    ).toBe(false);
+    expect(verifyMonnifyWebhookSignature(raw, 'invalid', secret, 'live')).toBe(
+      false,
+    );
+    expect(verifyMonnifyWebhookSignature(raw, undefined, secret, 'live')).toBe(
+      false,
+    );
   });
 
   it('allows an unsigned sandbox notification only in sandbox mode', () => {

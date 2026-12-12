@@ -109,10 +109,7 @@ export class MonnifyClient {
         'Monnify response is uncertain. Check the transfer status before retrying.',
       );
     }
-    if (
-      payload?.requestSuccessful !== true ||
-      payload.responseCode !== '0'
-    ) {
+    if (payload?.requestSuccessful !== true || payload.responseCode !== '0') {
       // A provider-level rejection envelope is definitive; never expose its
       // raw body, which may contain personal or financial information.
       throw new MonnifyDefinitiveRejectionException(

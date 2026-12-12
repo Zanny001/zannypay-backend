@@ -13,14 +13,37 @@ describe('TransactionsController', () => {
   let vtpassClient: VtpassClient;
   let transactionsServiceMock: { transferFunds: jest.Mock };
   let paystackTransfersMock: { transfer: jest.Mock; verify: jest.Mock };
-  let monnifyTransfersMock: { transfer: jest.Mock; verify: jest.Mock; verifyByIdempotencyKey: jest.Mock };
-  let receiptVerificationMock: { issue: jest.Mock; verify: jest.Mock; revoke: jest.Mock };
+  let monnifyTransfersMock: {
+    transfer: jest.Mock;
+    verify: jest.Mock;
+    verifyByIdempotencyKey: jest.Mock;
+  };
+  let receiptVerificationMock: {
+    issue: jest.Mock;
+    verify: jest.Mock;
+    revoke: jest.Mock;
+  };
 
   beforeEach(async () => {
-    transactionsServiceMock = { transferFunds: jest.fn().mockResolvedValue({ success: true, isInternal: true }) };
-    paystackTransfersMock = { transfer: jest.fn().mockResolvedValue({ success: true }), verify: jest.fn() };
-    monnifyTransfersMock = { transfer: jest.fn().mockResolvedValue({ success: true }), verify: jest.fn(), verifyByIdempotencyKey: jest.fn() };
-    receiptVerificationMock = { issue: jest.fn(), verify: jest.fn(), revoke: jest.fn() };
+    transactionsServiceMock = {
+      transferFunds: jest
+        .fn()
+        .mockResolvedValue({ success: true, isInternal: true }),
+    };
+    paystackTransfersMock = {
+      transfer: jest.fn().mockResolvedValue({ success: true }),
+      verify: jest.fn(),
+    };
+    monnifyTransfersMock = {
+      transfer: jest.fn().mockResolvedValue({ success: true }),
+      verify: jest.fn(),
+      verifyByIdempotencyKey: jest.fn(),
+    };
+    receiptVerificationMock = {
+      issue: jest.fn(),
+      verify: jest.fn(),
+      revoke: jest.fn(),
+    };
     const module: TestingModule = await Test.createTestingModule({
       controllers: [TransactionsController],
       providers: [
@@ -111,7 +134,6 @@ describe('TransactionsController', () => {
     }
   });
 
-
   it('keeps ZannyPay-to-ZannyPay transfers on the existing customer wallet service', async () => {
     const req = { user: { sub: 'sender-user-id' } };
     const dto = {
@@ -122,7 +144,10 @@ describe('TransactionsController', () => {
       idempotencyKey: 'internal-transfer-test',
     };
     await controller.transferFunds(req, dto);
-    expect(transactionsServiceMock.transferFunds).toHaveBeenCalledWith('sender-user-id', dto);
+    expect(transactionsServiceMock.transferFunds).toHaveBeenCalledWith(
+      'sender-user-id',
+      dto,
+    );
     expect(paystackTransfersMock.transfer).not.toHaveBeenCalled();
   });
 
@@ -137,7 +162,10 @@ describe('TransactionsController', () => {
       idempotencyKey: 'external-transfer-test',
     };
     await controller.transferFunds(req, dto);
-    expect(paystackTransfersMock.transfer).toHaveBeenCalledWith('sender-user-id', dto);
+    expect(paystackTransfersMock.transfer).toHaveBeenCalledWith(
+      'sender-user-id',
+      dto,
+    );
     expect(transactionsServiceMock.transferFunds).not.toHaveBeenCalled();
   });
 
@@ -173,16 +201,26 @@ describe('TransactionsController', () => {
     const req = { user: { sub: 'receipt-owner' } };
     receiptVerificationMock.issue.mockResolvedValue({ id: 'verification-1' });
 
-    await expect(controller.createReceiptVerification(req, 'txn-1')).resolves.toEqual({
+    await expect(
+      controller.createReceiptVerification(req, 'txn-1'),
+    ).resolves.toEqual({
       id: 'verification-1',
     });
-    expect(receiptVerificationMock.issue).toHaveBeenCalledWith('receipt-owner', 'txn-1');
+    expect(receiptVerificationMock.issue).toHaveBeenCalledWith(
+      'receipt-owner',
+      'txn-1',
+    );
   });
 
   it('verifies public receipt tokens through the sanitizing service', async () => {
-    receiptVerificationMock.verify.mockResolvedValue({ status: 'completed', amount: 100 });
+    receiptVerificationMock.verify.mockResolvedValue({
+      status: 'completed',
+      amount: 100,
+    });
 
-    await expect(controller.verifyReceiptToken('opaque-token')).resolves.toEqual({
+    await expect(
+      controller.verifyReceiptToken('opaque-token'),
+    ).resolves.toEqual({
       status: 'completed',
       amount: 100,
     });
@@ -206,7 +244,8 @@ describe('TransactionsController', () => {
     expect(response.set).toHaveBeenCalledWith(
       expect.objectContaining({
         'Cache-Control': 'no-store, max-age=0',
-        'Content-Security-Policy': "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; form-action 'none'",
+        'Content-Security-Policy':
+          "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; form-action 'none'",
       }),
     );
   });
@@ -215,10 +254,15 @@ describe('TransactionsController', () => {
     const req = { user: { sub: 'receipt-owner' } };
     receiptVerificationMock.revoke.mockResolvedValue({ success: true });
 
-    await expect(controller.revokeReceiptVerification(req, 'verification-1')).resolves.toEqual({
+    await expect(
+      controller.revokeReceiptVerification(req, 'verification-1'),
+    ).resolves.toEqual({
       success: true,
     });
-    expect(receiptVerificationMock.revoke).toHaveBeenCalledWith('receipt-owner', 'verification-1');
+    expect(receiptVerificationMock.revoke).toHaveBeenCalledWith(
+      'receipt-owner',
+      'verification-1',
+    );
   });
 
   it('should be defined', () => {

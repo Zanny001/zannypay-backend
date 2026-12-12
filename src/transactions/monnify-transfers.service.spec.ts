@@ -112,11 +112,15 @@ describe('MonnifyTransfersService', () => {
       wallet: { updateMany: jest.fn().mockResolvedValue({ count: 1 }) },
       transaction: { create: jest.fn().mockResolvedValue({ id: 'txn-1' }) },
     };
-    prisma.$transaction.mockImplementation((callback: (client: any) => unknown) =>
-      Promise.resolve(callback(tx)),
+    prisma.$transaction.mockImplementation(
+      (callback: (client: any) => unknown) => Promise.resolve(callback(tx)),
     );
-    ledger.getOrCreateCustomerAccount.mockResolvedValue({ id: 'wallet-ledger' });
-    ledger.getOrCreateSystemAccount.mockResolvedValue({ id: 'payout-clearing' });
+    ledger.getOrCreateCustomerAccount.mockResolvedValue({
+      id: 'wallet-ledger',
+    });
+    ledger.getOrCreateSystemAccount.mockResolvedValue({
+      id: 'payout-clearing',
+    });
     ledger.postJournal.mockResolvedValue('journal-1');
     monnify.initiateSingleTransfer.mockRejectedValue(
       new MonnifyDefinitiveRejectionException('rejected'),
@@ -168,11 +172,15 @@ describe('MonnifyTransfersService', () => {
       wallet: { updateMany: jest.fn().mockResolvedValue({ count: 1 }) },
       transaction: { create: jest.fn().mockResolvedValue({ id: 'txn-2' }) },
     };
-    prisma.$transaction.mockImplementation((callback: (client: any) => unknown) =>
-      Promise.resolve(callback(tx)),
+    prisma.$transaction.mockImplementation(
+      (callback: (client: any) => unknown) => Promise.resolve(callback(tx)),
     );
-    ledger.getOrCreateCustomerAccount.mockResolvedValue({ id: 'wallet-ledger' });
-    ledger.getOrCreateSystemAccount.mockResolvedValue({ id: 'payout-clearing' });
+    ledger.getOrCreateCustomerAccount.mockResolvedValue({
+      id: 'wallet-ledger',
+    });
+    ledger.getOrCreateSystemAccount.mockResolvedValue({
+      id: 'payout-clearing',
+    });
     ledger.postJournal.mockResolvedValue('journal-1');
     monnify.initiateSingleTransfer.mockRejectedValue(
       new ServiceUnavailableException('network timeout'),
@@ -238,8 +246,8 @@ describe('MonnifyTransfersService', () => {
         updateMany: jest.fn().mockResolvedValue({ count: 1 }),
       },
     };
-    prisma.$transaction.mockImplementation((callback: (client: any) => unknown) =>
-      Promise.resolve(callback(tx)),
+    prisma.$transaction.mockImplementation(
+      (callback: (client: any) => unknown) => Promise.resolve(callback(tx)),
     );
     ledger.getOrCreateSystemAccount
       .mockResolvedValueOnce({ id: 'payout-clearing' })
@@ -297,8 +305,8 @@ describe('MonnifyTransfersService', () => {
       },
       wallet: { update: jest.fn() },
     };
-    prisma.$transaction.mockImplementation((callback: (client: any) => unknown) =>
-      Promise.resolve(callback(tx)),
+    prisma.$transaction.mockImplementation(
+      (callback: (client: any) => unknown) => Promise.resolve(callback(tx)),
     );
 
     await expect(
@@ -307,7 +315,11 @@ describe('MonnifyTransfersService', () => {
         currency: 'NGN',
         fee: 0,
       }),
-    ).resolves.toMatchObject({ success: true, status: 'failed', refunded: true });
+    ).resolves.toMatchObject({
+      success: true,
+      status: 'failed',
+      refunded: true,
+    });
 
     expect(tx.wallet.update).toHaveBeenCalledWith({
       where: { userId: 'user-1' },

@@ -91,7 +91,9 @@ describe('production readiness gate', () => {
 
     expect(errors).toEqual(
       expect.arrayContaining([
-        expect.stringContaining('At least one approved live bank payout provider'),
+        expect.stringContaining(
+          'At least one approved live bank payout provider',
+        ),
         expect.stringContaining('VTPASS_ENVIRONMENT=live'),
         expect.stringContaining('VTPASS_LIVE_BASE_URL'),
       ]),

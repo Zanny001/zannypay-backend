@@ -66,13 +66,16 @@ export class MonnifyTransfersService {
         'Monnify bank transfers are not enabled or automated payout readiness is not confirmed.',
       );
     }
-    if (!/^\d{10}$/.test(process.env.MONNIFY_SOURCE_ACCOUNT_NUMBER?.trim() || '')) {
+    if (
+      !/^\d{10}$/.test(process.env.MONNIFY_SOURCE_ACCOUNT_NUMBER?.trim() || '')
+    ) {
       throw new ServiceUnavailableException(
         'Monnify disbursement source account is not configured.',
       );
     }
     if (
-      (process.env.MONNIFY_ENVIRONMENT || 'sandbox').trim().toLowerCase() === 'live' &&
+      (process.env.MONNIFY_ENVIRONMENT || 'sandbox').trim().toLowerCase() ===
+        'live' &&
       (process.env.NODE_ENV !== 'production' ||
         process.env.MONNIFY_LIVE_DISBURSEMENTS_ENABLED !== 'true' ||
         process.env.MONNIFY_LIVE_VERIFIED !== 'true')
@@ -120,7 +123,9 @@ export class MonnifyTransfersService {
     const idempotencyKey = String(dto.idempotencyKey || '').trim();
 
     if (!/^\d{10}$/.test(accountNumber)) {
-      throw new BadRequestException('Enter a valid 10-digit bank account number.');
+      throw new BadRequestException(
+        'Enter a valid 10-digit bank account number.',
+      );
     }
     if (!/^\d{2,8}$/.test(bankCode)) {
       throw new BadRequestException('Select a valid destination bank.');
@@ -350,7 +355,8 @@ export class MonnifyTransfersService {
           transactionId: txn.id,
           reference,
           refunded: refunded.status === 'failed',
-          message: 'Monnify could not accept this transfer. The reserved funds have been returned.',
+          message:
+            'Monnify could not accept this transfer. The reserved funds have been returned.',
         };
       }
       // A timeout, 5xx, 429 or unreadable response may follow an accepted
@@ -582,10 +588,15 @@ export class MonnifyTransfersService {
         });
         return {
           success: txn.status === 'completed',
-          status: txn.status === 'completed' ? 'completed' : status.toLowerCase(),
+          status:
+            txn.status === 'completed' ? 'completed' : status.toLowerCase(),
         };
       }
-      if (!['SUCCESS', 'COMPLETED', 'FAILED', 'REVERSED', 'EXPIRED'].includes(status)) {
+      if (
+        !['SUCCESS', 'COMPLETED', 'FAILED', 'REVERSED', 'EXPIRED'].includes(
+          status,
+        )
+      ) {
         await this.prisma.transaction.updateMany({
           where: { id: txn.id, status: 'pending' },
           data: {
@@ -601,7 +612,11 @@ export class MonnifyTransfersService {
       }
       const settled = await this.settle(
         reference,
-        status === 'SUCCESS' || status === 'COMPLETED' ? 'SUCCESS' : status === 'REVERSED' ? 'REVERSED' : 'FAILED',
+        status === 'SUCCESS' || status === 'COMPLETED'
+          ? 'SUCCESS'
+          : status === 'REVERSED'
+            ? 'REVERSED'
+            : 'FAILED',
         {
           amount: Number(data.amount),
           currency: typeof data.currency === 'string' ? data.currency : '',
@@ -633,7 +648,6 @@ export class MonnifyTransfersService {
       };
     }
   }
-
 
   // Reconcile only Monnify-owned pending references. The provider status
   // endpoint is authoritative; a timeout never releases a reservation.
@@ -702,12 +716,21 @@ export class MonnifyTransfersService {
     return this.verify(userId, txn.reference);
   }
 
-  async handleWebhook(eventType: string, eventData: Record<string, unknown>, rawBody: Buffer) {
-    const reference = typeof eventData.reference === 'string' ? eventData.reference : '';
+  async handleWebhook(
+    eventType: string,
+    eventData: Record<string, unknown>,
+    rawBody: Buffer,
+  ) {
+    const reference =
+      typeof eventData.reference === 'string' ? eventData.reference : '';
     const status = this.normalizeStatus(eventData.status);
     if (
       !/^zp-mny-[0-9a-f-]{36}$/i.test(reference) ||
-      !['SUCCESSFUL_DISBURSEMENT', 'FAILED_DISBURSEMENT', 'REVERSED_DISBURSEMENT'].includes(eventType)
+      ![
+        'SUCCESSFUL_DISBURSEMENT',
+        'FAILED_DISBURSEMENT',
+        'REVERSED_DISBURSEMENT',
+      ].includes(eventType)
     ) {
       return { success: false, status: 'unsupported_event' };
     }
@@ -749,19 +772,15 @@ export class MonnifyTransfersService {
     ) {
       return { success: false, status: 'event_status_mismatch' };
     }
-    const settled = await this.settle(
-      reference,
-      terminalStatus,
-      {
-        amount: Number(eventData.amount),
-        currency:
-          typeof eventData.currency === 'string' ? eventData.currency : '',
-        fee: parseProviderFee(eventData.fee),
-        ...(typeof eventData.transactionReference === 'string'
-          ? { transactionReference: eventData.transactionReference }
-          : {}),
-      },
-    );
+    const settled = await this.settle(reference, terminalStatus, {
+      amount: Number(eventData.amount),
+      currency:
+        typeof eventData.currency === 'string' ? eventData.currency : '',
+      fee: parseProviderFee(eventData.fee),
+      ...(typeof eventData.transactionReference === 'string'
+        ? { transactionReference: eventData.transactionReference }
+        : {}),
+    });
     if (
       settled.status !== 'completed' &&
       settled.status !== 'failed' &&
