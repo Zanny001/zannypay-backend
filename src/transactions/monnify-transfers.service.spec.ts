@@ -43,6 +43,7 @@ describe('MonnifyTransfersService', () => {
     delete process.env.MONNIFY_TRANSFER_ROUTING_ENABLED;
     delete process.env.MONNIFY_DISBURSEMENTS_ENABLED;
     delete process.env.MONNIFY_AUTOMATED_DISBURSEMENTS_READY;
+    delete process.env.MONNIFY_SOURCE_ACCOUNT_NUMBER;
     process.env.MONNIFY_ENVIRONMENT = 'sandbox';
   });
 
