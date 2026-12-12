@@ -563,6 +563,48 @@ export class MonnifyTransfersService {
     return 'UNKNOWN';
   }
 
+  // Merchant OTP is submitted only through the protected admin route.
+  // Never persist or log the code; bind it to an existing pending Monnify reference.
+  async authorizePendingTransfer(reference: string, authorizationCode: string) {
+    if (!/^zp-mny-[0-9a-f-]{36}$/i.test(reference)) {
+      throw new BadRequestException('Monnify transfer reference is invalid.');
+    }
+    const txn = await this.prisma.transaction.findFirst({
+      where: {
+        reference,
+        category: 'external_bank_transfer',
+        type: 'debit',
+      },
+    });
+    if (!txn) throw new NotFoundException('Monnify transfer not found.');
+    if (txn.status !== 'pending') {
+      return {
+        success: txn.status === 'completed',
+        status: txn.status,
+        alreadyProcessed: true,
+      };
+    }
+    const providerStatus = String(txn.providerStatus || '').toUpperCase();
+    if (
+      providerStatus !== 'PENDING_AUTHORIZATION' &&
+      providerStatus !== 'OTP_EMAIL_DISPATCH_FAILED'
+    ) {
+      throw new BadRequestException(
+        'This Monnify transfer is not awaiting merchant authorization. Check its status before retrying.',
+      );
+    }
+
+    // An authorization request can time out after Monnify accepts it. In that
+    // case, query the same provider reference; never create another payout or
+    // release the wallet reservation based on an ambiguous response.
+    try {
+      await this.monnify.authorizeSingleTransfer(reference, authorizationCode);
+    } catch {
+      // The status lookup below is authoritative and also handles invalid OTPs.
+    }
+    return this.verify(txn.userId, reference);
+  }
+
   async verify(userId: string, reference: string) {
     const txn = await this.prisma.transaction.findFirst({
       where: { reference, userId, category: 'external_bank_transfer' },
