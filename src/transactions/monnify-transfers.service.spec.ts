@@ -222,6 +222,105 @@ describe('MonnifyTransfersService', () => {
     expect(prisma.wallet.update).not.toHaveBeenCalled();
   });
 
+  it('settles a successful payout only after amount, currency and fee validation', async () => {
+    const transaction = {
+      id: 'txn-success',
+      userId: 'user-1',
+      reference: 'zp-mny-123e4567-e89b-12d3-a456-426614174000',
+      category: 'external_bank_transfer',
+      type: 'debit',
+      status: 'pending',
+      amount: 100,
+    };
+    const tx = {
+      transaction: {
+        findUnique: jest.fn().mockResolvedValue(transaction),
+        updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+      },
+    };
+    prisma.$transaction.mockImplementation((callback: (client: any) => unknown) =>
+      Promise.resolve(callback(tx)),
+    );
+    ledger.getOrCreateSystemAccount
+      .mockResolvedValueOnce({ id: 'payout-clearing' })
+      .mockResolvedValueOnce({ id: 'monnify-clearing' })
+      .mockResolvedValueOnce({ id: 'fee-expense' });
+    ledger.postJournal.mockResolvedValue('settlement-journal');
+
+    await expect(
+      (service as any).settle(transaction.reference, 'SUCCESS', {
+        amount: 100,
+        currency: 'NGN',
+        fee: 10,
+        transactionReference: 'MONNIFY-TRX-1',
+      }),
+    ).resolves.toEqual({ success: true, status: 'completed' });
+
+    expect(ledger.postJournal).toHaveBeenCalledWith(
+      tx,
+      [
+        {
+          accountId: 'payout-clearing',
+          direction: 'DEBIT',
+          amount: 100,
+        },
+        {
+          accountId: 'fee-expense',
+          direction: 'DEBIT',
+          amount: 10,
+        },
+        {
+          accountId: 'monnify-clearing',
+          direction: 'CREDIT',
+          amount: 110,
+        },
+      ],
+      expect.objectContaining({ transactionId: 'txn-success' }),
+    );
+  });
+
+  it('refunds a definitive failed payout through the wallet and inverse ledger journal', async () => {
+    const transaction = {
+      id: 'txn-failed',
+      userId: 'user-1',
+      reference: 'zp-mny-123e4567-e89b-12d3-a456-426614174000',
+      category: 'external_bank_transfer',
+      type: 'debit',
+      status: 'pending',
+      amount: 100,
+    };
+    const tx = {
+      transaction: {
+        findUnique: jest.fn().mockResolvedValue(transaction),
+        updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+        create: jest.fn().mockResolvedValue({ id: 'txn-reversal' }),
+      },
+      wallet: { update: jest.fn() },
+    };
+    prisma.$transaction.mockImplementation((callback: (client: any) => unknown) =>
+      Promise.resolve(callback(tx)),
+    );
+
+    await expect(
+      (service as any).settle(transaction.reference, 'FAILED', {
+        amount: 100,
+        currency: 'NGN',
+        fee: 0,
+      }),
+    ).resolves.toMatchObject({ success: true, status: 'failed', refunded: true });
+
+    expect(tx.wallet.update).toHaveBeenCalledWith({
+      where: { userId: 'user-1' },
+      data: { balance: { increment: 100 } },
+    });
+    expect(ledger.reverseJournal).toHaveBeenCalledWith(
+      tx,
+      'txn-failed',
+      'txn-reversal',
+      expect.stringContaining('wallet refund'),
+    );
+  });
+
   it('ignores unsupported webhook event types without writing an event record', async () => {
     await expect(
       service.handleWebhook(
