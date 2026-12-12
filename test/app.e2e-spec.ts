@@ -12,6 +12,11 @@ describe('AppController (e2e)', () => {
   };
 
   beforeAll(async () => {
+    // Explicit test-only signing keys let authentication strategies initialize
+    // without importing production secrets into the CI environment.
+    process.env.JWT_SECRET = 'e2e-only-jwt-secret-not-for-production';
+    process.env.ADMIN_JWT_SECRET = 'e2e-only-admin-jwt-secret-not-for-production';
+
     const moduleFixture = await Test.createTestingModule({
       imports: [AppModule],
     })
@@ -26,7 +31,7 @@ describe('AppController (e2e)', () => {
   });
 
   afterAll(async () => {
-    await app.close();
+    if (app) await app.close();
   });
 
   it('/ (GET)', () => {
