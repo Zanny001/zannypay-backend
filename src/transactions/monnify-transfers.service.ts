@@ -57,6 +57,11 @@ export class MonnifyTransfersService {
         'Monnify bank transfers are not enabled or automated payout readiness is not confirmed.',
       );
     }
+    if (!/^\\d{10}$/.test(process.env.MONNIFY_SOURCE_ACCOUNT_NUMBER?.trim() || '')) {
+      throw new ServiceUnavailableException(
+        'Monnify disbursement source account is not configured.',
+      );
+    }
     if (
       (process.env.MONNIFY_ENVIRONMENT || 'sandbox').trim().toLowerCase() === 'live' &&
       (process.env.NODE_ENV !== 'production' ||
