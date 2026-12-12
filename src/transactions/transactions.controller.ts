@@ -9,10 +9,13 @@ import {
   Res,
   UseGuards,
   Query,
+  NotFoundException,
 } from '@nestjs/common';
 import type { Response } from 'express';
 import { TransactionsService } from './transactions.service';
 import { PaystackTransfersService } from './paystack-transfers.service';
+import { MonnifyClient } from './monnify.client';
+import { MonnifyTransfersService } from './monnify-transfers.service';
 import { VtpassClient } from './vtpass.client';
 import { VtpassCustomerVerifyDto } from './dto/vtpass-customer-verify.dto';
 import { VtpassBillPurchaseDto } from './dto/vtpass-bill-purchase.dto';
@@ -35,6 +38,8 @@ export class TransactionsController {
     private readonly vtpassClient: VtpassClient,
     private readonly vtpassPayments: VtpassPaymentsService,
     private readonly paystackTransfers: PaystackTransfersService,
+    private readonly monnifyClient: MonnifyClient,
+    private readonly monnifyTransfers: MonnifyTransfersService,
     private readonly receiptVerification: ReceiptVerificationService,
   ) {}
 
@@ -101,9 +106,34 @@ export class TransactionsController {
     return this.vtpassPayments.getTransaction(userId, id);
   }
 
+  // Monnify's catalogue and name-enquiry routes are read-only. They do not
+  // reserve wallet funds or initiate a payout; Paystack remains the active
+  // transfer provider until the separately reviewed Monnify payout lifecycle
+  // is complete and explicitly selected.
+  @UseGuards(JwtAuthGuard)
+  @Get('monnify/banks')
+  async listMonnifyBanks() {
+    return this.monnifyClient.listBanks();
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @Get('monnify/resolve-bank-account')
+  async resolveMonnifyBankAccount(
+    @Query('accountNumber') accountNumber: string,
+    @Query('bankCode') bankCode: string,
+  ) {
+    return this.monnifyClient.resolveBankAccount(
+      String(accountNumber || '').trim(),
+      String(bankCode || '').trim(),
+    );
+  }
+
   @UseGuards(JwtAuthGuard)
   @Get('banks')
   async listBanks() {
+    if (process.env.MONNIFY_TRANSFER_ROUTING_ENABLED === 'true') {
+      return this.monnifyClient.listBanks();
+    }
     return this.transactionsService.listPaystackBanks();
   }
 
@@ -119,6 +149,12 @@ export class TransactionsController {
     @Query('accountNumber') accountNumber: string,
     @Query('bankCode') bankCode: string,
   ) {
+    if (process.env.MONNIFY_TRANSFER_ROUTING_ENABLED === 'true') {
+      return this.monnifyClient.resolveBankAccount(
+        String(accountNumber || '').trim(),
+        String(bankCode || '').trim(),
+      );
+    }
     return this.transactionsService.resolvePaystackBankAccount(
       accountNumber,
       bankCode,
@@ -130,6 +166,9 @@ export class TransactionsController {
   async transferFunds(@Req() req, @Body() transferDto: TransferDto) {
     const userId = req.user.sub || req.user.userId;
     if (transferDto.bank && transferDto.bank !== 'ZannyPay') {
+      if (process.env.MONNIFY_TRANSFER_ROUTING_ENABLED === 'true') {
+        return this.monnifyTransfers.transfer(userId, transferDto);
+      }
       return this.paystackTransfers.transfer(userId, transferDto);
     }
     return this.transactionsService.transferFunds(userId, transferDto);
@@ -142,13 +181,21 @@ export class TransactionsController {
     @Param('key') key: string,
   ) {
     const userId = req.user.sub || req.user.userId;
-    return this.paystackTransfers.verifyByIdempotencyKey(userId, key);
+    try {
+      return await this.monnifyTransfers.verifyByIdempotencyKey(userId, key);
+    } catch (error) {
+      if (!(error instanceof NotFoundException)) throw error;
+      return this.paystackTransfers.verifyByIdempotencyKey(userId, key);
+    }
   }
 
   @UseGuards(JwtAuthGuard)
   @Get('transfer-status/:reference')
   async getTransferStatus(@Req() req, @Param('reference') reference: string) {
     const userId = req.user.sub || req.user.userId;
+    if (reference.startsWith('zp-mny-')) {
+      return this.monnifyTransfers.verify(userId, reference);
+    }
     return this.paystackTransfers.verify(userId, reference);
   }
 

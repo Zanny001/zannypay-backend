@@ -37,9 +37,25 @@ export function productionReadinessErrors(env: Env = process.env): string[] {
     env.PAYSTACK_TRANSFERS_ENABLED === 'true' &&
     env.PAYSTACK_LIVE_TRANSFERS_ENABLED === 'true' &&
     env.PAYSTACK_LIVE_VERIFIED === 'true';
-  if (!paystackLivePayoutsReady) {
+  const monnifyLivePayoutsReady =
+    env.MONNIFY_ENVIRONMENT?.trim().toLowerCase() === 'live' &&
+    env.MONNIFY_API_BASE_URL === 'https://api.monnify.com' &&
+    !!env.MONNIFY_API_KEY &&
+    !env.MONNIFY_API_KEY.startsWith('MK_TEST_') &&
+    !env.MONNIFY_API_KEY.startsWith('REPLACE_') &&
+    !!env.MONNIFY_SECRET_KEY &&
+    !env.MONNIFY_SECRET_KEY.startsWith('REPLACE_') &&
+    /^\d{10}$/.test(env.MONNIFY_SOURCE_ACCOUNT_NUMBER?.trim() || '') &&
+    env.MONNIFY_TRANSFER_ROUTING_ENABLED === 'true' &&
+    env.MONNIFY_DISBURSEMENTS_ENABLED === 'true' &&
+    env.MONNIFY_LIVE_DISBURSEMENTS_ENABLED === 'true' &&
+    env.MONNIFY_LIVE_VERIFIED === 'true' &&
+    env.MONNIFY_AUTOMATED_DISBURSEMENTS_READY === 'true' &&
+    env.MONNIFY_WEBHOOKS_ENABLED === 'true' &&
+    env.MONNIFY_WEBHOOK_IP_ALLOWLIST_ENABLED === 'true';
+  if (!paystackLivePayoutsReady && !monnifyLivePayoutsReady) {
     errors.push(
-      'Paystack live bank payouts require a live secret key plus PAYSTACK_TRANSFERS_ENABLED=true, PAYSTACK_LIVE_TRANSFERS_ENABLED=true and PAYSTACK_LIVE_VERIFIED=true; confirm business eligibility and provider approval before setting the verification flag.',
+      'At least one approved live bank payout provider is required: Paystack must have its live transfer switches and provider approval, or Monnify must have live credentials, a 10-digit source account, approved live disbursements, confirmed automated readiness, and signed/IP-allowlisted webhooks.',
     );
   }
 
