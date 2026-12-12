@@ -1,3 +1,4 @@
+import { createHash } from 'crypto';
 import {
   BadRequestException,
   Injectable,
@@ -123,7 +124,10 @@ export class MonnifyClient {
 
   private async accessToken(): Promise<string> {
     const config = this.configuration();
-    const configKey = `${config.environment}:${config.apiKey}`;
+    const secretFingerprint = createHash('sha256')
+      .update(config.secretKey)
+      .digest('hex');
+    const configKey = `${config.environment}:${config.apiKey}:${secretFingerprint}`;
     if (
       this.token &&
       this.token.configKey === configKey &&
