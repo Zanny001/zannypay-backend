@@ -588,8 +588,8 @@ export class MonnifyTransfersService {
   async reconcilePendingTransfers() {
     if (
       !shouldRunScheduledJobs() ||
-      process.env.MONNIFY_TRANSFER_ROUTING_ENABLED !== 'true' ||
-      process.env.MONNIFY_DISBURSEMENTS_ENABLED !== 'true'
+      !process.env.MONNIFY_API_KEY ||
+      !process.env.MONNIFY_SECRET_KEY
     ) {
       return;
     }
