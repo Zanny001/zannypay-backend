@@ -575,6 +575,13 @@ export class MonnifyTransfersService {
         };
       }
       if (!['SUCCESS', 'COMPLETED', 'FAILED', 'REVERSED', 'EXPIRED'].includes(status)) {
+        await this.prisma.transaction.updateMany({
+          where: { id: txn.id, status: 'pending' },
+          data: {
+            providerStatus: 'monnify_verification_unknown',
+            providerLastCheckedAt: new Date(),
+          },
+        });
         return {
           success: txn.status === 'completed',
           status: txn.status === 'completed' ? 'completed' : 'pending',
@@ -601,6 +608,13 @@ export class MonnifyTransfersService {
           : {}),
       };
     } catch {
+      await this.prisma.transaction.updateMany({
+        where: { id: txn.id, status: 'pending' },
+        data: {
+          providerStatus: 'monnify_verification_error',
+          providerLastCheckedAt: new Date(),
+        },
+      });
       return {
         success: txn.status === 'completed',
         status: txn.status === 'completed' ? 'completed' : 'pending',
@@ -621,11 +635,20 @@ export class MonnifyTransfersService {
     ) {
       return;
     }
+    const checkedBefore = new Date(Date.now() - 5 * 60 * 1000);
     const pending = await this.prisma.transaction.findMany({
       where: {
         category: 'external_bank_transfer',
         type: 'debit',
         status: 'pending',
+        AND: [
+          {
+            OR: [
+              { providerLastCheckedAt: null },
+              { providerLastCheckedAt: { lt: checkedBefore } },
+            ],
+          },
+        ],
         OR: [
           { providerStatus: { startsWith: 'monnify_' } },
           {
