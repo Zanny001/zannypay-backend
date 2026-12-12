@@ -44,10 +44,11 @@ export class MonnifyTransfersService {
   private assertRoutingEnabled() {
     if (
       process.env.MONNIFY_TRANSFER_ROUTING_ENABLED !== 'true' ||
-      process.env.MONNIFY_DISBURSEMENTS_ENABLED !== 'true'
+      process.env.MONNIFY_DISBURSEMENTS_ENABLED !== 'true' ||
+      process.env.MONNIFY_AUTOMATED_DISBURSEMENTS_READY !== 'true'
     ) {
       throw new ServiceUnavailableException(
-        'Monnify bank transfers are not enabled for this deployment.',
+        'Monnify bank transfers are not enabled or automated payout readiness is not confirmed.',
       );
     }
     if (
