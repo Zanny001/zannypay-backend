@@ -295,7 +295,10 @@ export class MonnifyTransfersService {
         destinationAccountName: resolved.accountName.trim(),
       });
       const providerReference = initiated?.reference;
-      const providerStatus = String(initiated?.status || 'PENDING').toUpperCase();
+      const providerStatus =
+        typeof initiated?.status === 'string'
+          ? initiated.status.toUpperCase()
+          : 'PENDING';
       if (providerReference !== reference) {
         return {
           success: false,
@@ -518,7 +521,7 @@ export class MonnifyTransfersService {
   }
 
   private normalizeStatus(value: unknown): MonnifyPayoutStatus | 'UNKNOWN' {
-    const status = String(value || '').toUpperCase();
+    const status = typeof value === 'string' ? value.toUpperCase() : '';
     if (
       [
         'PENDING',
@@ -578,7 +581,7 @@ export class MonnifyTransfersService {
         status === 'SUCCESS' || status === 'COMPLETED' ? 'SUCCESS' : status === 'REVERSED' ? 'REVERSED' : 'FAILED',
         {
           amount: Number(data.amount),
-          currency: String(data.currency || ''),
+          currency: typeof data.currency === 'string' ? data.currency : '',
           fee: Number(data.fee ?? data.totalFee),
           ...(typeof data.transactionReference === 'string'
             ? { transactionReference: data.transactionReference }
@@ -668,7 +671,9 @@ export class MonnifyTransfersService {
     ) {
       return { success: false, status: 'unsupported_event' };
     }
-    const eventKey = `${eventType}:${reference}:${String(eventData.status || '')}`;
+    const eventStatus =
+      typeof eventData.status === 'string' ? eventData.status : '';
+    const eventKey = `${eventType}:${reference}:${eventStatus}`;
     const payloadHash = createHash('sha256').update(rawBody).digest('hex');
     let event;
     try {
@@ -709,7 +714,8 @@ export class MonnifyTransfersService {
       terminalStatus,
       {
         amount: Number(eventData.amount),
-        currency: String(eventData.currency || ''),
+        currency:
+          typeof eventData.currency === 'string' ? eventData.currency : '',
         fee: Number(eventData.fee),
         ...(typeof eventData.transactionReference === 'string'
           ? { transactionReference: eventData.transactionReference }
