@@ -145,6 +145,7 @@ describe('MonnifyTransfersService', () => {
     process.env.MONNIFY_TRANSFER_ROUTING_ENABLED = 'true';
     process.env.MONNIFY_DISBURSEMENTS_ENABLED = 'true';
     process.env.MONNIFY_AUTOMATED_DISBURSEMENTS_READY = 'true';
+    process.env.MONNIFY_SOURCE_ACCOUNT_NUMBER = '9999999999';
     const pin = await bcrypt.hash('1234', 4);
     const sender = {
       id: 'user-1',
