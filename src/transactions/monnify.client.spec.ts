@@ -140,6 +140,40 @@ describe('MonnifyClient', () => {
     );
   });
 
+
+  it('resends merchant OTP against the existing transfer reference', async () => {
+    process.env.MONNIFY_DISBURSEMENTS_ENABLED = 'true';
+    (global.fetch as jest.Mock)
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          requestSuccessful: true,
+          responseCode: '0',
+          responseBody: { accessToken: 'sandbox-token', expiresIn: 3600 },
+        }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          requestSuccessful: true,
+          responseCode: '0',
+          responseBody: { reference: 'zp-test-reference-123' },
+        }),
+      });
+
+    await expect(
+      service.resendSingleTransferOtp('zp-test-reference-123'),
+    ).resolves.toEqual({ reference: 'zp-test-reference-123' });
+
+    expect(global.fetch).toHaveBeenLastCalledWith(
+      'https://sandbox.monnify.com/api/v2/disbursements/single/resend-otp',
+      expect.objectContaining({
+        method: 'POST',
+        body: JSON.stringify({ reference: 'zp-test-reference-123' }),
+      }),
+    );
+  });
+
   it('rejects environment and base URL mismatches before making a request', async () => {
     process.env.MONNIFY_API_BASE_URL = 'https://api.monnify.com';
     await expect(service.listBanks()).rejects.toThrow(
