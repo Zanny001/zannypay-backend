@@ -266,6 +266,57 @@ export class AdminController {
     return result;
   }
 
+  // Resend is allowed only for Monnify's explicit OTP_EMAIL_DISPATCH_FAILED state.
+  // The request is privileged, throttled, step-up protected and audited without secrets.
+  @Roles('SUPER_ADMIN', 'FINANCE_OFFICER')
+  @Post('monnify/transfers/:reference/resend-otp')
+  @UseGuards(StepUpGuard)
+  @Throttle({ default: { limit: 3, ttl: 60000 } })
+  async resendMonnifyTransferOtp(
+    @Req() req,
+    @Param('reference') reference: string,
+  ) {
+    if (!this.monnifyTransfers) {
+      throw new ServiceUnavailableException('Monnify authorization is unavailable.');
+    }
+    await this.auditLogService.record({
+      adminId: req.user.adminId,
+      action: 'MONNIFY_TRANSFER_OTP_RESEND_ATTEMPTED',
+      targetType: 'TRANSACTION',
+      targetId: reference,
+      metadata: { outcome: 'submitted' },
+      ipAddress: req.ip,
+    });
+
+    let result;
+    try {
+      result = await this.monnifyTransfers.resendPendingTransferOtp(reference);
+    } catch (error) {
+      await this.auditLogService.record({
+        adminId: req.user.adminId,
+        action: 'MONNIFY_TRANSFER_OTP_RESEND_NOT_CONFIRMED',
+        targetType: 'TRANSACTION',
+        targetId: reference,
+        metadata: { outcome: 'rejected_or_uncertain' },
+        ipAddress: req.ip,
+      });
+      throw error;
+    }
+
+    await this.auditLogService.record({
+      adminId: req.user.adminId,
+      action: 'MONNIFY_TRANSFER_OTP_RESEND_COMPLETED',
+      targetType: 'TRANSACTION',
+      targetId: reference,
+      metadata: {
+        status: result.status,
+        success: result.success,
+      },
+      ipAddress: req.ip,
+    });
+    return result;
+  }
+
   // ---------- Transactions (any admin can view; flag/reverse restricted
   // to FINANCE_OFFICER/SUPER_ADMIN) ----------
   @Get('transactions')
