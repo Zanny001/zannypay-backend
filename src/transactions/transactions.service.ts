@@ -707,10 +707,14 @@ export class TransactionsService {
           accountNumberMatched: returnedAccountNumber === account,
         }),
       );
-      throw new BadRequestException(
-        payload?.message ||
+      throw new BadRequestException({
+        message:
+          payload?.message ||
           'We could not verify this account at the selected bank.',
-      );
+        diagnosticCode: 'PAYSTACK_BANK_ACCOUNT_RESOLUTION_REJECTED',
+        providerHttpStatus: response.status,
+        providerErrorCategory: errorCategory,
+      });
     }
 
     rememberVerifiedBankAccount(returnedAccountNumber, code, accountName);
