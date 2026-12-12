@@ -1144,3 +1144,17 @@ model CampaignSettings {
   updatedAt        DateTime @updatedAt
 }
 
+
+model MonnifyWebhookEvent {
+  id          String   @id @default(uuid())
+  eventKey    String   @unique
+  eventType   String
+  reference   String
+  status      String   @default("received") // received | processed | rejected
+  payloadHash String
+  receivedAt  DateTime @default(now())
+  processedAt DateTime?
+
+  @@index([status, receivedAt])
+  @@index([reference, receivedAt])
+}
