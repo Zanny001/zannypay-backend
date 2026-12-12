@@ -33,6 +33,45 @@ export class DiagnosticsExceptionFilter implements ExceptionFilter {
       typeof payload === 'string'
         ? payload
         : (payload as { message?: string | string[] }).message;
+
+    // Only copy a strict allowlist of non-sensitive provider diagnostics from
+    // structured exceptions. Never log provider messages or request data.
+    const exceptionPayload =
+      payload && typeof payload === 'object'
+        ? (payload as Record<string, unknown>)
+        : {};
+    const diagnosticCode =
+      typeof exceptionPayload.diagnosticCode === 'string' &&
+      /^PAYSTACK_[A-Z0-9_]{1,80}$/.test(exceptionPayload.diagnosticCode)
+        ? exceptionPayload.diagnosticCode
+        : undefined;
+    const providerHttpStatus =
+      Number.isInteger(exceptionPayload.providerHttpStatus) &&
+      Number(exceptionPayload.providerHttpStatus) >= 400 &&
+      Number(exceptionPayload.providerHttpStatus) <= 599
+        ? Number(exceptionPayload.providerHttpStatus)
+        : undefined;
+    const allowedProviderErrorCategories = [
+      'provider_rejected',
+      'provider_auth_or_permission',
+      'provider_unavailable',
+      'bank_code_rejected',
+      'account_not_resolved',
+      'account_number_mismatch',
+      'account_name_missing',
+    ];
+    const providerErrorCategory =
+      typeof exceptionPayload.providerErrorCategory === 'string' &&
+      allowedProviderErrorCategories.includes(
+        exceptionPayload.providerErrorCategory,
+      )
+        ? exceptionPayload.providerErrorCategory
+        : undefined;
+    const safeProviderDiagnostic = {
+      ...(diagnosticCode ? { diagnosticCode } : {}),
+      ...(providerHttpStatus ? { providerHttpStatus } : {}),
+      ...(providerErrorCategory ? { providerErrorCategory } : {}),
+    };
     const requestId = request.requestId || 'unavailable';
     const route =
       (request as Request & { route?: { path?: string } }).route?.path ||
@@ -55,6 +94,7 @@ export class DiagnosticsExceptionFilter implements ExceptionFilter {
         screen: request.clientScreen || 'unknown',
         statusCode: status,
         errorName,
+        ...safeProviderDiagnostic,
         stackTrace,
         timestamp: new Date().toISOString(),
       }),
@@ -70,6 +110,7 @@ export class DiagnosticsExceptionFilter implements ExceptionFilter {
           screen: request.clientScreen || 'unknown',
           statusCode: status,
           errorName,
+          ...safeProviderDiagnostic,
           stackTrace,
         },
       });
