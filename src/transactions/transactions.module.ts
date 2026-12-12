@@ -11,10 +11,16 @@ import { PaystackBalanceReconciliationService } from './paystack-balance-reconci
 import { ReceiptVerificationService } from './receipt-verification.service';
 import { PartnerPayoutsModule } from '../partner-payouts/partner-payouts.module';
 import { MonnifyClient } from './monnify.client';
+import { MonnifyTransfersService } from './monnify-transfers.service';
+import { MonnifyWebhookController } from './monnify-webhook.controller';
 
 @Module({
   imports: [FraudModule, BeneficiariesModule, PartnerPayoutsModule],
-  controllers: [TransactionsController, PaystackWebhookController],
+  controllers: [
+    TransactionsController,
+    PaystackWebhookController,
+    MonnifyWebhookController,
+  ],
   providers: [
     TransactionsService,
     VtpassClient,
@@ -23,7 +29,8 @@ import { MonnifyClient } from './monnify.client';
     PaystackBalanceReconciliationService,
     ReceiptVerificationService,
     MonnifyClient,
+    MonnifyTransfersService,
   ],
-  exports: [PaystackTransfersService, MonnifyClient],
+  exports: [PaystackTransfersService, MonnifyClient, MonnifyTransfersService],
 })
 export class TransactionsModule {}
