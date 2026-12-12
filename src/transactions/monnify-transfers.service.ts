@@ -55,7 +55,7 @@ export class MonnifyTransfersService {
       );
     }
     if (
-      process.env.MONNIFY_ENVIRONMENT === 'live' &&
+      (process.env.MONNIFY_ENVIRONMENT || 'sandbox').trim().toLowerCase() === 'live' &&
       (process.env.NODE_ENV !== 'production' ||
         process.env.MONNIFY_LIVE_DISBURSEMENTS_ENABLED !== 'true' ||
         process.env.MONNIFY_LIVE_VERIFIED !== 'true')
@@ -584,7 +584,7 @@ export class MonnifyTransfersService {
 
   // Reconcile only Monnify-owned pending references. The provider status
   // endpoint is authoritative; a timeout never releases a reservation.
-  @Cron('*/5 * * * *')
+  @Cron('0 */5 * * * *')
   async reconcilePendingTransfers() {
     if (
       !shouldRunScheduledJobs() ||
