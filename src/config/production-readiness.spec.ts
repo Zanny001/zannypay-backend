@@ -75,7 +75,7 @@ describe('production readiness gate', () => {
     );
   });
 
-  it('requires every live Paystack payout and VTpass purchase gate and credential', () => {
+  it('requires an approved live payout provider and VTpass purchase gate and credentials', () => {
     const errors = productionReadinessErrors({
       ...productionEnv(),
       PAYSTACK_TRANSFERS_ENABLED: 'false',
@@ -91,10 +91,56 @@ describe('production readiness gate', () => {
 
     expect(errors).toEqual(
       expect.arrayContaining([
-        expect.stringContaining('PAYSTACK_TRANSFERS_ENABLED=true'),
+        expect.stringContaining('At least one approved live bank payout provider'),
         expect.stringContaining('VTPASS_ENVIRONMENT=live'),
         expect.stringContaining('VTPASS_LIVE_BASE_URL'),
       ]),
+    );
+  });
+
+  it('accepts Monnify as the approved live payout provider without Paystack payout eligibility', () => {
+    const errors = productionReadinessErrors({
+      ...productionEnv(),
+      PAYSTACK_TRANSFERS_ENABLED: 'false',
+      PAYSTACK_LIVE_TRANSFERS_ENABLED: 'false',
+      PAYSTACK_LIVE_VERIFIED: 'false',
+      MONNIFY_ENVIRONMENT: 'live',
+      MONNIFY_API_BASE_URL: 'https://api.monnify.com',
+      MONNIFY_API_KEY: 'live-api-key',
+      MONNIFY_SECRET_KEY: 'live-secret-key',
+      MONNIFY_SOURCE_ACCOUNT_NUMBER: '1234567890',
+      MONNIFY_DISBURSEMENTS_ENABLED: 'true',
+      MONNIFY_LIVE_DISBURSEMENTS_ENABLED: 'true',
+      MONNIFY_LIVE_VERIFIED: 'true',
+      MONNIFY_AUTOMATED_DISBURSEMENTS_READY: 'true',
+      MONNIFY_WEBHOOKS_ENABLED: 'true',
+      MONNIFY_WEBHOOK_IP_ALLOWLIST_ENABLED: 'true',
+    });
+    expect(errors.join(' ')).not.toMatch(
+      /At least one approved live bank payout provider/,
+    );
+  });
+
+  it('does not accept Monnify live payout readiness without all release controls', () => {
+    const errors = productionReadinessErrors({
+      ...productionEnv(),
+      PAYSTACK_TRANSFERS_ENABLED: 'false',
+      PAYSTACK_LIVE_TRANSFERS_ENABLED: 'false',
+      PAYSTACK_LIVE_VERIFIED: 'false',
+      MONNIFY_ENVIRONMENT: 'live',
+      MONNIFY_API_BASE_URL: 'https://api.monnify.com',
+      MONNIFY_API_KEY: 'MK_TEST_not_live',
+      MONNIFY_SECRET_KEY: 'live-secret-key',
+      MONNIFY_SOURCE_ACCOUNT_NUMBER: '1234567890',
+      MONNIFY_DISBURSEMENTS_ENABLED: 'true',
+      MONNIFY_LIVE_DISBURSEMENTS_ENABLED: 'true',
+      MONNIFY_LIVE_VERIFIED: 'true',
+      MONNIFY_AUTOMATED_DISBURSEMENTS_READY: 'false',
+      MONNIFY_WEBHOOKS_ENABLED: 'true',
+      MONNIFY_WEBHOOK_IP_ALLOWLIST_ENABLED: 'true',
+    });
+    expect(errors.join(' ')).toMatch(
+      /At least one approved live bank payout provider/,
     );
   });
 
