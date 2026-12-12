@@ -106,6 +106,7 @@ describe('production readiness gate', () => {
       PAYSTACK_TRANSFERS_ENABLED: 'false',
       PAYSTACK_LIVE_TRANSFERS_ENABLED: 'false',
       PAYSTACK_LIVE_VERIFIED: 'false',
+      PAYSTACK_SECRET_KEY: undefined,
       MONNIFY_ENVIRONMENT: 'live',
       MONNIFY_API_BASE_URL: 'https://api.monnify.com',
       MONNIFY_API_KEY: 'live-api-key',
