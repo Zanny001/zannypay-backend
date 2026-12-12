@@ -412,11 +412,14 @@ describe('MonnifyTransfersService', () => {
     expect(prisma.monnifyWebhookEvent.create).not.toHaveBeenCalled();
   });
 
-  it('acknowledges a previously processed duplicate webhook without settling again', async () => {
+  it('acknowledges an identical processed webhook without settling again', async () => {
+    const rawBody = Buffer.from('{"eventType":"SUCCESSFUL_DISBURSEMENT"}');
+    const payloadHash = require('crypto').createHash('sha256').update(rawBody).digest('hex');
     prisma.monnifyWebhookEvent.create.mockRejectedValue({ code: 'P2002' });
     prisma.monnifyWebhookEvent.findUnique.mockResolvedValue({
       id: 'event-1',
       status: 'processed',
+      payloadHash,
     });
 
     await expect(
@@ -426,9 +429,32 @@ describe('MonnifyTransfersService', () => {
           reference: 'zp-mny-123e4567-e89b-12d3-a456-426614174000',
           status: 'SUCCESS',
         },
-        Buffer.from('{"eventType":"SUCCESSFUL_DISBURSEMENT"}'),
+        rawBody,
       ),
     ).resolves.toEqual({ success: true, status: 'duplicate' });
+    expect(prisma.transaction.findUnique).not.toHaveBeenCalled();
+    expect(prisma.wallet.update).not.toHaveBeenCalled();
+  });
+
+  it('rejects a repeated webhook identity when its signed payload has changed', async () => {
+    const rawBody = Buffer.from('{"eventType":"SUCCESSFUL_DISBURSEMENT","amount":999}');
+    prisma.monnifyWebhookEvent.create.mockRejectedValue({ code: 'P2002' });
+    prisma.monnifyWebhookEvent.findUnique.mockResolvedValue({
+      id: 'event-1',
+      status: 'processed',
+      payloadHash: 'original-payload-hash',
+    });
+
+    await expect(
+      service.handleWebhook(
+        'SUCCESSFUL_DISBURSEMENT',
+        {
+          reference: 'zp-mny-123e4567-e89b-12d3-a456-426614174000',
+          status: 'SUCCESS',
+        },
+        rawBody,
+      ),
+    ).resolves.toEqual({ success: false, status: 'payload_conflict' });
     expect(prisma.transaction.findUnique).not.toHaveBeenCalled();
     expect(prisma.wallet.update).not.toHaveBeenCalled();
   });
