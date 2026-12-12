@@ -10,6 +10,7 @@ import { PaystackTransfersService } from './paystack-transfers.service';
 import { PaystackBalanceReconciliationService } from './paystack-balance-reconciliation.service';
 import { ReceiptVerificationService } from './receipt-verification.service';
 import { PartnerPayoutsModule } from '../partner-payouts/partner-payouts.module';
+import { MonnifyClient } from './monnify.client';
 
 @Module({
   imports: [FraudModule, BeneficiariesModule, PartnerPayoutsModule],
@@ -21,7 +22,8 @@ import { PartnerPayoutsModule } from '../partner-payouts/partner-payouts.module'
     PaystackTransfersService,
     PaystackBalanceReconciliationService,
     ReceiptVerificationService,
+    MonnifyClient,
   ],
-  exports: [PaystackTransfersService],
+  exports: [PaystackTransfersService, MonnifyClient],
 })
 export class TransactionsModule {}
