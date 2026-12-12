@@ -13,7 +13,10 @@ import * as bcrypt from 'bcrypt';
 import { PrismaService } from '../prisma/prisma.service';
 import { LedgerService } from '../ledger/ledger.service';
 import { TransferDto } from './dto/transfer.dto';
-import { MonnifyClient } from './monnify.client';
+import {
+  MonnifyClient,
+  MonnifyDefinitiveRejectionException,
+} from './monnify.client';
 import { shouldRunScheduledJobs } from '../common/scheduled-jobs.util';
 
 type MonnifyPayoutStatus =
@@ -313,9 +316,26 @@ export class MonnifyTransfersService {
           providerLastCheckedAt: new Date(),
         },
       });
-    } catch {
-      // The POST may have reached Monnify even if our connection failed.
-      // Keep the same reference and reservation; never issue a second POST.
+    } catch (error) {
+      if (error instanceof MonnifyDefinitiveRejectionException) {
+        // Monnify explicitly rejected the instruction before accepting it.
+        // This is the only initiation error that permits an immediate refund.
+        const refunded = await this.settle(reference, 'FAILED', {
+          amount,
+          currency: 'NGN',
+          fee: 0,
+        });
+        return {
+          success: false,
+          status: 'failed',
+          transactionId: txn.id,
+          reference,
+          refunded: refunded.status === 'failed',
+          message: 'Monnify could not accept this transfer. The reserved funds have been returned.',
+        };
+      }
+      // A timeout, 5xx, 429 or unreadable response may follow an accepted
+      // provider instruction. Keep the same reference and reservation.
     }
 
     return {
