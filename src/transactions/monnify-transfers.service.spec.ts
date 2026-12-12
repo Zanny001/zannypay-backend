@@ -1,5 +1,6 @@
 import { ServiceUnavailableException } from '@nestjs/common';
 import * as bcrypt from 'bcrypt';
+import { createHash } from 'crypto';
 import { MonnifyDefinitiveRejectionException } from './monnify.client';
 import { MonnifyTransfersService } from './monnify-transfers.service';
 
@@ -414,7 +415,7 @@ describe('MonnifyTransfersService', () => {
 
   it('acknowledges an identical processed webhook without settling again', async () => {
     const rawBody = Buffer.from('{"eventType":"SUCCESSFUL_DISBURSEMENT"}');
-    const payloadHash = require('crypto').createHash('sha256').update(rawBody).digest('hex');
+    const payloadHash = createHash('sha256').update(rawBody).digest('hex');
     prisma.monnifyWebhookEvent.create.mockRejectedValue({ code: 'P2002' });
     prisma.monnifyWebhookEvent.findUnique.mockResolvedValue({
       id: 'event-1',
