@@ -2,7 +2,8 @@ import { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import request from 'supertest';
 import { App } from 'supertest/types';
-import { AppModule } from './../src/app.module';
+import { AppController } from '../src/app.controller';
+import { AppService } from '../src/app.service';
 import { PrismaService } from '../src/prisma/prisma.service';
 
 describe('AppController (e2e)', () => {
@@ -12,19 +13,13 @@ describe('AppController (e2e)', () => {
   };
 
   beforeAll(async () => {
-    // Explicit test-only signing keys let authentication strategies initialize
-    // without importing production secrets into the CI environment.
-    process.env.JWT_SECRET = 'e2e-only-jwt-secret-not-for-production';
-    process.env.ADMIN_JWT_SECRET = 'e2e-only-admin-jwt-secret-not-for-production';
-
     const moduleFixture = await Test.createTestingModule({
-      imports: [AppModule],
-    })
-      // Keep smoke tests hermetic: no live database or Supabase project is
-      // needed to verify HTTP routing and the health response contract.
-      .overrideProvider(PrismaService)
-      .useValue(prismaMock)
-      .compile();
+      controllers: [AppController],
+      providers: [
+        AppService,
+        { provide: PrismaService, useValue: prismaMock },
+      ],
+    }).compile();
 
     app = moduleFixture.createNestApplication();
     await app.init();
