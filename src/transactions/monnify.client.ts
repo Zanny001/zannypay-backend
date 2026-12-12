@@ -90,13 +90,22 @@ export class MonnifyClient {
       // A timeout, 5xx or rate-limit response can be ambiguous. Do not treat
       // those as a definitive rejection because Monnify may have accepted the
       // payout before the connection failed.
-      if (response.status >= 500 || response.status === 429) {
+      if (
+        response.status >= 500 ||
+        response.status === 429 ||
+        payload?.responseCode === '99'
+      ) {
         throw new ServiceUnavailableException(
           'Monnify response is uncertain. Check the transfer status before retrying.',
         );
       }
       throw new MonnifyDefinitiveRejectionException(
         'Monnify rejected the request before accepting the transfer.',
+      );
+    }
+    if (payload?.responseCode === '99') {
+      throw new ServiceUnavailableException(
+        'Monnify response is uncertain. Check the transfer status before retrying.',
       );
     }
     if (
