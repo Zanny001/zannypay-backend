@@ -9,11 +9,13 @@ import {
   Res,
   UseGuards,
   Query,
+  NotFoundException,
 } from '@nestjs/common';
 import type { Response } from 'express';
 import { TransactionsService } from './transactions.service';
 import { PaystackTransfersService } from './paystack-transfers.service';
 import { MonnifyClient } from './monnify.client';
+import { MonnifyTransfersService } from './monnify-transfers.service';
 import { VtpassClient } from './vtpass.client';
 import { VtpassCustomerVerifyDto } from './dto/vtpass-customer-verify.dto';
 import { VtpassBillPurchaseDto } from './dto/vtpass-bill-purchase.dto';
@@ -37,6 +39,7 @@ export class TransactionsController {
     private readonly vtpassPayments: VtpassPaymentsService,
     private readonly paystackTransfers: PaystackTransfersService,
     private readonly monnifyClient: MonnifyClient,
+    private readonly monnifyTransfers: MonnifyTransfersService,
     private readonly receiptVerification: ReceiptVerificationService,
   ) {}
 
@@ -154,6 +157,9 @@ export class TransactionsController {
   async transferFunds(@Req() req, @Body() transferDto: TransferDto) {
     const userId = req.user.sub || req.user.userId;
     if (transferDto.bank && transferDto.bank !== 'ZannyPay') {
+      if (process.env.MONNIFY_TRANSFER_ROUTING_ENABLED === 'true') {
+        return this.monnifyTransfers.transfer(userId, transferDto);
+      }
       return this.paystackTransfers.transfer(userId, transferDto);
     }
     return this.transactionsService.transferFunds(userId, transferDto);
@@ -166,13 +172,21 @@ export class TransactionsController {
     @Param('key') key: string,
   ) {
     const userId = req.user.sub || req.user.userId;
-    return this.paystackTransfers.verifyByIdempotencyKey(userId, key);
+    try {
+      return await this.monnifyTransfers.verifyByIdempotencyKey(userId, key);
+    } catch (error) {
+      if (!(error instanceof NotFoundException)) throw error;
+      return this.paystackTransfers.verifyByIdempotencyKey(userId, key);
+    }
   }
 
   @UseGuards(JwtAuthGuard)
   @Get('transfer-status/:reference')
   async getTransferStatus(@Req() req, @Param('reference') reference: string) {
     const userId = req.user.sub || req.user.userId;
+    if (reference.startsWith('zp-mny-')) {
+      return this.monnifyTransfers.verify(userId, reference);
+    }
     return this.paystackTransfers.verify(userId, reference);
   }
 
