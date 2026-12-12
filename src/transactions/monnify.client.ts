@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   Injectable,
   ServiceUnavailableException,
 } from '@nestjs/common';
@@ -142,7 +143,7 @@ export class MonnifyClient {
 
   async resolveBankAccount(accountNumber: string, bankCode: string) {
     if (!/^\d{10}$/.test(accountNumber) || !/^\d{2,8}$/.test(bankCode)) {
-      throw new ServiceUnavailableException(
+      throw new BadRequestException(
         'A valid 10-digit account number and bank code are required.',
       );
     }
