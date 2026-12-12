@@ -30,6 +30,7 @@ describe('MonnifyTransfersService', () => {
     resolveBankAccount: jest.fn(),
     initiateSingleTransfer: jest.fn(),
     getSingleTransferStatus: jest.fn(),
+    authorizeSingleTransfer: jest.fn(),
   };
   let service: MonnifyTransfersService;
 
@@ -52,6 +53,44 @@ describe('MonnifyTransfersService', () => {
       if (!(key in original)) delete process.env[key];
     }
     Object.assign(process.env, original);
+  });
+
+  it('authorizes only a pending Monnify reference and reconciles the same transfer', async () => {
+    const reference = 'zp-mny-123e4567-e89b-12d3-a456-426614174000';
+    prisma.transaction.findFirst.mockResolvedValue({
+      userId: 'user-1',
+      status: 'pending',
+      providerStatus: 'PENDING_AUTHORIZATION',
+    });
+    monnify.authorizeSingleTransfer.mockResolvedValue({});
+    const verify = jest
+      .spyOn(service, 'verify')
+      .mockResolvedValue({ success: false, status: 'pending' } as any);
+
+    const result = await service.authorizePendingTransfer(reference, '123456');
+
+    expect(monnify.authorizeSingleTransfer).toHaveBeenCalledWith(
+      reference,
+      '123456',
+    );
+    expect(verify).toHaveBeenCalledWith('user-1', reference);
+    expect(result).toEqual({ success: false, status: 'pending' });
+  });
+
+  it('refuses merchant OTP authorization when the transfer is not awaiting authorization', async () => {
+    prisma.transaction.findFirst.mockResolvedValue({
+      userId: 'user-1',
+      status: 'pending',
+      providerStatus: 'IN_PROGRESS',
+    });
+
+    await expect(
+      service.authorizePendingTransfer(
+        'zp-mny-123e4567-e89b-12d3-a456-426614174000',
+        '123456',
+      ),
+    ).rejects.toThrow('not awaiting merchant authorization');
+    expect(monnify.authorizeSingleTransfer).not.toHaveBeenCalled();
   });
 
   it('keeps Monnify routing disabled unless all automated payout gates are enabled', async () => {
