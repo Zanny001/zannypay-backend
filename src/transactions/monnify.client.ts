@@ -11,7 +11,7 @@ type MonnifyEnvelope<T> = {
   responseBody?: T;
 };
 
-type MonnifyToken = { value: string; expiresAt: number };
+type MonnifyToken = { value: string; expiresAt: number; configKey: string };
 
 export class MonnifyDefinitiveRejectionException extends ServiceUnavailableException {}
 
@@ -122,10 +122,15 @@ export class MonnifyClient {
   }
 
   private async accessToken(): Promise<string> {
-    if (this.token && this.token.expiresAt > Date.now() + 60_000) {
+    const config = this.configuration();
+    const configKey = `${config.environment}:${config.apiKey}`;
+    if (
+      this.token &&
+      this.token.configKey === configKey &&
+      this.token.expiresAt > Date.now() + 60_000
+    ) {
       return this.token.value;
     }
-    const config = this.configuration();
     const authorization = Buffer.from(
       `${config.apiKey}:${config.secretKey}`,
     ).toString('base64');
@@ -145,6 +150,7 @@ export class MonnifyClient {
     this.token = {
       value: body.accessToken,
       expiresAt: Date.now() + Math.max(60, body.expiresIn) * 1000,
+      configKey,
     };
     return this.token.value;
   }
