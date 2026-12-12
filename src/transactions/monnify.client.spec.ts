@@ -63,8 +63,9 @@ describe('MonnifyClient', () => {
     ).resolves.toMatchObject({ accountName: 'Test Recipient' });
 
     expect(global.fetch).toHaveBeenCalledTimes(3);
-    expect((global.fetch as jest.Mock).mock.calls[1][1].headers.Authorization)
-      .toBe('Bearer sandbox-token');
+    expect(
+      (global.fetch as jest.Mock).mock.calls[1][1].headers.Authorization,
+    ).toBe('Bearer sandbox-token');
   });
 
   it('rejects environment and base URL mismatches before making a request', async () => {
