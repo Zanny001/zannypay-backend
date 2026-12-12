@@ -131,6 +131,9 @@ export class TransactionsController {
   @UseGuards(JwtAuthGuard)
   @Get('banks')
   async listBanks() {
+    if (process.env.MONNIFY_TRANSFER_ROUTING_ENABLED === 'true') {
+      return this.monnifyClient.listBanks();
+    }
     return this.transactionsService.listPaystackBanks();
   }
 
@@ -146,6 +149,12 @@ export class TransactionsController {
     @Query('accountNumber') accountNumber: string,
     @Query('bankCode') bankCode: string,
   ) {
+    if (process.env.MONNIFY_TRANSFER_ROUTING_ENABLED === 'true') {
+      return this.monnifyClient.resolveBankAccount(
+        String(accountNumber || '').trim(),
+        String(bankCode || '').trim(),
+      );
+    }
     return this.transactionsService.resolvePaystackBankAccount(
       accountNumber,
       bankCode,
