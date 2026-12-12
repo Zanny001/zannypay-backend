@@ -23,6 +23,8 @@ jobs:
       - name: Fail on high or critical dependency advisories
         run: npm audit --audit-level=high
       - run: npm test -- --runInBand
+      - name: Run end-to-end HTTP smoke tests
+        run: npm run test:e2e -- --runInBand
       - run: npm run build
       - name: Verify production entrypoint
         run: test -f dist/main.js
