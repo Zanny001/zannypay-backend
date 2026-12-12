@@ -1,4 +1,4 @@
-import { createHash, createHmac } from 'crypto';
+import { createHmac } from 'crypto';
 import {
   verifyMonnifyDisbursementValidationSignature,
   verifyMonnifyWebhookSignature,
@@ -8,9 +8,10 @@ describe('Monnify signature verification', () => {
   const secret = 'test-secret-value';
 
   it('accepts the documented SHA-512 production webhook signature', () => {
-    const raw = Buffer.from('{"eventType":"SUCCESSFUL_DISBURSEMENT","eventData":{"reference":"zp-test-123"}}');
-    const signature = createHash('sha512')
-      .update(secret, 'utf8')
+    const raw = Buffer.from(
+      '{"eventType":"SUCCESSFUL_DISBURSEMENT","eventData":{"reference":"zp-test-123"}}',
+    );
+    const signature = createHmac('sha512', secret)
       .update(raw)
       .digest('hex');
 
@@ -34,8 +35,12 @@ describe('Monnify signature verification', () => {
         'live',
       ),
     ).toBe(false);
-    expect(verifyMonnifyWebhookSignature(raw, 'invalid', secret, 'live')).toBe(false);
-    expect(verifyMonnifyWebhookSignature(raw, undefined, secret, 'live')).toBe(false);
+    expect(
+      verifyMonnifyWebhookSignature(raw, 'invalid', secret, 'live'),
+    ).toBe(false);
+    expect(
+      verifyMonnifyWebhookSignature(raw, undefined, secret, 'live'),
+    ).toBe(false);
   });
 
   it('allows an unsigned sandbox notification only in sandbox mode', () => {
@@ -50,7 +55,9 @@ describe('Monnify signature verification', () => {
 
   it('verifies the separate HMAC-SHA256 transaction-validation callback format', () => {
     const message = '123456:SINGLE:zp-transfer-123';
-    const signature = createHmac('sha256', secret).update(message).digest('hex');
+    const signature = createHmac('sha256', secret)
+      .update(message)
+      .digest('hex');
 
     expect(
       verifyMonnifyDisbursementValidationSignature(
