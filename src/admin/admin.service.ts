@@ -432,22 +432,32 @@ export class AdminService {
       );
     }
 
-    // Master audit: sanctions/PEP screening was entirely absent from the
-    // KYC flow. Screened at the moment of decision (not continuously —
-    // there's no ongoing-monitoring job yet, a real deployment should add
-    // one) and recorded either way, so an approval has a screening result
-    // attached to it in the audit trail rather than being a bare
-    // approve/reject with nothing behind it. Does NOT auto-block the
-    // decision on a match — see SanctionsScreeningProvider's doc comment
-    // on why the mock provider's verdict isn't safe to treat as a real
-    // compliance signal; a real provider integration is what should decide
-    // whether a match becomes a hard stop.
+    // Never approve a customer using synthetic screening data. Rejections
+    // remain available to compliance staff while the real vendor is pending.
+    if (
+      decision === 'approve' &&
+      process.env.NODE_ENV === 'production' &&
+      this.sanctionsScreening.providerName === 'mock'
+    ) {
+      throw new ServiceUnavailableException(
+        'KYC approval is unavailable until a real sanctions/PEP screening provider is configured.',
+      );
+    }
+
     const screening = await this.sanctionsScreening.screenAndRecord(
       userId,
       user.name,
       user.dateOfBirth?.toISOString?.() ?? null,
       user.nationality,
     );
+
+    // A possible sanctions/PEP match must be escalated for compliance review;
+    // it must never be silently approved, even outside production.
+    if (decision === 'approve' && screening.isMatch) {
+      throw new ConflictException(
+        'KYC approval is blocked by a potential sanctions/PEP match. Escalate for compliance review.',
+      );
+    }
 
     const updated = await this.prisma.user.update({
       where: { id: userId },
