@@ -14,7 +14,9 @@ describe('Monnify signature verification', () => {
       .update(raw)
       .digest('hex');
 
-    expect(verifyMonnifyWebhookSignature(raw, signature, secret, 'live')).toBe(true);
+    expect(
+      verifyMonnifyWebhookSignature(raw, signature, secret, 'live'),
+    ).toBe(true);
   });
 
   it('rejects changed bodies and malformed signatures for production webhooks', () => {
@@ -38,8 +40,12 @@ describe('Monnify signature verification', () => {
 
   it('allows an unsigned sandbox notification only in sandbox mode', () => {
     const raw = Buffer.from('{"eventType":"SUCCESSFUL_DISBURSEMENT"}');
-    expect(verifyMonnifyWebhookSignature(raw, undefined, secret, 'sandbox')).toBe(true);
-    expect(verifyMonnifyWebhookSignature(raw, 'bad-signature', secret, 'sandbox')).toBe(false);
+    expect(
+      verifyMonnifyWebhookSignature(raw, undefined, secret, 'sandbox'),
+    ).toBe(true);
+    expect(
+      verifyMonnifyWebhookSignature(raw, 'bad-signature', secret, 'sandbox'),
+    ).toBe(false);
   });
 
   it('verifies the separate HMAC-SHA256 transaction-validation callback format', () => {
