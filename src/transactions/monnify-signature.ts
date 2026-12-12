@@ -28,7 +28,9 @@ export function verifyMonnifyWebhookSignature(
     .update(rawBody)
     .digest();
   const supplied = Buffer.from(signature, 'hex');
-  return supplied.length === expected.length && timingSafeEqual(supplied, expected);
+  return (
+    supplied.length === expected.length && timingSafeEqual(supplied, expected)
+  );
 }
 
 /** Transaction-validation callbacks use a separate HMAC-SHA256 scheme. */
