@@ -1,4 +1,6 @@
 import { ServiceUnavailableException } from '@nestjs/common';
+import * as bcrypt from 'bcrypt';
+import { MonnifyDefinitiveRejectionException } from './monnify.client';
 import { MonnifyTransfersService } from './monnify-transfers.service';
 
 describe('MonnifyTransfersService', () => {
@@ -81,6 +83,110 @@ describe('MonnifyTransfersService', () => {
       }),
     ).rejects.toBeInstanceOf(ServiceUnavailableException);
     expect(prisma.transaction.findUnique).not.toHaveBeenCalled();
+  });
+
+  it('refunds a reservation only after Monnify definitively rejects the initiation', async () => {
+    process.env.MONNIFY_TRANSFER_ROUTING_ENABLED = 'true';
+    process.env.MONNIFY_DISBURSEMENTS_ENABLED = 'true';
+    process.env.MONNIFY_AUTOMATED_DISBURSEMENTS_READY = 'true';
+    const pin = await bcrypt.hash('1234', 4);
+    const sender = {
+      id: 'user-1',
+      isFrozen: false,
+      pin,
+      wallet: { balance: 1000 },
+    };
+    prisma.transaction.findUnique.mockResolvedValue(null);
+    prisma.user.findUnique.mockResolvedValue(sender);
+    monnify.resolveBankAccount.mockResolvedValue({
+      accountNumber: '0123456789',
+      accountName: 'Test Recipient',
+      bankCode: '058',
+      bankName: 'Test Bank',
+    });
+    const tx = {
+      $queryRaw: jest.fn(),
+      user: { findUnique: jest.fn().mockResolvedValue(sender) },
+      wallet: { updateMany: jest.fn().mockResolvedValue({ count: 1 }) },
+      transaction: { create: jest.fn().mockResolvedValue({ id: 'txn-1' }) },
+    };
+    prisma.$transaction.mockImplementation((callback: (client: any) => unknown) =>
+      Promise.resolve(callback(tx)),
+    );
+    ledger.getOrCreateCustomerAccount.mockResolvedValue({ id: 'wallet-ledger' });
+    ledger.getOrCreateSystemAccount.mockResolvedValue({ id: 'payout-clearing' });
+    ledger.postJournal.mockResolvedValue('journal-1');
+    monnify.initiateSingleTransfer.mockRejectedValue(
+      new MonnifyDefinitiveRejectionException('rejected'),
+    );
+    const settle = jest
+      .spyOn(service as any, 'settle')
+      .mockResolvedValue({ success: true, status: 'failed', refunded: true });
+
+    const result = await service.transfer('user-1', {
+      recipientAccount: '0123456789',
+      bank: 'Test Bank',
+      bankCode: '058',
+      amount: 100,
+      pin: '1234',
+      idempotencyKey: 'monnify-definitive-reject',
+    });
+
+    expect(result).toMatchObject({ status: 'failed', refunded: true });
+    expect(settle).toHaveBeenCalledWith(
+      expect.stringMatching(/^zp-mny-/),
+      'FAILED',
+      { amount: 100, currency: 'NGN', fee: 0 },
+    );
+  });
+
+  it('keeps the reservation pending after an ambiguous initiation failure', async () => {
+    process.env.MONNIFY_TRANSFER_ROUTING_ENABLED = 'true';
+    process.env.MONNIFY_DISBURSEMENTS_ENABLED = 'true';
+    process.env.MONNIFY_AUTOMATED_DISBURSEMENTS_READY = 'true';
+    const pin = await bcrypt.hash('1234', 4);
+    const sender = {
+      id: 'user-1',
+      isFrozen: false,
+      pin,
+      wallet: { balance: 1000 },
+    };
+    prisma.transaction.findUnique.mockResolvedValue(null);
+    prisma.user.findUnique.mockResolvedValue(sender);
+    monnify.resolveBankAccount.mockResolvedValue({
+      accountNumber: '0123456789',
+      accountName: 'Test Recipient',
+      bankCode: '058',
+      bankName: 'Test Bank',
+    });
+    const tx = {
+      $queryRaw: jest.fn(),
+      user: { findUnique: jest.fn().mockResolvedValue(sender) },
+      wallet: { updateMany: jest.fn().mockResolvedValue({ count: 1 }) },
+      transaction: { create: jest.fn().mockResolvedValue({ id: 'txn-2' }) },
+    };
+    prisma.$transaction.mockImplementation((callback: (client: any) => unknown) =>
+      Promise.resolve(callback(tx)),
+    );
+    ledger.getOrCreateCustomerAccount.mockResolvedValue({ id: 'wallet-ledger' });
+    ledger.getOrCreateSystemAccount.mockResolvedValue({ id: 'payout-clearing' });
+    ledger.postJournal.mockResolvedValue('journal-1');
+    monnify.initiateSingleTransfer.mockRejectedValue(
+      new ServiceUnavailableException('network timeout'),
+    );
+    const settle = jest.spyOn(service as any, 'settle');
+
+    const result = await service.transfer('user-1', {
+      recipientAccount: '0123456789',
+      bank: 'Test Bank',
+      bankCode: '058',
+      amount: 100,
+      pin: '1234',
+      idempotencyKey: 'monnify-ambiguous-failure',
+    });
+
+    expect(result).toMatchObject({ status: 'pending' });
+    expect(settle).not.toHaveBeenCalled();
   });
 
   it('keeps a transfer pending while Monnify reports merchant OTP authorization is required', async () => {
